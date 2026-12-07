@@ -3,16 +3,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    ActivityIndicator,
-    KeyboardAvoidingView,
-    Platform,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import Toast from 'react-native-toast-message';
 
@@ -28,7 +28,7 @@ const Colors = {
 };
 
 export default function SignInScreen() {
-  const { signIn } = useAuth();
+  const { signIn, enterDemoMode } = useAuth();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -75,6 +75,15 @@ export default function SignInScreen() {
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleDemoLogin = () => {
+    enterDemoMode();
+    Toast.show({
+      type: 'info',
+      text1: 'Demo Mode Activated',
+      text2: 'You are now browsing as a guest',
+    });
   };
 
   return (
@@ -184,6 +193,14 @@ export default function SignInScreen() {
               ) : (
                 <Text style={styles.signInBtnText}>Sign In</Text>
               )}
+            </TouchableOpacity>
+
+            {/* Demo Button */}
+            <TouchableOpacity
+              style={styles.demoBtn}
+              onPress={handleDemoLogin}
+            >
+              <Text style={styles.demoBtnText}>Continue as Guest</Text>
             </TouchableOpacity>
 
             {/* Divider */}
@@ -322,6 +339,21 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
     color: Colors.white,
+  },
+  demoBtn: {
+    backgroundColor: Colors.white,
+    borderRadius: 12,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: Colors.primary,
+    marginTop: 0,
+  },
+  demoBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.primary,
   },
   divider: {
     flexDirection: 'row',

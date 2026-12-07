@@ -1,0 +1,27 @@
+name: TownTap security checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  dependency-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --prefix appwrite/functions/marketplace-api --omit=dev --audit-level=high
+  secret-scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Scan workspace for secrets
+        uses: docker://ghcr.io/gitleaks/gitleaks:v8.30.0
+        with:
+          args: dir --redact --no-banner .

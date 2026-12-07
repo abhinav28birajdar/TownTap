@@ -9,9 +9,11 @@
     "userInterfaceStyle": "automatic",
     "newArchEnabled": true,
     "ios": {
-      "supportsTablet": true
+      "supportsTablet": true,
+      "bundleIdentifier": "com.towntap.app"
     },
     "android": {
+      "package": "com.towntap.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -22,11 +24,19 @@
       "predictiveBackGestureEnabled": false
     },
     "web": {
-      "output": "static",
+      "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
     "plugins": [
-      "expo-router",
+      ["expo-router", { "root": "./marketplace/routes" }],
+      "@maplibre/maplibre-react-native",
+      ["expo-location", {
+        "locationWhenInUsePermission": "TownTap uses your location to find nearby businesses and share delivery progress when you choose.",
+        "locationAlwaysAndWhenInUsePermission": "TownTap shares delivery location in the background only during an active delivery you choose to track.",
+        "isIosBackgroundLocationEnabled": true,
+        "isAndroidBackgroundLocationEnabled": true,
+        "isAndroidForegroundServiceEnabled": true
+      }],
       [
         "expo-splash-screen",
         {
@@ -41,17 +51,12 @@
       ]
     ],
     "experiments": {
-      "typedRoutes": true,
-      "reactCompiler": true
+      "typedRoutes": false
     },
     "extra": {
       "router": {
         "origin": false
-      },
-      "eas": {
-        "projectId": "your-expo-project-id"
       }
-    },
-    "owner": "your-expo-username"
+    }
   }
 }

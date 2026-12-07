@@ -1,27 +1,37 @@
-import { MotiView } from 'moti';
-import React from 'react';
+import { MotiView } from "moti";
+import React from "react";
 import {
+    StyleProp,
     StyleSheet,
+    TextStyle,
     TouchableOpacity,
     View,
     ViewStyle,
-} from 'react-native';
-import { Spacing } from '../../constants/spacing';
-import { BorderRadius } from '../../constants/theme';
-import { getThemeColors, useTheme } from '../../hooks/use-theme';
-import { Text } from './Text';
+} from "react-native";
+import { Spacing } from "../../constants/spacing";
+import { BorderRadius } from "../../constants/theme";
+import { getThemeColors, useTheme } from "../../hooks/use-theme";
+import { Text } from "./Text";
 
 interface BadgeProps {
   children?: React.ReactNode;
   text?: string;
-  variant?: 'default' | 'primary' | 'secondary' | 'success' | 'warning' | 'error' | 'info' | 'outline';
-  size?: 'xs' | 'sm' | 'md' | 'lg';
-  shape?: 'rounded' | 'pill' | 'square';
+  variant?:
+    | "default"
+    | "primary"
+    | "secondary"
+    | "success"
+    | "warning"
+    | "error"
+    | "info"
+    | "outline";
+  size?: "xs" | "sm" | "md" | "lg";
+  shape?: "rounded" | "pill" | "square";
   onPress?: () => void;
-  style?: ViewStyle;
-  textStyle?: ViewStyle;
+  style?: StyleProp<ViewStyle>;
+  textStyle?: StyleProp<TextStyle>;
   dot?: boolean;
-  position?: 'top-right' | 'top-left' | 'bottom-right' | 'bottom-left';
+  position?: "top-right" | "top-left" | "bottom-right" | "bottom-left";
   offset?: { x: number; y: number };
   animated?: boolean;
   pulse?: boolean;
@@ -30,9 +40,9 @@ interface BadgeProps {
 export const Badge: React.FC<BadgeProps> = ({
   children,
   text,
-  variant = 'default',
-  size = 'md',
-  shape = 'rounded',
+  variant = "default",
+  size = "md",
+  shape = "rounded",
   onPress,
   style,
   textStyle,
@@ -44,53 +54,53 @@ export const Badge: React.FC<BadgeProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   const getVariantStyles = () => {
     switch (variant) {
-      case 'primary':
+      case "primary":
         return {
           backgroundColor: colors.primary,
           color: colors.primaryForeground,
           borderColor: colors.primary,
         };
-      case 'secondary':
+      case "secondary":
         return {
           backgroundColor: colors.secondary,
           color: colors.secondaryForeground,
           borderColor: colors.secondary,
         };
-      case 'success':
+      case "success":
         return {
           backgroundColor: colors.success,
           color: colors.successForeground,
           borderColor: colors.success,
         };
-      case 'warning':
+      case "warning":
         return {
           backgroundColor: colors.warning,
           color: colors.warningForeground,
           borderColor: colors.warning,
         };
-      case 'error':
+      case "error":
         return {
           backgroundColor: colors.destructive,
           color: colors.destructiveForeground,
           borderColor: colors.destructive,
         };
-      case 'info':
+      case "info":
         return {
           backgroundColor: colors.info,
           color: colors.infoForeground,
           borderColor: colors.info,
         };
-      case 'outline':
+      case "outline":
         return {
-          backgroundColor: 'transparent',
+          backgroundColor: "transparent",
           color: colors.text,
           borderColor: colors.border,
           borderWidth: 1,
         };
-      case 'default':
+      case "default":
       default:
         return {
           backgroundColor: colors.muted,
@@ -99,7 +109,7 @@ export const Badge: React.FC<BadgeProps> = ({
         };
     }
   };
-  
+
   const getSizeStyles = () => {
     if (dot) {
       const sizes = {
@@ -110,7 +120,7 @@ export const Badge: React.FC<BadgeProps> = ({
       };
       return sizes[size];
     }
-    
+
     const sizes = {
       xs: {
         paddingHorizontal: 4,
@@ -141,58 +151,59 @@ export const Badge: React.FC<BadgeProps> = ({
         minHeight: 24,
       },
     };
-    
+
     return sizes[size];
   };
-  
+
   const getShapeStyles = () => {
-    const sizeStyles = getSizeStyles();
-    
+    const sizeStyles = getSizeStyles() as any;
+
     switch (shape) {
-      case 'pill':
+      case "pill":
         return {
-          borderRadius: Math.max(sizeStyles.minHeight || 20, sizeStyles.minWidth || 20) / 2,
+          borderRadius:
+            Math.max(sizeStyles.minHeight || 20, sizeStyles.minWidth || 20) / 2,
         };
-      case 'square':
+      case "square":
         return {
           borderRadius: BorderRadius.xs,
         };
-      case 'rounded':
+      case "rounded":
       default:
         return {
           borderRadius: BorderRadius.sm,
         };
     }
   };
-  
+
   const getPositionStyles = () => {
     if (!position) return {};
-    
+
     const basePosition = {
-      position: 'absolute' as const,
+      position: "absolute" as const,
       zIndex: 10,
     };
-    
+
     switch (position) {
-      case 'top-left':
+      case "top-left":
         return {
           ...basePosition,
           top: offset.y,
           left: offset.x,
         };
-      case 'top-right':
+      case "top-right":
         return {
           ...basePosition,
           top: offset.y,
           right: offset.x,
         };
-      case 'bottom-left':
+      case "bottom-left":
         return {
           ...basePosition,
           bottom: offset.y,
           left: offset.x,
         };
-      case 'bottom-right':
+      case "bottom-right":
         return {
           ...basePosition,
           bottom: offset.y,
@@ -202,12 +213,12 @@ export const Badge: React.FC<BadgeProps> = ({
         return basePosition;
     }
   };
-  
+
   const variantStyles = getVariantStyles();
-  const sizeStyles = getSizeStyles();
+  const sizeStyles = getSizeStyles() as any;
   const shapeStyles = getShapeStyles();
   const positionStyles = getPositionStyles();
-  
+
   const badgeContent = (
     <View
       style={[
@@ -229,10 +240,10 @@ export const Badge: React.FC<BadgeProps> = ({
             styles.text,
             {
               color: variantStyles.color,
-              fontSize: sizeStyles.fontSize,
-              lineHeight: sizeStyles.fontSize * 1.2,
-            },
-            textStyle,
+              fontSize: (sizeStyles?.fontSize ?? 12) as number,
+              lineHeight: (sizeStyles?.fontSize ?? 12) * 1.2,
+            } as TextStyle,
+            textStyle as any,
           ]}
           numberOfLines={1}
         >
@@ -241,14 +252,14 @@ export const Badge: React.FC<BadgeProps> = ({
       )}
     </View>
   );
-  
+
   if (pulse) {
     return (
       <MotiView
         from={{ scale: 1, opacity: 1 }}
         animate={{ scale: [1, 1.1, 1], opacity: [1, 0.8, 1] }}
         transition={{
-          type: 'timing',
+          type: "timing",
           duration: 1500,
           loop: true,
         }}
@@ -257,14 +268,14 @@ export const Badge: React.FC<BadgeProps> = ({
       </MotiView>
     );
   }
-  
+
   if (animated) {
     return (
       <MotiView
         from={{ scale: 0, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
         transition={{
-          type: 'spring',
+          type: "spring",
           damping: 15,
           stiffness: 200,
         }}
@@ -273,7 +284,7 @@ export const Badge: React.FC<BadgeProps> = ({
       </MotiView>
     );
   }
-  
+
   if (onPress) {
     return (
       <TouchableOpacity
@@ -285,7 +296,7 @@ export const Badge: React.FC<BadgeProps> = ({
       </TouchableOpacity>
     );
   }
-  
+
   return badgeContent;
 };
 
@@ -294,23 +305,23 @@ export const NotificationBadge: React.FC<{
   count: number;
   maxCount?: number;
   showZero?: boolean;
-  position?: BadgeProps['position'];
-  offset?: BadgeProps['offset'];
-  size?: BadgeProps['size'];
+  position?: BadgeProps["position"];
+  offset?: BadgeProps["offset"];
+  size?: BadgeProps["size"];
   onPress?: () => void;
 }> = ({
   count,
   maxCount = 99,
   showZero = false,
-  position = 'top-right',
+  position = "top-right",
   offset = { x: -6, y: -6 },
-  size = 'sm',
+  size = "sm",
   onPress,
 }) => {
   if (count === 0 && !showZero) return null;
-  
+
   const displayText = count > maxCount ? `${maxCount}+` : count.toString();
-  
+
   return (
     <Badge
       text={displayText}
@@ -327,31 +338,31 @@ export const NotificationBadge: React.FC<{
 
 // Status Badge Component
 export const StatusBadge: React.FC<{
-  status: 'online' | 'offline' | 'away' | 'busy';
-  position?: BadgeProps['position'];
-  offset?: BadgeProps['offset'];
-  size?: BadgeProps['size'];
+  status: "online" | "offline" | "away" | "busy";
+  position?: BadgeProps["position"];
+  offset?: BadgeProps["offset"];
+  size?: BadgeProps["size"];
 }> = ({
   status,
-  position = 'bottom-right',
+  position = "bottom-right",
   offset = { x: -2, y: -2 },
-  size = 'sm',
+  size = "sm",
 }) => {
   const getStatusVariant = () => {
     switch (status) {
-      case 'online':
-        return 'success';
-      case 'offline':
-        return 'default';
-      case 'away':
-        return 'warning';
-      case 'busy':
-        return 'error';
+      case "online":
+        return "success";
+      case "offline":
+        return "default";
+      case "away":
+        return "warning";
+      case "busy":
+        return "error";
       default:
-        return 'default';
+        return "default";
     }
   };
-  
+
   return (
     <Badge
       variant={getStatusVariant()}
@@ -369,17 +380,17 @@ export const BadgeGroup: React.FC<{
   badges: Array<{
     id: string;
     text: string;
-    variant?: BadgeProps['variant'];
+    variant?: BadgeProps["variant"];
     onPress?: () => void;
   }>;
-  size?: BadgeProps['size'];
-  shape?: BadgeProps['shape'];
+  size?: BadgeProps["size"];
+  shape?: BadgeProps["shape"];
   style?: ViewStyle;
   spacing?: number;
 }> = ({
   badges,
-  size = 'md',
-  shape = 'rounded',
+  size = "md",
+  shape = "rounded",
   style,
   spacing = Spacing.xs,
 }) => {
@@ -393,9 +404,7 @@ export const BadgeGroup: React.FC<{
           size={size}
           shape={shape}
           onPress={badge.onPress}
-          style={[
-            index > 0 && { marginLeft: spacing },
-          ]}
+          style={[index > 0 && { marginLeft: spacing }]}
         />
       ))}
     </View>
@@ -404,21 +413,21 @@ export const BadgeGroup: React.FC<{
 
 const styles = StyleSheet.create({
   badge: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    alignSelf: 'flex-start',
+    alignItems: "center",
+    justifyContent: "center",
+    alignSelf: "flex-start",
   },
   text: {
-    fontWeight: '600',
-    textAlign: 'center',
+    fontWeight: "600",
+    textAlign: "center",
   },
   touchable: {
     // No additional styles needed
   },
   badgeGroup: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    alignItems: "center",
+    flexWrap: "wrap",
   },
 });
 

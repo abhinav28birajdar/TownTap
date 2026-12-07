@@ -5,8 +5,7 @@ export default function CustomerNotificationsLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

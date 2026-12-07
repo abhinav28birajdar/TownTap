@@ -5,8 +5,7 @@ export default function PublicLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

@@ -5,8 +5,7 @@ export default function AdminAnalyticsLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

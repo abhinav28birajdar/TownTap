@@ -168,7 +168,6 @@ export function SearchBar({
               rightIcon={query ? "close" : undefined}
               onRightIconPress={query ? () => setQuery('') : undefined}
               style={styles.searchInput}
-              loading={isLoading}
             />
           </View>
 
@@ -206,7 +205,7 @@ export function SearchBar({
               />
               {activeFilterCount > 0 && (
                 <Badge
-                  variant="destructive"
+                  variant="error"
                   size="sm"
                   style={styles.filterBadge}
                 >
@@ -500,7 +499,7 @@ export function SearchBar({
 }
 
 // Helper functions
-function getSuggestionIcon(type: string): string {
+function getSuggestionIcon(type: string): React.ComponentProps<typeof Ionicons>['name'] {
   switch (type) {
     case 'business':
       return 'business';

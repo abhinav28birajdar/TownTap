@@ -7,8 +7,6 @@ jest.mock('react-native/Libraries/EventEmitter/NativeEventEmitter', () => {
   return EventEmitter;
 });
 
-jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper');
-
 // Mock Expo modules
 jest.mock('expo-constants', () => ({
   expoConfig: {
@@ -108,9 +106,6 @@ global.performance = {
 
 // Mock fetch for API tests
 global.fetch = jest.fn();
-
-// Silence the warning: Animated: `useNativeDriver` is not supported
-jest.mock('react-native/Libraries/Animated/NativeAnimatedHelper');
 
 // Mock dimensions
 jest.mock('react-native/Libraries/Utilities/Dimensions', () => ({

@@ -1,0 +1,4 @@
+{
+  "extends": "./tsconfig.json",
+  "include": ["marketplace/**/*.ts", "marketplace/**/*.tsx", "expo-env.d.ts"]
+}

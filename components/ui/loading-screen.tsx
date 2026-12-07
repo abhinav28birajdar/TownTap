@@ -111,7 +111,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
 
 // Skeleton Loading Component
 interface SkeletonProps {
-  width?: number | string;
+  width?: ViewStyle['width'];
   height?: number;
   borderRadius?: number;
   style?: ViewStyle;

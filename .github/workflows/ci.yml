@@ -1,0 +1,26 @@
+name: TownTap CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  marketplace:
+    runs-on: ubuntu-latest
+    env:
+      EXPO_NO_TELEMETRY: '1'
+      EXPO_OFFLINE: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run appwrite:install
+      - run: npm run typecheck:marketplace
+      - run: npx tsc -p tsconfig.appwrite-scripts.json
+      - run: npx eslint marketplace --max-warnings 0
+      - run: npm run test:marketplace
+      - run: npx expo export --platform android --platform web --max-workers 2

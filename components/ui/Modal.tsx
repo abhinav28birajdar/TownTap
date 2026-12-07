@@ -31,7 +31,7 @@ interface ModalProps {
   title?: string;
   children?: React.ReactNode;
   size?: 'sm' | 'md' | 'lg' | 'xl' | 'fullscreen';
-  variant?: 'default' | 'alert' | 'confirmation' | 'form' | 'bottom-sheet';
+  variant?: 'default' | 'alert' | 'confirmation' | 'form' | 'bottom-sheet' | 'fullscreen';
   closeable?: boolean;
   closeOnBackdrop?: boolean;
   actions?: ModalAction[];
@@ -56,6 +56,7 @@ export const Modal: React.FC<ModalProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
+  const fullscreen = variant === 'fullscreen' || size === 'fullscreen';
   
   const handleBackPress = useCallback(() => {
     if (visible && closeable) {
@@ -71,7 +72,7 @@ export const Modal: React.FC<ModalProps> = ({
   }, [handleBackPress]);
   
   const getModalSize = () => {
-    if (variant === 'fullscreen') return { width: screenWidth, height: screenHeight };
+    if (fullscreen) return { width: screenWidth, height: screenHeight };
     if (variant === 'bottom-sheet') return { width: screenWidth };
     
     const sizes = {
@@ -125,10 +126,10 @@ export const Modal: React.FC<ModalProps> = ({
             size="sm"
             onPress={action.onPress}
             disabled={action.disabled}
-            style={[
+            style={StyleSheet.flatten([
               styles.actionButton,
               index < actions.length - 1 && styles.actionButtonSpacing,
-            ]}
+            ])}
           >
             {action.text}
           </Button>
@@ -215,7 +216,7 @@ export const Modal: React.FC<ModalProps> = ({
         transition={{ duration: 200 }}
         style={[
           styles.backdrop,
-          variant === 'fullscreen' && styles.fullscreenBackdrop,
+          fullscreen && styles.fullscreenBackdrop,
         ]}
       >
         <TouchableOpacity
@@ -229,12 +230,9 @@ export const Modal: React.FC<ModalProps> = ({
       <View style={styles.centeredView}>
         <MotiView
           {...animationConfig}
-          transition={{
-            type: animationPreset === 'scale' ? 'spring' : 'timing',
-            duration: animationPreset === 'scale' ? undefined : 250,
-            damping: 15,
-            stiffness: 200,
-          }}
+          transition={animationPreset === 'scale'
+            ? { type: 'spring', damping: 15, stiffness: 200 }
+            : { type: 'timing', duration: 250 }}
           style={[
             styles.modalContainer,
             {
@@ -242,7 +240,7 @@ export const Modal: React.FC<ModalProps> = ({
               borderColor: colors.border,
               ...modalSize,
             },
-            variant === 'fullscreen' && styles.fullscreenModal,
+            fullscreen && styles.fullscreenModal,
             style,
           ]}
         >
@@ -356,7 +354,7 @@ const styles = StyleSheet.create({
   modalContainer: {
     borderRadius: BorderRadius.xl,
     borderWidth: 1,
-    ...Shadows.lg,
+    ...Shadows.large,
     overflow: 'hidden',
   },
   fullscreenModal: {

@@ -1,0 +1,2299 @@
+# TownTap Project Requirements
+
+## Project Overview
+Create a comprehensive, production-ready React Native Expo marketplace application called "TownTap" that connects customers with local service businesses. The application must use Supabase as the backend and implement all features for a fully functional two-sided marketplace.
+
+## Technical Stack Requirements
+- Framework: React Native with Expo (latest stable version)
+- Backend: Supabase (Authentication, Database, Storage, Real-time)
+- Navigation: React Navigation (Stack, Tab, Drawer navigators)
+- State Management: Context API / Redux Toolkit
+- Maps: React Native Maps with Google Maps
+- Location: Expo Location
+- Notifications: Expo Notifications
+- Image Handling: Expo Image Picker, Image Manipulator
+- Payment: Stripe React Native SDK
+- Real-time Chat: Supabase Realtime
+- UI Components: React Native Paper / Native Base
+- Forms: React Hook Form with validation
+- Date/Time: Day.js or date-fns
+
+## User Roles & Access Control
+- Customer - Browse, book, review services
+- Business Owner - Manage business, services, bookings, team
+- Admin - Platform management and moderation
+- Guest - Limited browse functionality before authentication
+
+## Complete Application Structure
+
+### 1. AUTHENTICATION FLOW (Pre-Login Pages)
+#### 1.1 Onboarding & Welcome
+- Splash Screen - App logo with loading animation
+- Welcome/Onboarding Screen - Multi-step carousel introducing app features (3-5 slides)
+- Get Started Screen - Choice between Customer or Business signup
+
+#### 1.2 Authentication Pages
+- Login Screen
+  - Email/password login
+  - Social login options (Google, Apple, Facebook)
+  - "Remember me" checkbox
+  - Forgot password link
+  - Sign up redirect link
+  - Guest mode option
+- Customer Sign Up Screen
+  - Full name input
+  - Email address
+  - Phone number with country code picker
+  - Password with strength indicator
+  - Confirm password
+  - Terms & conditions checkbox
+  - Privacy policy checkbox
+  - Sign up button
+  - Already have account link
+- Business Owner Sign Up Screen
+  - Personal information section (name, email, phone)
+  - Business name
+  - Business type/category selection
+  - Business registration number
+  - Tax ID/GST number
+  - Password with strength indicator
+  - Terms & conditions for businesses
+  - Sign up button
+- Email Verification Screen
+  - Verification code input (6 digits)
+  - Resend code button with timer
+  - Verify button
+  - Change email option
+- Phone Verification Screen
+  - OTP input interface
+  - Resend OTP with countdown
+  - Verify phone number
+  - Edit phone number option
+- Forgot Password Screen
+  - Email input
+  - Send reset link button
+  - Back to login link
+- Reset Password Screen
+  - New password input
+  - Confirm password input
+  - Password requirements display
+  - Reset button
+- Account Type Selection Screen - Choose between customer and business account post-signup
+
+### 2. CUSTOMER FLOW - ALL PAGES
+#### 2.1 Main Navigation & Home
+- Customer Home Screen
+  - Welcome banner with user name
+  - Location selector with current location
+  - Search bar (services, businesses, categories)
+  - Featured categories grid
+  - Nearby businesses carousel
+  - Top-rated services section
+  - Recent bookings quick access
+  - Special offers/promotions banner
+  - Popular services list
+  - Recommended for you section
+- Search Screen
+  - Search input with auto-suggestions
+  - Recent searches
+  - Trending searches
+  - Filter button (opens filter modal)
+  - Search results list with business cards
+  - Sort options (distance, rating, price)
+  - No results state with suggestions
+- Advanced Filter Screen
+  - Category filter (multi-select)
+  - Price range slider
+  - Distance radius slider
+  - Rating filter (1-5 stars)
+  - Availability filter (date/time)
+  - Amenities checkboxes
+  - Open now toggle
+  - Apply filters button
+  - Clear all filters
+
+#### 2.2 Discovery & Browse
+- Categories Screen
+  - All service categories grid
+  - Category icons and names
+  - Business count per category
+  - Search within categories
+- Category Detail Screen
+  - Category banner image
+  - Category description
+  - Sub-categories tabs
+  - Businesses offering this category
+  - Popular services in category
+  - Filter and sort options
+- Map View Screen
+  - Interactive map with business markers
+  - Current location indicator
+  - Cluster markers for multiple businesses
+  - Business info card on marker tap
+  - List/Map toggle button
+  - Filter overlay
+  - Directions button
+  - Search this area button
+- Nearby Businesses Screen
+  - List of businesses by distance
+  - Distance display
+  - Quick view business cards
+  - Filter by category
+  - Sort options
+  - Map view toggle
+
+#### 2.3 Business & Service Details
+- Business Profile Screen
+  - Business cover photo
+  - Business logo
+  - Business name and category
+  - Rating and review count
+  - Distance from user
+  - Address with get directions button
+  - Phone number with call button
+  - Business hours (expandable)
+  - About business section
+  - Photo gallery
+  - Services offered list
+  - Team members section
+  - Reviews summary
+  - Share business button
+  - Save/Favorite button
+  - Report business button
+  - Message business button
+  - Book now floating button
+- Service Detail Screen
+  - Service images carousel
+  - Service name and category
+  - Business providing service
+  - Price and duration
+  - Rating and reviews specific to service
+  - Detailed description
+  - What's included section
+  - Requirements/prerequisites
+  - Cancellation policy
+  - Available staff members
+  - Select date and time button
+  - Add to favorites
+  - Share service
+  - Similar services section
+- Business Gallery Screen
+  - Full-screen image gallery
+  - Swipeable images
+  - Image counter
+  - Zoom capability
+  - Share image option
+  - Close button
+- Business Reviews Screen
+  - Overall rating summary
+  - Rating breakdown (5-star chart)
+  - Filter reviews (most recent, highest, lowest)
+  - Individual review cards with:
+    - Customer name and avatar
+    - Rating stars
+    - Review text
+    - Service reviewed
+    - Date of review
+  - Helpful button
+  - Report review
+  - Load more pagination
+- Team/Staff Screen
+  - List of business staff members
+  - Staff photos
+  - Staff names and roles
+  - Staff specializations
+  - Staff ratings
+  - Staff availability
+  - Select staff for booking
+
+#### 2.4 Booking Flow
+- Date & Time Selection Screen
+  - Calendar view
+  - Available time slots grid
+  - Staff member selection
+  - Duration display
+  - Price preview
+  - Continue to booking button
+- Booking Details Screen
+  - Selected service summary
+  - Selected date and time
+  - Selected staff member
+  - Add notes/special requests text area
+  - Contact information verification
+  - Add another service option
+  - Total price calculation
+  - Promo code input
+  - Proceed to payment button
+- Booking Confirmation Screen
+  - Booking summary
+  - Payment method selection
+  - Saved payment methods
+  - Add new payment method
+  - Terms and cancellation policy
+  - Confirm and pay button
+- Payment Method Screen
+  - Saved cards list
+  - Add new card form
+  - Digital wallets (Apple Pay, Google Pay)
+  - Pay at venue option
+  - Set as default payment toggle
+  - Security badges
+- Add Payment Card Screen
+  - Card number input
+  - Cardholder name
+  - Expiry date
+  - CVV
+  - Billing address
+  - Save card for future checkbox
+  - Add card button
+- Booking Success Screen
+  - Success animation
+  - Booking confirmation number
+  - Booking details summary
+  - Add to calendar button
+  - Get directions button
+  - Message business button
+  - View booking details button
+  - Done button
+
+#### 2.5 Bookings Management
+- My Bookings Screen
+  - Tabs: Upcoming, Past, Cancelled
+  - Booking cards with:
+    - Business name and logo
+    - Service name
+    - Date and time
+    - Status badge
+    - Price
+    - View details button
+  - Empty state for no bookings
+  - Filter and sort options
+- Booking Detail Screen
+  - Booking status badge
+  - Booking ID
+  - QR code for check-in
+  - Business information
+  - Service details
+  - Date and time
+  - Staff member assigned
+  - Customer notes
+  - Total amount paid
+  - Payment method used
+  - Booking timeline (created, confirmed, completed)
+  - Get directions button
+  - Call business button
+  - Message business button
+  - Reschedule button (if applicable)
+  - Cancel booking button (if applicable)
+  - Receipt/Invoice button
+- Reschedule Booking Screen
+  - Current booking details
+  - New date selection
+  - New time slot selection
+  - Reschedule reason (optional)
+  - Any applicable fees display
+  - Confirm reschedule button
+- Cancel Booking Screen
+  - Cancellation policy display
+  - Cancellation reason selection
+  - Additional comments
+  - Refund information
+  - Confirm cancellation button
+  - Keep booking button
+- Booking Receipt Screen
+  - Invoice number
+  - Booking details
+  - Itemized costs
+  - Taxes and fees
+  - Total amount
+  - Payment method
+  - Business tax info
+  - Download PDF button
+  - Email receipt button
+  - Print button
+
+#### 2.6 Reviews & Ratings
+- Write Review Screen
+  - Service/Business being reviewed
+  - Star rating selector (1-5)
+  - Individual rating categories:
+    - Quality of service
+    - Professionalism
+    - Value for money
+    - Cleanliness
+    - Timeliness
+  - Review text area
+  - Add photos option
+  - Anonymous review toggle
+  - Submit review button
+  - Save as draft
+- Edit Review Screen
+  - Existing review details
+  - Edit all rating fields
+  - Update review text
+  - Add/remove photos
+  - Update button
+- My Reviews Screen
+  - List of all reviews written
+  - Review cards showing:
+    - Business reviewed
+    - Service reviewed
+    - Rating given
+    - Review text
+    - Date posted
+    - Helpful count
+  - Edit button
+  - Delete button
+
+#### 2.7 Favorites & Collections
+- Favorites Screen
+  - Tabs: Businesses, Services
+  - Grid/List view toggle
+  - Favorite cards with quick actions
+  - Remove from favorites
+  - Create collections
+  - Sort options
+  - Empty state
+- Collections Screen
+  - Create new collection button
+  - Collection cards with thumbnail
+  - Collection name
+  - Item count
+  - Edit/Delete collection
+- Collection Detail Screen
+  - Collection name and description
+  - Edit collection button
+  - Add items button
+  - List of saved businesses/services
+  - Remove items
+  - Share collection
+- Create/Edit Collection Screen
+  - Collection name input
+  - Description text area
+  - Cover image upload
+  - Privacy setting (private/public)
+  - Save button
+
+#### 2.8 Messaging & Communication
+- Messages/Inbox Screen
+  - Tabs: All, Unread, Archived
+  - Conversation list with:
+    - Business logo
+    - Business name
+    - Last message preview
+    - Timestamp
+    - Unread badge
+    - Message status indicator
+  - Search conversations
+  - New message button
+  - Empty state
+- Chat/Conversation Screen
+  - Business header with:
+    - Business name
+    - Online status
+    - Back button
+    - Business profile link
+    - More options menu
+  - Message list (chronological)
+  - Message bubbles (sent/received)
+    - Timestamp display
+    - Message status (sent, delivered, read)
+  - Text input field
+  - Attach image button
+  - Attach file button
+  - Send button
+  - Quick booking button
+  - Typing indicator
+- New Message Screen
+  - Search businesses
+  - Recent conversations
+  - Suggested businesses
+  - Select business to message
+
+#### 2.9 Notifications
+- Notifications Screen
+  - Tabs: All, Bookings, Messages, Promotions
+  - Mark all as read button
+  - Notification cards with:
+    - Icon based on type
+    - Title
+    - Message
+    - Timestamp
+    - Read/unread indicator
+    - Action button (View, Open, etc.)
+  - Delete notification swipe action
+  - Empty state
+  - Filter options
+- Notification Settings Screen
+  - Push notifications toggle
+  - Email notifications toggle
+  - SMS notifications toggle
+  - Notification categories:
+    - Booking confirmations
+    - Booking reminders
+    - Booking updates
+    - New messages
+    - Promotional offers
+    - Reviews and ratings
+    - Payment confirmations
+  - Quiet hours setting
+  - Save preferences button
+
+#### 2.10 Customer Profile & Settings
+- Customer Profile Screen
+  - Profile header with:
+    - Profile picture
+    - Edit photo button
+    - User name
+    - Email address
+    - Phone number
+    - Member since date
+    - Verification badges
+  - Quick stats (bookings, reviews, favorites)
+  - Edit profile button
+  - Menu options:
+    - My Bookings
+    - My Reviews
+    - Favorites
+    - Payment Methods
+    - Addresses
+    - Settings
+    - Help & Support
+    - About
+    - Logout
+- Edit Profile Screen
+  - Profile picture with edit option
+  - Full name input
+  - Email input (with verification status)
+  - Phone number input (with verification status)
+  - Date of birth picker
+  - Gender selection
+  - Bio/About text area
+  - Language preference
+  - Save changes button
+  - Cancel button
+- Change Profile Picture Screen
+  - Current profile picture
+  - Take photo option
+  - Choose from gallery
+  - Remove photo option
+  - Photo cropping interface
+  - Save button
+- Manage Addresses Screen
+  - Saved addresses list
+  - Add new address button
+  - Address cards with:
+    - Address label (Home, Work, Other)
+    - Full address
+    - Edit button
+    - Delete button
+    - Set as default
+  - Empty state
+- Add/Edit Address Screen
+  - Address label input
+  - Search address with autocomplete
+  - Manual address input:
+    - Street address
+    - Apartment/Suite
+    - City
+    - State/Province
+    - ZIP/Postal code
+    - Country
+  - Map view for pin location
+  - Set as default address toggle
+  - Save address button
+- Saved Payment Methods Screen
+  - List of saved cards
+  - Card display (last 4 digits, type, expiry)
+  - Set default payment method
+  - Edit card
+  - Remove card
+  - Add new card button
+- Customer Settings Screen
+  - Account section:
+    - Change password
+    - Change email
+    - Change phone number
+    - Verify account
+    - Linked social accounts
+  - Preferences section:
+    - Language
+    - Currency
+    - Distance unit (km/miles)
+    - Theme (Light/Dark/Auto)
+  - Notifications section:
+    - Notification settings link
+  - Privacy section:
+    - Privacy settings
+    - Blocked businesses
+    - Data & privacy
+  - Security section:
+    - Two-factor authentication
+    - Login activity
+    - Connected devices
+  - App settings:
+    - Clear cache
+    - App version
+    - Check for updates
+- Change Password Screen
+  - Current password input
+  - New password input with strength indicator
+  - Confirm new password
+  - Password requirements display
+  - Change password button
+- Change Email Screen
+  - Current email display
+  - New email input
+  - Verification code sent message
+  - Verify new email button
+- Change Phone Number Screen
+  - Current phone display
+  - New phone number with country code
+  - Send OTP button
+  - OTP input
+  - Verify button
+- Privacy Settings Screen
+  - Profile visibility toggle
+  - Show email to businesses toggle
+  - Show phone to businesses toggle
+  - Allow businesses to message me
+  - Show my reviews publicly
+  - Data sharing preferences
+  - Save settings button
+- Two-Factor Authentication Screen
+  - Enable/Disable 2FA toggle
+  - 2FA method selection (SMS, Authenticator app)
+  - Setup instructions
+  - QR code (for authenticator app)
+  - Backup codes display
+  - Verify and enable button
+- Blocked Businesses Screen
+  - List of blocked businesses
+  - Unblock button
+  - Empty state
+- Data & Privacy Screen
+  - Download my data button
+  - Delete account button
+  - Data usage information
+  - Privacy policy link
+  - Terms of service link
+
+#### 2.11 Promotions & Offers
+- Offers Screen
+  - Active offers/deals list
+  - Offer cards with:
+    - Offer image/banner
+    - Business name
+    - Offer title
+    - Discount percentage/amount
+    - Validity period
+    - Terms and conditions link
+    - Apply/Book now button
+  - Filter by category
+  - Sort options
+  - Expired offers section
+- Offer Detail Screen
+  - Offer banner image
+  - Business information
+  - Offer details
+  - Discount information
+  - Valid until date
+  - Terms and conditions
+  - How to redeem
+  - Share offer button
+  - Book with offer button
+- Promo Codes Screen
+  - Available promo codes list
+  - Code display (tap to copy)
+  - Discount details
+  - Valid until
+  - Applicable services
+  - Apply code button
+
+#### 2.12 Help & Support
+- Help Center Screen
+  - Search help articles
+  - FAQ categories:
+    - Getting started
+    - Bookings
+    - Payments
+    - Account
+    - Safety and security
+  - Contact support button
+  - Submit feedback button
+  - Report a problem button
+- FAQ Category Screen
+  - List of questions in category
+  - Expandable Q&A cards
+  - Helpful/Not helpful buttons
+  - Search within FAQs
+- Contact Support Screen
+  - Support options:
+    - Live chat
+    - Email support
+    - Phone support
+  - Contact form:
+    - Subject selection
+    - Issue description
+    - Attach screenshots
+    - Priority level
+  - Submit button
+  - Expected response time display
+- Submit Feedback Screen
+  - Feedback type (Bug, Suggestion, Compliment, Other)
+  - Subject input
+  - Detailed feedback text area
+  - Attach screenshots
+  - Rate your experience (1-5 stars)
+  - Submit feedback button
+- Report Problem Screen
+  - Problem category selection
+  - Booking reference (if applicable)
+  - Problem description
+  - Attach evidence (photos/screenshots)
+  - Submit report button
+- Support Ticket Detail Screen
+  - Ticket number
+  - Status badge
+  - Ticket timeline
+  - Messages in ticket thread
+  - Reply to support
+  - Close ticket button
+
+#### 2.13 Additional Customer Pages
+- About App Screen
+  - App logo
+  - App name and version
+  - Company information
+  - Mission statement
+  - Terms of service link
+  - Privacy policy link
+  - Licenses
+- Terms of Service Screen
+  - Full terms and conditions text
+  - Scrollable content
+  - Accept button (for first-time)
+- Privacy Policy Screen
+  - Privacy policy full text
+  - Scrollable content
+  - Last updated date
+- Refer a Friend Screen
+  - Referral code display
+  - Copy referral code button
+  - Share referral link options
+  - Referral terms and rewards
+  - Referral history
+  - Rewards earned
+- Loyalty/Rewards Program Screen
+  - Current points balance
+  - Points history
+  - How to earn points
+  - Rewards catalog
+  - Redeem points section
+  - Program terms
+
+### 3. BUSINESS OWNER FLOW - ALL PAGES
+#### 3.1 Business Dashboard & Home
+- Business Dashboard Home
+  - Welcome message with business name
+  - Quick stats cards:
+    - Today's bookings count
+    - Weekly revenue
+    - New reviews count
+    - Unread messages
+  - Today's appointments timeline
+  - Revenue chart (daily/weekly/monthly toggle)
+  - Recent bookings list
+  - Quick actions:
+    - Add new service
+    - Add new booking
+    - View calendar
+    - Manage team
+  - Notifications bell
+  - Pending tasks/alerts section
+  - Performance insights
+  - Top services widget
+- Business Overview/Analytics Screen
+  - Date range selector
+  - Key metrics cards:
+    - Total revenue
+    - Total bookings
+    - Average rating
+    - Cancellation rate
+    - Customer count
+    - Revenue growth
+  - Revenue chart
+  - Booking trends chart
+  - Popular services chart
+  - Peak hours heatmap
+  - Customer demographics
+  - Conversion rate
+  - Export report button
+
+#### 3.2 Business Profile Management
+- Business Profile Screen
+  - Cover photo (edit option)
+  - Business logo (edit option)
+  - Business name
+  - Category badges
+  - Rating and review count
+  - Total bookings
+  - Member since date
+  - Edit business profile button
+  - Preview as customer button
+  - Business info sections:
+    - Contact information
+    - Address and location
+    - Business hours
+    - About business
+    - Amenities/Features
+    - Payment methods accepted
+    - Social media links
+- Edit Business Profile Screen
+  - Business name input
+  - Tagline/Slogan input
+  - Business category selection
+  - Sub-categories multi-select
+  - Detailed description text area
+  - Phone number input
+  - Email input
+  - Website URL input
+  - Social media links:
+    - Facebook
+    - Instagram
+    - Twitter
+    - LinkedIn
+  - Save changes button
+- Business Photos Management Screen
+  - Cover photo section (edit/change)
+  - Logo section (edit/change)
+  - Photo gallery grid
+  - Add new photos button (multi-select)
+  - Reorder photos (drag and drop)
+  - Delete photos
+  - Set as featured toggle
+  - Upload from gallery
+  - Take photo option
+  - Photo requirements display
+- Business Location Screen
+  - Current address display
+  - Interactive map with business pin
+  - Edit address button
+  - Address inputs:
+    - Street address
+    - City
+    - State/Province
+    - ZIP/Postal code
+    - Country
+  - Set pin on map manually
+  - Location visibility toggle
+  - Service area radius setting
+  - Save location button
+- Business Hours Screen
+  - Days of week list
+  - Toggle open/closed per day
+  - Add business hours per day:
+    - Opening time picker
+    - Closing time picker
+    - Add break hours option
+    - Multiple time slots per day
+  - Copy hours to other days
+  - Special hours section:
+    - Add holiday hours
+    - Add seasonal hours
+    - Add special closure dates
+  - Time zone display
+  - Save hours button
+- Business Amenities/Features Screen
+  - Checklist of available amenities:
+    - WiFi
+    - Parking
+    - Wheelchair accessible
+    - Air conditioning
+    - Waiting area
+    - Refreshments
+    - Card payment
+    - Cash payment
+  - Add custom amenity option
+  - Save amenities button
+
+#### 3.3 Services Management
+- Services List Screen
+  - Search services
+  - Filter services by category
+  - Service cards with:
+    - Service image
+    - Service name
+    - Category
+    - Price
+    - Duration
+    - Active/Inactive toggle
+    - Quick edit button
+    - View bookings button
+  - Add new service button (floating)
+  - Bulk actions:
+    - Activate/Deactivate multiple
+    - Delete multiple
+  - Sort options (name, price, popularity)
+  - Empty state for no services
+- Add New Service Screen
+  - Service images upload (multiple)
+  - Service name input
+  - Service category selection
+  - Sub-category selection
+  - Short description input
+  - Detailed description text area
+  - Price input
+  - Duration input (hours/minutes)
+  - Buffer time before/after
+  - Capacity (how many customers)
+  - Service available for:
+    - In-person
+    - At customer location
+    - Virtual
+  - Staff members who can provide service (multi-select)
+  - Requirements/Prerequisites text
+  - What's included list
+  - Add-ons/extras section
+  - Cancellation policy selection
+  - Advance booking window
+  - Active/Inactive toggle
+  - Save as draft
+  - Publish service button
+- Edit Service Screen
+  - Same fields as Add Service
+  - View service statistics
+  - Delete service button
+  - Duplicate service button
+  - Update button
+- Service Detail Screen (Business View)
+  - Service information display
+  - Total bookings for this service
+  - Revenue generated
+  - Average rating
+  - Recent bookings list
+  - Customer reviews
+  - Edit service button
+  - Share service
+  - Deactivate/Activate toggle
+- Service Categories Management Screen
+  - Add custom categories
+  - Edit category names
+  - Delete unused categories
+  - Reorder categories
+- Service Add-ons Screen
+  - List of add-ons for a service
+  - Add new add-on button
+  - Add-on cards with:
+    - Name
+    - Description
+    - Price
+    - Duration
+    - Edit/Delete options
+
+#### 3.4 Bookings Management
+- Bookings Calendar Screen
+  - Month/Week/Day view toggle
+  - Calendar with booking indicators
+  - Color coding by status
+  - Tap date to view bookings
+  - Add new booking button
+  - Filter bookings:
+    - By service
+    - By staff
+    - By status
+  - Today button
+  - Navigate dates
+- Bookings List Screen
+  - Tabs: All, Upcoming, Today, Past, Cancelled, Pending
+  - Booking cards with:
+    - Customer name and avatar
+    - Service name
+    - Date and time
+    - Status badge
+    - Staff assigned
+    - Price
+    - Quick actions (Confirm, Cancel, Reschedule)
+  - Search bookings
+  - Filter options
+  - Sort options
+  - Export bookings button
+  - Empty state
+- Booking Detail Screen (Business View)
+  - Booking ID
+  - Status with change status dropdown
+  - Customer information:
+    - Name, avatar
+    - Phone number (call button)
+    - Email (email button)
+    - Customer notes
+  - Service details
+  - Date and time
+  - Duration
+  - Staff member assigned (reassign option)
+  - Booking source (app, website, phone)
+  - Price breakdown
+  - Payment status
+  - Check-in status
+  - QR code scanner for check-in
+  - Booking timeline
+  - Internal notes section
+  - Actions:
+    - Confirm booking
+    - Reschedule booking
+    - Cancel booking
+    - Mark as completed
+    - Mark as no-show
+    - Issue refund
+    - Message customer
+    - Send reminder
+- Add Manual Booking Screen
+  - Search existing customer or add new
+  - Customer contact input (phone/email)
+  - Select service
+  - Select staff member
+  - Select date
+  - Select time slot
+  - Add customer notes
+  - Price adjustment option
+  - Payment status selection
+  - Add booking button
+- Reschedule Booking Screen (Business)
+  - Current booking details
+  - Select new date
+  - Select new time slot
+  - Reassign staff option
+  - Reason for reschedule
+  - Notify customer toggle
+  - Confirm reschedule
+- Cancel Booking Screen (Business)
+  - Booking details
+  - Cancellation reason selection
+  - Internal notes
+  - Refund amount calculation
+  - Process refund toggle
+  - Notify customer toggle
+  - Confirm cancellation
+- Check-In Screen
+  - QR code scanner
+  - Manual check-in option:
+  - Search booking by:
+    - Booking ID
+    - Customer name
+    - Phone number
+  - Mark as checked in button
+  - No-show button
+- Booking Settings Screen
+  - Booking acceptance:
+    - Automatic confirmation
+    - Manual confirmation
+  - Advance booking window
+  - Same-day booking toggle
+  - Minimum booking notice
+  - Maximum bookings per day
+  - Double booking prevention
+  - Buffer time between bookings
+  - Cancellation policy settings
+  - Refund policy settings
+  - No-show policy
+  - Booking reminders configuration
+  - Save settings button
+
+#### 3.5 Calendar & Availability
+- Availability Calendar Screen
+  - Monthly calendar view
+  - Available/Unavailable indicators
+  - Add time off button
+  - Edit availability button
+  - Staff availability overview
+  - Sync with device calendar option
+- Set Availability Screen
+  - Default weekly schedule:
+    - Days of week
+    - Time slots per day
+    - Multiple time slots option
+  - Apply to all staff or individual
+  - Override availability for specific dates
+  - Recurring unavailability (weekly off)
+  - Save availability button
+- Time Off/Holidays Screen
+  - List of scheduled time off
+  - Add time off button
+  - Time off cards with:
+    - Date range
+    - Reason
+    - Affects which staff
+    - Edit/Delete options
+  - Holiday presets
+  - Block bookings toggle
+- Add Time Off Screen
+  - Select date range
+  - Select affected staff members
+  - Reason/Note input
+  - Cancel existing bookings option
+  - Notify customers toggle
+  - Add time off button
+
+#### 3.6 Team/Staff Management
+- Team Members Screen
+  - Add team member button
+  - Staff member cards with:
+    - Profile photo
+    - Name
+    - Role/Title
+    - Services they provide
+    - Active bookings count
+    - Rating
+    - Active/Inactive toggle
+    - Edit button
+    - View schedule button
+  - Search team members
+  - Filter by role/service
+  - Empty state
+- Add Team Member Screen
+  - Profile photo upload
+  - Full name input
+  - Email input
+  - Phone number input
+  - Role/Title input
+  - Services they can provide (multi-select)
+  - Bio/Description text area
+  - Specialization/Skills tags
+  - Working hours (copy from business or custom)
+  - Availability calendar
+  - Commission/Salary settings (optional)
+  - Access permissions:
+    - View bookings
+    - Manage bookings
+    - View customers
+    - View reports
+  - Active/Inactive status
+  - Send invitation toggle
+  - Add team member button
+- Edit Team Member Screen
+  - Same fields as Add Team Member
+  - View performance metrics
+  - Booking history
+  - Customer reviews
+  - Delete team member button
+  - Update button
+- Team Member Detail Screen
+  - Profile information display
+  - Performance stats:
+    - Total bookings
+    - Completed bookings
+    - Cancellation rate
+    - Average rating
+    - Revenue generated
+  - Current schedule
+  - Upcoming bookings
+  - Reviews for this staff member
+  - Edit button
+  - View full schedule button
+- Staff Schedule Screen
+  - Individual staff calendar view
+  - Week/Month view toggle
+  - Booked appointments
+  - Available time slots
+  - Time off periods
+  - Edit availability
+  - Assign booking manually
+- Staff Permissions Screen
+  - Role-based permissions list
+  - Toggle access to:
+    - Dashboard analytics
+    - Manage services
+    - Manage bookings
+    - Manage customers
+    - Manage team
+    - Financial reports
+    - Business settings
+  - Custom permissions
+  - Save permissions button
+
+#### 3.7 Customer Management
+- Customers List Screen
+  - Search customers
+  - Filter options:
+    - New customers
+    - Returning customers
+    - VIP customers
+    - Inactive customers
+  - Customer cards with:
+    - Avatar
+    - Name
+    - Total bookings
+    - Total spent
+    - Last visit date
+    - Loyalty points
+    - Quick message button
+    - View profile button
+  - Add customer manually button
+  - Export customers list
+  - Sort options
+- Customer Detail Screen (Business View)
+  - Customer profile information
+  - Contact details (call/email/message buttons)
+  - Customer stats:
+    - Member since
+    - Total bookings
+    - Total revenue
+    - Average booking value
+    - Last visit
+    - Upcoming bookings
+  - Booking history list
+  - Favorite services
+  - Notes section (internal, not visible to customer)
+  - Tags/Labels (VIP, Regular, etc.)
+  - Add note button
+  - Add tag button
+  - Edit customer info button
+  - Message customer button
+  - Create booking for customer button
+- Add Customer Manually Screen
+  - Full name input
+  - Email input
+  - Phone number input
+  - Address (optional)
+  - Date of birth (optional)
+  - Tags/Labels
+  - Internal notes
+  - Add customer button
+- Customer Notes Screen
+  - List of notes for this customer
+  - Add new note button
+  - Note cards with:
+    - Note text
+    - Created by (staff member)
+    - Date/time
+    - Edit/Delete options
+- Customer Segmentation Screen
+  - Create customer segments
+  - Segment by:
+    - Total bookings
+    - Total spent
+    - Last visit date
+    - Favorite services
+    - Location
+  - View segment members
+  - Send targeted promotions
+
+#### 3.8 Reviews & Ratings Management
+- Reviews Dashboard Screen
+  - Overall rating display
+  - Total reviews count
+  - Rating breakdown chart (5-star distribution)
+  - Recent reviews list
+  - Filter reviews:
+    - By rating (1-5 stars)
+    - By service
+    - By date range
+    - Replied/Not replied
+  - Sort options
+  - Export reviews
+- Review Detail Screen (Business View)
+  - Customer name and avatar
+  - Rating stars
+  - Service reviewed
+  - Review text
+  - Review photos
+  - Date posted
+  - Helpful count
+  - Business reply section
+  - Reply to review button (if not replied)
+  - Edit reply button (if already replied)
+  - Report review (if inappropriate)
+  - Share review
+- Reply to Review Screen
+  - Review display
+  - Reply text area
+  - Character limit indicator
+  - Preview reply
+  - Post reply button
+  - Save as draft
+- Reported Reviews Screen
+  - Reviews flagged as inappropriate
+  - Review details
+  - Reason for report
+  - Actions:
+    - Request removal
+    - Contact support
+    - Respond to review
+
+#### 3.9 Messaging (Business)
+- Business Inbox Screen
+  - Tabs: All, Unread, Archived, Assigned
+  - Conversation list with:
+    - Customer name and avatar
+    - Last message preview
+    - Timestamp
+    - Unread count
+    - Assigned team member
+    - Message source (booking related, general)
+  - Search conversations
+  - Filter by assigned staff
+  - Quick reply templates button
+- Business Chat Screen
+  - Customer info header:
+    - Name
+    - Profile link
+    - Booking history link
+  - Assign to staff member
+  - Message thread
+  - Message bubbles
+  - Timestamp and read status
+  - Text input field
+  - Attach images
+  - Quick replies dropdown
+  - Send button
+  - Create booking button
+  - Customer details sidebar
+- Quick Replies/Templates Screen
+  - List of saved templates
+  - Add new template button
+  - Template cards with:
+    - Template name
+    - Template text
+    - Edit/Delete buttons
+  - Categories for templates
+- Create Message Template Screen
+  - Template name input
+  - Template category selection
+  - Template text area
+  - Use variables (customer name, business name, etc.)
+  - Save template button
+
+#### 3.10 Financials & Payments
+- Financial Dashboard Screen
+  - Date range selector
+  - Revenue summary:
+    - Total revenue
+    - This month
+    - This week
+    - Today
+  - Revenue chart (daily/weekly/monthly)
+  - Payment methods breakdown
+  - Outstanding payments
+  - Refunds issued
+  - Transaction list
+  - Export financial report button
+  - Download invoice button
+- Transactions List Screen
+  - Filter by:
+    - Date range
+    - Payment status
+    - Payment method
+    - Service
+  - Transaction cards with:
+    - Transaction ID
+    - Customer name
+    - Service
+    - Amount
+    - Payment method
+    - Status
+    - Date
+    - View receipt button
+  - Search transactions
+  - Export transactions
+- Transaction Detail Screen
+  - Transaction ID
+  - Status badge
+  - Customer information
+  - Service details
+  - Booking reference
+  - Amount breakdown:
+    - Service cost
+    - Taxes
+    - Fees
+    - Discounts
+    - Total
+  - Payment method
+  - Payment date and time
+  - Refund information (if applicable)
+  - Download receipt button
+  - Issue refund button
+  - Resend receipt button
+- Issue Refund Screen
+  - Transaction details
+  - Refund amount input (full/partial)
+  - Refund reason selection
+  - Internal notes
+  - Notify customer toggle
+  - Process refund button
+- Payout Settings Screen
+  - Bank account details:
+    - Account holder name
+    - Bank name
+    - Account number
+    - Routing number/IFSC
+  - Payout schedule selection:
+    - Daily
+    - Weekly
+    - Monthly
+  - Minimum payout amount
+  - Connected Stripe account status
+  - Verify bank account
+  - Save settings button
+- Payouts History Screen
+  - List of payouts received
+  - Payout cards with:
+    - Amount
+    - Date
+    - Status (Pending, Completed, Failed)
+    - Period covered
+    - View details button
+  - Filter by date range
+  - Total payouts summary
+- Tax Settings Screen
+  - Tax ID/GST number input
+  - Tax rate settings
+  - Enable tax collection toggle
+  - Tax invoice settings
+  - Save tax settings button
+- Invoice Management Screen
+  - List of generated invoices
+  - Create invoice manually button
+  - Invoice cards with:
+    - Invoice number
+    - Customer
+    - Amount
+    - Date
+    - Status
+    - Download button
+    - Send button
+- Create Invoice Screen
+  - Select customer
+  - Invoice date picker
+  - Due date picker
+  - Line items:
+    - Service/Item description
+    - Quantity
+    - Price
+  - Add item button
+  - Subtotal
+  - Tax rate input
+  - Discount input
+  - Total calculation
+  - Notes/Terms
+  - Generate invoice button
+
+#### 3.11 Promotions & Marketing
+- Promotions Management Screen
+  - Active promotions list
+  - Create new promotion button
+  - Promotion cards with:
+    - Promotion name
+    - Discount details
+    - Valid period
+    - Usage count
+    - Status (Active/Inactive/Expired)
+    - Edit/Delete buttons
+  - Scheduled promotions
+  - Expired promotions section
+- Create Promotion Screen
+  - Promotion type selection:
+    - Percentage discount
+    - Fixed amount discount
+    - Buy one get one
+    - First-time customer
+    - Referral bonus
+  - Promotion name input
+  - Promo code input (auto-generate option)
+  - Discount value input
+  - Valid date range
+  - Applicable services (all or select)
+  - Usage limit:
+    - Total uses
+    - Per customer
+    - Minimum booking amount
+    - Terms and conditions
+  - Active/Inactive toggle
+  - Create promotion button
+- Edit Promotion Screen
+  - Same fields as Create Promotion
+  - View promotion performance:
+    - Total uses
+    - Revenue impact
+    - Customers reached
+  - Extend validity
+  - Deactivate promotion
+  - Update button
+- Marketing Campaigns Screen
+  - Create campaign button
+  - Campaign list with:
+    - Campaign name
+    - Type (Email, Push, SMS)
+    - Sent date
+    - Recipients count
+    - Open rate
+    - Click rate
+    - View details button
+- Create Campaign Screen
+  - Campaign name input
+  - Campaign type selection
+  - Target audience:
+    - All customers
+    - Customer segment
+    - Custom list
+  - Message subject/title
+  - Message content (rich text editor)
+  - Attach images/files
+  - Call-to-action button
+  - Schedule send:
+    - Send now
+    - Schedule for later
+  - Preview campaign
+  - Send campaign button
+- Referral Program Screen
+  - Enable referral program toggle
+  - Referral reward settings:
+    - Reward for referrer
+    - Reward for new customer
+  - Referral code generation
+  - Referral tracking:
+    - Total referrals
+    - Successful referrals
+    - Rewards issued
+    - Top referrers list
+  - Share referral program button
+
+#### 3.12 Reports & Analytics
+- Reports Dashboard Screen
+  - Quick reports:
+    - Revenue report
+    - Bookings report
+    - Customer report
+    - Staff performance
+    - Service popularity
+  - Custom report builder button
+  - Scheduled reports
+  - Download report templates
+- Revenue Report Screen
+  - Date range selector
+  - Revenue summary cards
+  - Revenue by service chart
+  - Revenue by staff member
+  - Revenue by day/week/month
+  - Payment methods breakdown
+  - Revenue trends
+  - Export report button
+- Bookings Report Screen
+  - Total bookings count
+  - Bookings by status
+  - Bookings by service
+  - Bookings by staff member
+  - Peak booking times
+  - Booking source breakdown
+  - Cancellation analysis
+  - No-show rate
+  - Export report
+- Customer Report Screen
+  - Total customers
+  - New customers (period)
+  - Returning customers
+  - Customer retention rate
+  - Average customer lifetime value
+  - Customer acquisition sources
+  - Top customers list
+  - Customer churn analysis
+  - Export report
+- Staff Performance Report Screen
+  - Performance by staff member:
+    - Bookings completed
+    - Revenue generated
+    - Average rating
+    - Customer feedback
+    - Punctuality
+    - Cancellation rate
+  - Compare staff members
+  - Top performers
+  - Export report
+- Service Popularity Report Screen
+  - Most booked services
+  - Revenue by service
+  - Service ratings
+  - Service trends over time
+  - Underperforming services
+  - Service comparison
+  - Export report
+- Custom Report Builder Screen
+  - Select report type
+  - Choose metrics
+  - Select date range
+  - Add filters
+  - Choose visualization type
+  - Generate report button
+  - Save report template
+
+#### 3.13 Business Settings
+- Business Settings Main Screen
+  - Business profile settings
+  - Booking settings
+  - Payment settings
+  - Notification settings
+  - Staff settings
+  - Tax settings
+  - Integration settings
+  - Privacy settings
+  - Subscription/Plan settings
+  - Legal documents
+  - Danger zone (Delete business)
+- Booking Policy Settings Screen
+  - Cancellation policy options:
+    - Flexible
+    - Moderate
+    - Strict
+  - Custom policy text
+  - Refund policy settings
+  - No-show policy
+  - Late arrival policy
+  - Rescheduling policy
+  - Terms for customers
+  - Save policies button
+- Business Notification Settings Screen
+  - Email notifications toggle
+  - Push notifications toggle
+  - SMS notifications toggle
+  - Notification preferences:
+    - New bookings
+    - Booking cancellations
+    - Customer messages
+    - Reviews received
+    - Payment received
+    - Staff updates
+    - Low availability alerts
+  - Notification recipients (email addresses)
+  - Daily summary report toggle
+  - Save settings button
+- Integration Settings Screen
+  - Calendar integration:
+    - Google Calendar
+    - Outlook Calendar
+    - Apple Calendar
+  - Payment gateway:
+    - Stripe status
+    - PayPal status
+    - Other payment methods
+  - Email service integration
+  - SMS service integration
+  - Third-party tools
+  - API access (if applicable)
+- Business Subscription/Plan Screen
+  - Current plan details
+  - Plan features list
+  - Usage statistics
+  - Billing history
+  - Upgrade plan button
+  - Manage subscription button
+  - Cancel subscription button
+- Business Legal Documents Screen
+  - Business license upload
+  - Insurance documents
+  - Permits and certifications
+  - Terms of service
+  - Privacy policy
+  - Document management
+- Close/Delete Business Screen
+  - Closure reason selection
+  - Temporary closure option
+  - Permanent deletion warning
+  - Handle active bookings
+  - Export data option
+  - Confirm closure/deletion
+
+#### 3.14 Business Notifications
+- Business Notifications Screen
+  - Similar to customer notifications
+  - Tabs: All, Bookings, Payments, Reviews, Messages, System
+  - Mark all as read
+  - Notification cards with appropriate icons and actions
+  - Filter and sort options
+
+#### 3.15 Business Help & Support
+- Business Help Center Screen
+  - Search help articles
+  - FAQ categories specific to businesses:
+    - Getting started
+    - Managing bookings
+    - Payment & payouts
+    - Growing your business
+    - Account management
+  - Contact support
+  - Video tutorials
+  - Community forum link
+- Business Support Ticket Screen
+  - Similar to customer support
+  - Business-specific issue categories
+  - Priority support indicator (based on plan)
+
+#### 3.16 Business Profile (Owner Account)
+- Business Owner Account Screen
+  - Owner profile photo
+  - Owner name and email
+  - Edit owner profile button
+  - Change password
+  - Two-factor authentication
+  - Switch to customer mode
+  - Logout
+- Edit Business Owner Profile Screen
+  - Profile photo upload
+  - Full name input
+  - Email (with verification)
+  - Phone number
+  - Position/Title in business
+  - Save changes button
+
+### 4. ADMIN FLOW - ALL PAGES
+#### 4.1 Admin Dashboard
+- Admin Dashboard Home
+  - Platform overview stats:
+    - Total users
+    - Total businesses
+    - Total bookings
+    - Total revenue
+    - Active users today
+    - New registrations
+  - Platform health indicators
+  - Recent activities feed
+  - Alerts and warnings
+  - Quick actions menu
+  - Charts:
+    - User growth
+    - Revenue trends
+    - Booking trends
+    - System status
+
+#### 4.2 User Management
+- Users List Screen
+  - Tabs: All, Customers, Business Owners, Admins
+  - Search users
+  - Filter by:
+    - Status (Active, Suspended, Deleted)
+    - Registration date
+    - User type
+  - User cards with:
+    - Avatar
+    - Name
+    - Email
+    - User type
+    - Registration date
+    - Status
+    - Actions (View, Suspend, Delete)
+  - Add admin button
+  - Export users list
+- User Detail Screen (Admin View)
+  - User information display
+  - Account status
+  - Activity log
+  - Bookings (if customer)
+  - Business (if business owner)
+  - Reviews written
+  - Messages history
+  - Payment history
+  - Reports received
+  - Admin actions:
+    - Edit user
+    - Suspend account
+    - Delete account
+    - Reset password
+    - Send notification
+- Suspend User Screen
+  - User details
+  - Suspension reason selection
+  - Duration (temporary/permanent)
+  - Internal notes
+  - Notify user toggle
+  - Confirm suspension button
+
+#### 4.3 Business Management (Admin)
+- Businesses List Screen
+  - Search businesses
+  - Filter by:
+    - Status (Active, Pending, Suspended, Rejected)
+    - Category
+    - Registration date
+    - Verification status
+  - Business cards with:
+    - Logo
+    - Business name
+    - Owner name
+    - Category
+    - Status
+    - Total bookings
+    - Actions (View, Approve, Reject, Suspend)
+  - Export businesses list
+- Business Detail Screen (Admin View)
+  - Business full information
+  - Owner information
+  - Verification documents
+  - Business statistics
+  - Recent bookings
+  - Reviews and ratings
+  - Reported issues
+  - Admin actions:
+    - Approve business
+    - Reject business
+    - Suspend business
+    - Verify business
+    - Edit business details
+    - Contact owner
+- Business Approval Screen
+  - Business information review
+  - Verification documents review
+  - Approve/Reject toggle
+  - Rejection reason (if rejecting)
+  - Send feedback to owner
+  - Confirm action button
+
+#### 4.4 Bookings Management (Admin)
+- All Bookings Screen (Admin)
+  - Platform-wide bookings list
+  - Search and filter options
+  - Booking status overview
+  - Problem bookings flagged
+  - Admin actions on bookings
+  - Export bookings data
+- Disputed Bookings Screen
+  - Bookings with disputes
+  - Dispute details
+  - Customer and business views
+  - Evidence/Messages
+  - Admin resolution actions:
+    - Issue refund
+    - Support business
+    - Mediate
+    - Escalate
+
+#### 4.5 Reviews & Content Moderation
+- Flagged Reviews Screen
+  - Reviews reported as inappropriate
+  - Review content
+  - Reporter information
+  - Reason for flag
+  - Review author
+  - Business being reviewed
+  - Admin actions:
+    - Remove review
+    - Warn user
+    - Keep review
+    - Contact parties
+- Content Moderation Queue
+  - Flagged content across platform
+  - Content type (reviews, messages, photos)
+  - Moderate content
+  - Apply content policies
+
+#### 4.6 Categories & Services Management
+- Platform Categories Screen
+  - Master list of service categories
+  - Add new category button
+  - Category cards with:
+    - Category name
+    - Icon
+    - Business count
+    - Edit/Delete options
+    - Reorder categories
+  - Manage sub-categories
+- Add/Edit Platform Category Screen
+  - Category name input
+  - Category description
+  - Icon selection/upload
+  - Parent category selection (for sub-categories)
+  - Active/Inactive toggle
+  - Save category button
+
+#### 4.7 Financial Management (Admin)
+- Platform Revenue Dashboard
+  - Total revenue
+  - Commission earned
+  - Payouts to businesses
+  - Revenue by category
+  - Revenue by region
+  - Revenue trends
+  - Export financial reports
+- Payouts Management Screen
+  - Pending payouts list
+  - Processed payouts
+  - Payout by business
+  - Approve/Reject payouts
+  - Payout schedules
+  - Export payout reports
+- Commission Settings Screen
+  - Default commission rate
+  - Commission by category
+  - Custom commission for businesses
+  - Payment processing fees
+  - Save commission settings
+
+#### 4.8 Promotions & Marketing (Admin)
+- Platform Promotions Screen
+  - Platform-wide promotions
+  - Create promotion for all users
+  - Manage promotional campaigns
+  - Feature businesses
+  - Homepage banners management
+- Featured Businesses Screen
+  - Select businesses to feature
+  - Feature duration
+  - Feature placement (homepage, category page)
+  - Feature priority
+  - Save featured businesses
+
+#### 4.9 System Settings & Configuration
+- Platform Settings Screen
+  - General settings
+  - Payment settings
+  - Email settings
+  - SMS settings
+  - Push notification settings
+  - Map & location settings
+  - Search settings
+  - App version info
+- Payment Gateway Configuration
+  - Stripe configuration
+  - Payment methods enabled
+  - Currency settings
+  - Transaction fees
+  - Test mode toggle
+- Email Configuration Screen
+  - Email service provider settings
+  - Email templates management
+  - Sender email address
+  - Email notification triggers
+- SMS Configuration Screen
+  - SMS service provider settings
+  - SMS templates
+  - SMS notification triggers
+  - SMS credit balance
+- App Configuration Screen
+  - Minimum app version required
+  - Force update settings
+  - Maintenance mode toggle
+  - Feature flags
+
+#### 4.10 Reports & Analytics (Admin)
+- Platform Analytics Dashboard
+  - User analytics
+  - Business analytics
+  - Booking analytics
+  - Revenue analytics
+  - Engagement metrics
+  - Retention metrics
+  - Churn analysis
+- User Analytics Screen
+  - Total users over time
+  - Active users (daily, weekly, monthly)
+  - User acquisition channels
+  - User demographics
+  - User engagement
+  - User retention cohorts
+- Business Analytics Screen
+  - Total businesses
+  - Active businesses
+  - Business categories breakdown
+  - Top performing businesses
+  - Business churn rate
+- Platform Reports Screen
+  - Generate custom reports
+  - Scheduled reports
+  - Export data
+  - Data visualization options
+
+#### 4.11 Support & Tickets (Admin)
+- Support Tickets Dashboard
+  - All support tickets
+  - Tabs: Open, In Progress, Resolved, Closed
+  - Priority indicators
+  - Assigned to admins
+  - Response time metrics
+  - Customer satisfaction scores
+- Support Ticket Detail Screen (Admin)
+  - Ticket information
+  - User information
+  - Ticket history/timeline
+  - Messages thread
+  - Assign to admin
+  - Change priority
+  - Change status
+  - Reply to ticket
+  - Internal notes
+  - Resolve ticket
+  - Close ticket
+
+#### 4.12 Admin Users & Roles
+- Admin Users Screen
+  - List of admin users
+  - Add new admin button
+  - Admin cards with:
+    - Name
+    - Email
+    - Role
+    - Permissions
+    - Last active
+    - Edit/Delete options
+- Add Admin User Screen
+  - Name input
+  - Email input
+  - Role selection (Super Admin, Moderator, Support, Finance)
+  - Permissions checklist
+  - Send invitation email
+  - Add admin button
+- Admin Roles & Permissions Screen
+  - Define custom roles
+  - Assign permissions to roles
+  - Permission categories:
+    - User management
+    - Business management
+    - Financial management
+    - Content moderation
+    - System settings
+  - Save roles and permissions
+
+#### 4.13 Logs & Activity
+- Activity Logs Screen
+  - Platform activity logs
+  - Filter by:
+    - User
+    - Action type
+    - Date range
+  - Log entries with:
+    - Timestamp
+    - User
+    - Action performed
+    - IP address
+    - Details
+    - Export logs
+- Error Logs Screen
+  - System errors
+  - User-reported bugs
+  - Crash reports
+  - Error details
+  - Status (New, In Progress, Resolved)
+
+#### 4.14 App Content Management
+- Static Content Management
+  - Manage About Us page
+  - Manage Terms of Service
+  - Manage Privacy Policy
+  - Manage FAQ content
+  - Manage Help articles
+  - Edit and publish content
+- Banner Management Screen
+  - Homepage banners
+  - Promotional banners
+  - Add new banner
+  - Banner cards with:
+    - Image preview
+    - Title
+    - Link/Action
+    - Active/Inactive
+    - Edit/Delete options
+    - Reorder banners
+
+### 5. SHARED/COMMON SCREENS (All User Types)
+#### 5.1 Navigation Components
+- Bottom Tab Navigator (Customer)
+  - Home
+  - Search/Explore
+  - Bookings
+  - Messages
+  - Profile
+- Bottom Tab Navigator (Business)
+  - Dashboard
+  - Bookings
+  - Calendar
+  - Messages
+  - More/Menu
+- Drawer Navigator (for both Customer and Business)
+  - Profile
+  - Settings
+  - Help & Support
+  - About
+  - Logout
+
+#### 5.2 Loading & Error States
+- Loading Screen - Spinner or skeleton loaders for all async operations
+- Error Screen - Generic error message with retry button
+- No Internet Screen - Offline indicator with retry
+- Maintenance Mode Screen - App under maintenance message
+- 404/Not Found Screen - Content not found
+- Permission Denied Screen - For location, camera, notifications
+
+#### 5.3 Empty States
+- No Results Screen - For searches with no results
+- Empty Bookings Screen - No bookings yet
+- Empty Messages Screen - No messages yet
+- Empty Favorites Screen - No favorites saved
+- Empty Reviews Screen - No reviews yet
+
+#### 5.4 Modals & Dialogs
+- Confirmation Modal - For critical actions (delete, cancel, etc.)
+- Success Modal - Action completed successfully
+- Image Viewer Modal - Full-screen image viewer with zoom
+- Date Picker Modal - Calendar date selection
+- Time Picker Modal - Time selection
+- Location Picker Modal - Map-based location selection
+- Filter Modal - Applied filters display and modification
+- Sort Modal - Sorting options selection
+- Share Modal - Share options (social media, copy link, etc.)
+- Report Modal - Report inappropriate content
+- Rating Modal - Quick rating input
+
+#### 5.5 Overlays & Pop-ups
+- Welcome Tour - First-time user onboarding tooltips
+- Feature Announcement - New feature highlights
+- Update Available - App update prompt
+- Permission Request - Request for device permissions
+- Rating Prompt - Request to rate the app
+
+### 6. SUPABASE BACKEND STRUCTURE
+#### 6.1 Database Tables Required
+- users - User accounts (customers, business owners, admins)
+- user_profiles - Extended user profile information
+- businesses - Business information and profiles
+- business_categories - Service categories
+- business_services - Services offered by businesses
+- business_hours - Business operating hours
+- business_staff - Team members/staff
+- staff_services - Services each staff member provides
+- staff_availability - Staff availability schedules
+- bookings - All booking records
+- booking_statuses - Booking status types
+- reviews - Customer reviews and ratings
+- favorites - User favorites (businesses and services)
+- messages - Chat messages between users and businesses
+- conversations - Conversation threads
+- notifications - User notifications
+- payments - Payment transactions
+- refunds - Refund records
+- promotions - Promotional offers and discounts
+- promo_codes - Promo code details
+- addresses - User addresses
+- payment_methods - Saved payment methods
+- business_photos - Business gallery images
+- service_photos - Service images
+- support_tickets - Customer support tickets
+- activity_logs - System activity logging
+- app_settings - Platform configuration
+- blocked_users - Blocked user relationships
+- reported_content - Content reports
+- featured_businesses - Featured business placements
+
+#### 6.2 Supabase Authentication Setup
+- Email/password authentication
+- Social OAuth providers (Google, Apple, Facebook)
+- Phone authentication with SMS OTP
+- Password reset functionality
+- Email verification
+- Role-based access with custom claims
+
+#### 6.3 Supabase Storage Buckets
+- avatars - User profile pictures
+- business-photos - Business images (logo, cover, gallery)
+- service-photos - Service images
+- documents - Business documents, licenses
+- chat-attachments - Images sent in messages
+- review-photos - Images attached to reviews
+
+#### 6.4 Supabase Realtime Configuration
+- Real-time subscriptions for:
+  - New bookings
+  - Booking status changes
+  - New messages
+  - Notifications
+  - Availability updates
+
+#### 6.5 Supabase Row Level Security (RLS) Policies
+- Policies for each table based on user roles
+- Customers can only view their own data
+- Business owners can manage their business data
+- Admins have full access
+- Public read access for business profiles and services
+
+#### 6.6 Database Functions & Triggers
+- Calculate average ratings
+- Update booking statuses
+- Send notifications on specific events
+- Calculate business statistics
+- Process payments and refunds
+- Manage availability conflicts
+
+### 7. KEY FEATURES IMPLEMENTATION DETAILS
+#### 7.1 Authentication & Authorization
+- Implement JWT-based authentication
+- Store user sessions securely
+- Role-based access control (Customer, Business, Admin)
+- Social login integration
+- Email and phone verification
+- Password strength requirements
+- Two-factor authentication
+- Session management and logout
+
+#### 7.2 Location-Based Features
+- Request location permissions
+- Get current user location
+- Display businesses on map
+- Calculate distance from user
+- Search businesses by location radius
+- Directions integration (Google Maps, Apple Maps)
+- Location autocomplete
+- Service area boundaries for businesses
+
+#### 7.3 Search & Discovery
+- Algolia or Elastic Search integration (or Supabase full-text search)
+- Search businesses by name, category, services
+- Auto-suggestions
+- Recent searches
+- Trending searches
+- Advanced filtering (category, price, rating, distance, availability)
+- Sorting options
+- Search results pagination
+
+#### 7.4 Booking System
+- Real-time availability checking
+- Prevent double bookings
+- Booking status workflow (Pending, Confirmed, In Progress, Completed, Cancelled, No-show)
+- Booking reminders (push, email, SMS)
+- Booking confirmations
+- Check-in/Check-out system
+- QR code for booking verification
+- Booking history
+- Recurring bookings (optional)
+
+#### 7.5 Real-Time Messaging
+- Supabase Realtime for chat
+- One-to-one messaging (customer to business)
+- Message status (sent, delivered, read)
+- Typing indicators
+- Image/file attachments
+- Message notifications
+- Unread message count
+- Message search
+- Archive conversations
+
+#### 7.6 Reviews & Ratings
+- 5-star rating system
+- Write review after booking completion
+- Upload photos with reviews
+- Business reply to reviews
+- Helpful/Not helpful votes
+- Report inappropriate reviews
+- Edit review within time limit
+- Overall rating calculation
+- Rating breakdown by category
+
+#### 7.7 Payment Integration
+- Stripe payment gateway
+- Save payment methods
+- Process payments for bookings
+- Refund processing
+- Payment history
+- Invoices generation
+- Payment status tracking
+- Multiple payment methods (card, wallet, pay at venue)
+- Commission calculation for platform
+- Payout to businesses
+
+#### 7.8 Notifications System
+- Expo Push Notifications
+- Notification categories:
+  - Booking confirmations
+  - Booking reminders
+  - Booking updates
+  - New messages
+  - Reviews
+  - Promotions
+  - Payment confirmations
+- In-app notifications
+- Email notifications
+- SMS notifications (optional)
+- Notification preferences/settings
+- Notification history
+
+#### 7.9 Image Handling
+- Image upload from camera
+- Image upload from gallery
+- Image cropping and resizing
+- Image compression
+- Multiple image uploads
+- Image preview
+- Image zoom viewer
+- Supabase Storage for image hosting
+- Image CDN optimization
+
+#### 7.10 Analytics & Reporting
+- Track user events
+- Booking analytics
+- Revenue tracking
+- User engagement metrics
+- Service popularity
+- Staff performance
+- Custom report generation
+- Data export (CSV, PDF)
+- Charts and graphs visualization
+
+#### 7.11 Calendar & Scheduling
+- Calendar integration (Google Calendar, etc.)
+- Display available time slots
+- Staff scheduling
+- Block time slots
+- Time off management
+- Recurring availability
+- Buffer times between bookings
+- Timezone handling
+- Drag-and-drop booking (for business)
+
+#### 7.12 Multi-Language Support (Optional)
+- Implement i18n (internationalization)
+- Language selector
+- Translate UI strings
+- RTL support for languages like Arabic
+
+### 8. DESIGN & UI/UX REQUIREMENTS
+#### 8.1 Design System
+- Consistent color scheme (primary, secondary, accent colors)
+- Typography hierarchy (headings, body text, captions)
+- Spacing system (margins, paddings)
+- Border radius standards
+- Shadow/elevation standards
+- Icon library (MaterialIcons, Ionicons, etc.)
+- Reusable components (buttons, cards, inputs, etc.)
+
+#### 8.2 Accessibility
+- Support for screen readers
+- Proper contrast ratios
+- Touch target sizes (minimum 44x44 points)
+- Keyboard navigation support
+- Text scaling support
+- Color blindness considerations
+
+#### 8.3 Animations & Transitions
+- Smooth page transitions
+- Loading animations
+- Skeleton loaders
+- Pull-to-refresh animations
+- Swipe gestures
+- Button press feedback
+- Success/Error animations
+- Micro-interactions
+
+#### 8.4 Responsive Design
+- Adapt to different screen sizes (phones, tablets)
+- Orientation support (portrait, landscape)
+- Safe area handling (notches, home indicators)
+- Flexible layouts
+- Adaptive font sizes
+
+#### 8.5 Theme Support
+- Light theme
+- Dark theme
+- System theme (auto-switch based on device)
+- Theme toggle in settings
+
+### 9. PERFORMANCE & OPTIMIZATION
+#### 9.1 Performance Optimization
+- Lazy loading of images
+- Pagination for long lists
+- Code splitting
+- Optimize bundle size
+- Minimize re-renders

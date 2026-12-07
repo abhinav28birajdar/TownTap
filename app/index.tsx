@@ -14,14 +14,20 @@ const Colors = {
 };
 
 export default function Index() {
-  const { session, profile, loading } = useAuth();
+  const { session, profile, loading, isDemo } = useAuth();
 
   useEffect(() => {
     if (loading) return;
 
-    // Not logged in - go to auth
-    if (!session) {
+    // Not logged in and not in demo mode - go to auth
+    if (!session && !isDemo) {
       router.replace('/auth/sign-in');
+      return;
+    }
+
+    // Demo mode - go to customer home
+    if (isDemo) {
+      router.replace('/customer/(tabs)');
       return;
     }
 
@@ -37,7 +43,7 @@ export default function Index() {
     } else {
       router.replace('/customer/(tabs)');
     }
-  }, [session, profile, loading]);
+  }, [session, profile, loading, isDemo]);
 
   // Show loading while checking auth state
   return (

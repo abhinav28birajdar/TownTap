@@ -9,7 +9,7 @@
   "transform": {
     "^.+\\.(js|jsx|ts|tsx)$": "babel-jest"
   },
-  "moduleNameMapping": {
+  "moduleNameMapper": {
     "^@/(.*)$": "<rootDir>/$1"
   },
   "collectCoverageFrom": [
@@ -31,6 +31,6 @@
   },
   "testEnvironment": "jsdom",
   "transformIgnorePatterns": [
-    "node_modules/(?!(react-native|@react-native|react-native-.*|@expo|expo-.*|@shopify/flash-list|moti)/)"
+    "node_modules/(?!(react-native|@react-native|react-native-.*|@expo|expo|expo-.*|@shopify/flash-list|moti)/)"
   ]
 }

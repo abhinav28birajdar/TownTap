@@ -1,0 +1,43 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { canTransition, id, integer, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
+
+const now = Date.parse('2030-01-02T08:00:00.000Z');
+
+test('overlapping appointments produce the same independent slot locks', () => {
+  const first = slotTimes('2030-01-02T09:00:00.000Z', 60, now);
+  const second = slotTimes('2030-01-02T09:30:00.000Z', 45, now);
+  const adjacent = slotTimes('2030-01-02T10:00:00.000Z', 15, now);
+  assert.deepEqual(first.filter(slot => second.includes(slot)), ['2030-01-02T09:30:00.000Z', '2030-01-02T09:45:00.000Z']);
+  assert.ok(!first.includes(adjacent[0]));
+  assert.equal(slotId('barber', first[2]), slotId('barber', second[0]));
+  assert.notEqual(slotId('barber', first[2]), slotId('salon', second[0]));
+});
+
+test('slot boundaries reject invalid dates, off-grid times, unreasonable durations and expired appointments', () => {
+  for (const value of ['2030-02-30T09:00:00.000Z', '2030-01-02T09:01:00.000Z', '2030-01-02T08:00:00.000Z', '2030-09-02T09:00:00.000Z']) {
+    assert.throws(() => slotTimes(value, 15, now));
+  }
+  assert.throws(() => slotTimes('2030-01-02T09:00:00.000Z', 721, now));
+  assert.throws(() => slotTimes('2030-01-02T09:00:00.000Z', 35, now));
+  assert.equal(segmentTimes(now, 720).length, 48);
+});
+
+test('account role and prior state constrain fulfillment', () => {
+  assert.equal(canTransition('orders', 'pending', 'confirmed', 'customer'), false);
+  assert.equal(canTransition('orders', 'pending', 'cancelled', 'customer'), true);
+  assert.equal(canTransition('orders', 'confirmed', 'completed', 'business', true), false);
+  assert.equal(canTransition('orders', 'confirmed', 'out_for_delivery', 'business', true), true);
+  assert.equal(canTransition('orders', 'out_for_delivery', 'completed', 'delivery', true), true);
+  assert.equal(canTransition('bookings', 'confirmed', 'completed', 'delivery'), false);
+  assert.equal(canTransition('bookings', 'completed', 'cancelled', 'business'), false);
+  assert.equal(canTransition('bookings', 'pending', 'confirmed', undefined), false);
+});
+
+test('server validators reject unsafe IDs and non-integer money and quantity values', () => {
+  for (const value of ['_leading', 'spaces here', 'a/b', 'x'.repeat(37), null]) assert.throws(() => id(value));
+  for (const value of ['1', 0.1, -1, Infinity, Number.MAX_SAFE_INTEGER + 1]) assert.throws(() => integer(value, 'Price', 0, 1000));
+  assert.equal(integer(0, 'Price', 0, 1000), 0);
+  assert.match(stableId('customer', 'book', 'request'), /^[a-f0-9]{36}$/);
+  assert.notEqual(stableId('ab', 'c'), stableId('a', 'bc'));
+});

@@ -1,6 +1,6 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import * as Location from 'expo-location';
-import { apiKeyManager } from './api-key-manager';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as Location from "expo-location";
+import { apiKeyManager } from "./api-key-manager";
 
 export interface LocationCoordinates {
   latitude: number;
@@ -63,7 +63,7 @@ interface LocationServiceConfig {
 class LocationService {
   private currentLocation: LocationData | null = null;
   private watchSubscription: Location.LocationSubscription | null = null;
-  private readonly LOCATION_CACHE_KEY = 'cached_location';
+  private readonly LOCATION_CACHE_KEY = "cached_location";
   private readonly LOCATION_CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
   private readonly DEFAULT_CONFIG: LocationServiceConfig = {
     enableHighAccuracy: true,
@@ -77,23 +77,25 @@ class LocationService {
    */
   async requestPermissions(): Promise<boolean> {
     try {
-      const { status: foregroundStatus } = await Location.requestForegroundPermissionsAsync();
-      
-      if (foregroundStatus !== 'granted') {
-        console.warn('Foreground location permission not granted');
+      const { status: foregroundStatus } =
+        await Location.requestForegroundPermissionsAsync();
+
+      if (foregroundStatus !== "granted") {
+        console.warn("Foreground location permission not granted");
         return false;
       }
 
       // For background location (optional)
-      const { status: backgroundStatus } = await Location.requestBackgroundPermissionsAsync();
-      if (backgroundStatus !== 'granted') {
-        console.warn('Background location permission not granted');
+      const { status: backgroundStatus } =
+        await Location.requestBackgroundPermissionsAsync();
+      if (backgroundStatus !== "granted") {
+        console.warn("Background location permission not granted");
       }
 
-      console.log('✅ Location permissions granted');
+      console.log("✅ Location permissions granted");
       return true;
     } catch (error) {
-      console.error('Error requesting location permissions:', error);
+      console.error("Error requesting location permissions:", error);
       return false;
     }
   }
@@ -104,9 +106,9 @@ class LocationService {
   async checkPermissions(): Promise<boolean> {
     try {
       const { status } = await Location.getForegroundPermissionsAsync();
-      return status === 'granted';
+      return status === "granted";
     } catch (error) {
-      console.error('Error checking location permissions:', error);
+      console.error("Error checking location permissions:", error);
       return false;
     }
   }
@@ -114,13 +116,15 @@ class LocationService {
   /**
    * Get current location with caching
    */
-  async getCurrentLocation(config?: Partial<LocationServiceConfig>): Promise<LocationData | null> {
+  async getCurrentLocation(
+    config?: Partial<LocationServiceConfig>,
+  ): Promise<LocationData | null> {
     try {
       const hasPermission = await this.checkPermissions();
       if (!hasPermission) {
         const granted = await this.requestPermissions();
         if (!granted) {
-          throw new Error('Location permission denied');
+          throw new Error("Location permission denied");
         }
       }
 
@@ -132,10 +136,10 @@ class LocationService {
       }
 
       const finalConfig = { ...this.DEFAULT_CONFIG, ...config };
-      
+
       const location = await Location.getCurrentPositionAsync({
-        accuracy: finalConfig.enableHighAccuracy 
-          ? Location.Accuracy.High 
+        accuracy: finalConfig.enableHighAccuracy
+          ? Location.Accuracy.High
           : Location.Accuracy.Balanced,
         timeInterval: finalConfig.maximumAge,
       });
@@ -154,10 +158,14 @@ class LocationService {
       await this.cacheLocation(locationData);
       this.currentLocation = locationData;
 
-      console.log('✅ Location obtained:', locationData.latitude, locationData.longitude);
+      console.log(
+        "✅ Location obtained:",
+        locationData.latitude,
+        locationData.longitude,
+      );
       return locationData;
     } catch (error) {
-      console.error('Error getting current location:', error);
+      console.error("Error getting current location:", error);
       return null;
     }
   }
@@ -167,7 +175,7 @@ class LocationService {
    */
   async startLocationUpdates(
     callback: (location: LocationData) => void,
-    config?: Partial<LocationServiceConfig>
+    config?: Partial<LocationServiceConfig>,
   ): Promise<boolean> {
     try {
       const hasPermission = await this.checkPermissions();
@@ -179,11 +187,11 @@ class LocationService {
       }
 
       const finalConfig = { ...this.DEFAULT_CONFIG, ...config };
-      
+
       this.watchSubscription = await Location.watchPositionAsync(
         {
-          accuracy: finalConfig.enableHighAccuracy 
-            ? Location.Accuracy.High 
+          accuracy: finalConfig.enableHighAccuracy
+            ? Location.Accuracy.High
             : Location.Accuracy.Balanced,
           timeInterval: finalConfig.timeout,
           distanceInterval: finalConfig.distanceFilter,
@@ -202,13 +210,13 @@ class LocationService {
           this.currentLocation = locationData;
           this.cacheLocation(locationData);
           callback(locationData);
-        }
+        },
       );
 
-      console.log('✅ Location tracking started');
+      console.log("✅ Location tracking started");
       return true;
     } catch (error) {
-      console.error('Error starting location updates:', error);
+      console.error("Error starting location updates:", error);
       return false;
     }
   }
@@ -220,26 +228,29 @@ class LocationService {
     if (this.watchSubscription) {
       this.watchSubscription.remove();
       this.watchSubscription = null;
-      console.log('🛑 Location tracking stopped');
+      console.log("🛑 Location tracking stopped");
     }
   }
 
   /**
    * Calculate distance between two points using Haversine formula
    */
-  calculateDistance(point1: LocationCoordinates, point2: LocationCoordinates): number {
+  calculateDistance(
+    point1: LocationCoordinates,
+    point2: LocationCoordinates,
+  ): number {
     const R = 6371e3; // Earth's radius in meters
     const φ1 = (point1.latitude * Math.PI) / 180;
     const φ2 = (point2.latitude * Math.PI) / 180;
     const Δφ = ((point2.latitude - point1.latitude) * Math.PI) / 180;
     const Δλ = ((point2.longitude - point1.longitude) * Math.PI) / 180;
 
-    const a = 
+    const a =
       Math.sin(Δφ / 2) * Math.sin(Δφ / 2) +
       Math.cos(φ1) * Math.cos(φ2) * Math.sin(Δλ / 2) * Math.sin(Δλ / 2);
-    
+
     const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    
+
     return R * c; // Distance in meters
   }
 
@@ -262,14 +273,14 @@ class LocationService {
   async geocodeAddress(address: string): Promise<GeocodeResult[]> {
     try {
       const results = await Location.geocodeAsync(address);
-      
+
       return results.map((result) => ({
         latitude: result.latitude,
         longitude: result.longitude,
         formattedAddress: address, // Expo doesn't provide formatted address in geocoding
       }));
     } catch (error) {
-      console.error('Error geocoding address:', error);
+      console.error("Error geocoding address:", error);
       return [];
     }
   }
@@ -277,10 +288,12 @@ class LocationService {
   /**
    * Reverse geocode coordinates to address
    */
-  async reverseGeocode(coordinates: LocationCoordinates): Promise<AddressComponents | null> {
+  async reverseGeocode(
+    coordinates: LocationCoordinates,
+  ): Promise<AddressComponents | null> {
     try {
       const results = await Location.reverseGeocodeAsync(coordinates);
-      
+
       if (results.length > 0) {
         const result = results[0];
         return {
@@ -291,14 +304,12 @@ class LocationService {
           country: result.country || undefined,
           postalCode: result.postalCode || undefined,
           formattedAddress: this.formatAddress(result),
-          latitude: coordinates.latitude,
-          longitude: coordinates.longitude,
         };
       }
 
       return null;
     } catch (error) {
-      console.error('Error reverse geocoding:', error);
+      console.error("Error reverse geocoding:", error);
       return null;
     }
   }
@@ -309,28 +320,29 @@ class LocationService {
   async searchNearbyPlaces(
     coordinates: LocationCoordinates,
     query: string,
-    filters?: SearchFilters
+    filters?: SearchFilters,
   ): Promise<PlaceDetails[]> {
     try {
-      const apiKey = await apiKeyManager.getKeyByName('google-maps', 'google');
+      const apiKey = await apiKeyManager.getKeyByName("google-maps", "google");
       if (!apiKey) {
-        throw new Error('Google Maps API key not found');
+        throw new Error("Google Maps API key not found");
       }
 
       const radius = filters?.radius || 5000; // Default 5km
-      const type = filters?.types?.[0] || '';
-      
-      const url = `https://maps.googleapis.com/maps/api/place/nearbysearch/json?` +
+      const type = filters?.types?.[0] || "";
+
+      const url =
+        `https://maps.googleapis.com/maps/api/place/nearbysearch/json?` +
         `location=${coordinates.latitude},${coordinates.longitude}&` +
         `radius=${radius}&` +
         `keyword=${encodeURIComponent(query)}&` +
-        (type ? `type=${type}&` : '') +
+        (type ? `type=${type}&` : "") +
         `key=${apiKey.key}`;
 
       const response = await fetch(url);
       const data = await response.json();
 
-      if (data.status !== 'OK') {
+      if (data.status !== "OK") {
         throw new Error(`Places API error: ${data.status}`);
       }
 
@@ -345,15 +357,20 @@ class LocationService {
         types: place.types,
         rating: place.rating,
         vicinity: place.vicinity,
-        openingHours: place.opening_hours ? {
-          openNow: place.opening_hours.open_now,
-        } : undefined,
-        photos: place.photos ? place.photos.map((photo: any) => 
-          `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${photo.photo_reference}&key=${apiKey.key}`
-        ) : undefined,
+        openingHours: place.opening_hours
+          ? {
+              openNow: place.opening_hours.open_now,
+            }
+          : undefined,
+        photos: place.photos
+          ? place.photos.map(
+              (photo: any) =>
+                `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${photo.photo_reference}&key=${apiKey.key}`,
+            )
+          : undefined,
       }));
     } catch (error) {
-      console.error('Error searching nearby places:', error);
+      console.error("Error searching nearby places:", error);
       return [];
     }
   }
@@ -363,12 +380,13 @@ class LocationService {
    */
   async getPlaceDetails(placeId: string): Promise<PlaceDetails | null> {
     try {
-      const apiKey = await apiKeyManager.getKeyByName('google-maps', 'google');
+      const apiKey = await apiKeyManager.getKeyByName("google-maps", "google");
       if (!apiKey) {
-        throw new Error('Google Maps API key not found');
+        throw new Error("Google Maps API key not found");
       }
 
-      const url = `https://maps.googleapis.com/maps/api/place/details/json?` +
+      const url =
+        `https://maps.googleapis.com/maps/api/place/details/json?` +
         `place_id=${placeId}&` +
         `fields=name,formatted_address,geometry,rating,opening_hours,photos,types&` +
         `key=${apiKey.key}`;
@@ -376,7 +394,7 @@ class LocationService {
       const response = await fetch(url);
       const data = await response.json();
 
-      if (data.status !== 'OK') {
+      if (data.status !== "OK") {
         throw new Error(`Place Details API error: ${data.status}`);
       }
 
@@ -391,16 +409,21 @@ class LocationService {
         },
         types: place.types,
         rating: place.rating,
-        openingHours: place.opening_hours ? {
-          openNow: place.opening_hours.open_now,
-          periods: place.opening_hours.periods,
-        } : undefined,
-        photos: place.photos ? place.photos.map((photo: any) => 
-          `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${photo.photo_reference}&key=${apiKey.key}`
-        ) : undefined,
+        openingHours: place.opening_hours
+          ? {
+              openNow: place.opening_hours.open_now,
+              periods: place.opening_hours.periods,
+            }
+          : undefined,
+        photos: place.photos
+          ? place.photos.map(
+              (photo: any) =>
+                `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photoreference=${photo.photo_reference}&key=${apiKey.key}`,
+            )
+          : undefined,
       };
     } catch (error) {
-      console.error('Error getting place details:', error);
+      console.error("Error getting place details:", error);
       return null;
     }
   }
@@ -411,15 +434,16 @@ class LocationService {
   async getAutocompleteSuggestions(
     input: string,
     coordinates?: LocationCoordinates,
-    radius?: number
+    radius?: number,
   ): Promise<Array<{ description: string; placeId: string }>> {
     try {
-      const apiKey = await apiKeyManager.getKeyByName('google-maps', 'google');
+      const apiKey = await apiKeyManager.getKeyByName("google-maps", "google");
       if (!apiKey) {
-        throw new Error('Google Maps API key not found');
+        throw new Error("Google Maps API key not found");
       }
 
-      let url = `https://maps.googleapis.com/maps/api/place/autocomplete/json?` +
+      let url =
+        `https://maps.googleapis.com/maps/api/place/autocomplete/json?` +
         `input=${encodeURIComponent(input)}&` +
         `key=${apiKey.key}`;
 
@@ -430,7 +454,7 @@ class LocationService {
       const response = await fetch(url);
       const data = await response.json();
 
-      if (data.status !== 'OK') {
+      if (data.status !== "OK") {
         return [];
       }
 
@@ -439,7 +463,7 @@ class LocationService {
         placeId: prediction.place_id,
       }));
     } catch (error) {
-      console.error('Error getting autocomplete suggestions:', error);
+      console.error("Error getting autocomplete suggestions:", error);
       return [];
     }
   }
@@ -450,7 +474,7 @@ class LocationService {
   isWithinRadius(
     center: LocationCoordinates,
     point: LocationCoordinates,
-    radiusInMeters: number
+    radiusInMeters: number,
   ): boolean {
     const distance = this.calculateDistance(center, point);
     return distance <= radiusInMeters;
@@ -464,7 +488,8 @@ class LocationService {
       const cached = await AsyncStorage.getItem(this.LOCATION_CACHE_KEY);
       if (!cached) return null;
 
-      const locationData: LocationData & { cacheTime: number } = JSON.parse(cached);
+      const locationData: LocationData & { cacheTime: number } =
+        JSON.parse(cached);
       const now = Date.now();
 
       // Check if cache is still valid
@@ -477,7 +502,7 @@ class LocationService {
       const { cacheTime, ...location } = locationData;
       return location;
     } catch (error) {
-      console.error('Error getting cached location:', error);
+      console.error("Error getting cached location:", error);
       return null;
     }
   }
@@ -491,13 +516,13 @@ class LocationService {
         ...location,
         cacheTime: Date.now(),
       };
-      
+
       await AsyncStorage.setItem(
         this.LOCATION_CACHE_KEY,
-        JSON.stringify(locationWithCache)
+        JSON.stringify(locationWithCache),
       );
     } catch (error) {
-      console.error('Error caching location:', error);
+      console.error("Error caching location:", error);
     }
   }
 
@@ -513,7 +538,7 @@ class LocationService {
       result.country,
     ].filter(Boolean);
 
-    return parts.join(', ');
+    return parts.join(", ");
   }
 
   /**
@@ -530,9 +555,9 @@ class LocationService {
     try {
       await AsyncStorage.removeItem(this.LOCATION_CACHE_KEY);
       this.currentLocation = null;
-      console.log('📍 Location cache cleared');
+      console.log("📍 Location cache cleared");
     } catch (error) {
-      console.error('Error clearing location cache:', error);
+      console.error("Error clearing location cache:", error);
     }
   }
 }

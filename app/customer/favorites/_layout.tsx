@@ -5,8 +5,7 @@ export default function CustomerFavoritesLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

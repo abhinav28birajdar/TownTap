@@ -2,16 +2,42 @@
   "extends": "expo/tsconfig.base",
   "compilerOptions": {
     "strict": true,
+    "skipLibCheck": true,
+    "esModuleInterop": true,
+    "allowSyntheticDefaultImports": true,
+    "forceConsistentCasingInFileNames": false,
     "paths": {
-      "@/*": [
-        "./*"
-      ]
+      "@/*": ["./*"]
     }
   },
   "include": [
-    "**/*.ts",
-    "**/*.tsx",
+    "app/**/*",
+    "marketplace/**/*",
+    "components/**/*",
+    "hooks/**/*",
+    "stores/**/*",
+    "lib/**/*",
+    "contexts/**/*",
+    "utils/**/*",
+    "constants/**/*",
     ".expo/types/**/*.ts",
     "expo-env.d.ts"
+  ],
+  "exclude": [
+    "node_modules",
+    "__tests__",
+    "API_REFERENCE.tsx",
+    "ARCHITECTURE.tsx",
+    "COMPLETION_SUMMARY.tsx",
+    "DOCUMENTATION_INDEX.tsx",
+    "FEATURES_DOCUMENTATION.tsx",
+    "INTEGRATION_GUIDE.tsx",
+    "README.tsx",
+    "SUMMARY.tsx",
+    "VISUAL_PROJECT_MAP.tsx",
+    "SERVICE_INTEGRATION_REFERENCE.ts",
+    ".expo",
+    "dist",
+    "build"
   ]
 }

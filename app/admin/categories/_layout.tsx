@@ -5,8 +5,7 @@ export default function AdminCategoriesLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

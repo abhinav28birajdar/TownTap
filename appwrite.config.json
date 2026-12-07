@@ -1,0 +1,34 @@
+{
+  "projectId": "",
+  "projectName": "TownTap",
+  "functions": [
+    {
+      "$id": "marketplace-api",
+      "name": "Marketplace API",
+      "runtime": "node-22",
+      "execute": ["users"],
+      "enabled": true,
+      "logging": true,
+      "entrypoint": "index.mjs",
+      "timeout": 30,
+      "commands": "npm ci",
+      "scopes": ["rows.read", "rows.write", "users.read"],
+      "path": "appwrite/functions/marketplace-api"
+    },
+    {
+      "$id": "marketplace-worker",
+      "name": "Marketplace Worker",
+      "runtime": "node-22",
+      "execute": [],
+      "enabled": true,
+      "logging": true,
+      "entrypoint": "worker.mjs",
+      "events": ["tablesdb.*.tables.push_queue.rows.*.create"],
+      "commands": "npm ci",
+      "scopes": ["rows.read", "rows.write"],
+      "interval": 60,
+      "timeout": 30,
+      "path": "appwrite/functions/marketplace-api"
+    }
+  ]
+}

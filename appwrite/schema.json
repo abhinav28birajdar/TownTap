@@ -1,0 +1,92 @@
+{
+  "categories": {
+    "public": true,
+    "columns": {"name": "string:100"},
+    "indexes": {"names": ["key", "name"]}
+  },
+  "business_private": {
+    "columns": {"ownerId": "string:36", "name": "string:120", "description": "string:1200", "categoryId": "string:36", "status": "string:24"},
+    "indexes": {"owner": ["key", "ownerId"], "status": ["key", "status"]}
+  },
+  "businesses": {
+    "public": true,
+    "columns": {"name": "string:120", "description": "string:1200", "categoryId": "string:36"},
+    "indexes": {"category": ["key", "categoryId"], "search": ["fulltext", "name"]}
+  },
+  "business_members": {
+    "columns": {"businessId": "string:36", "userId": "string:36", "role": "string:24"},
+    "indexes": {"user": ["key", "userId"], "business": ["key", "businessId", "role"], "member": ["unique", "businessId", "userId"]}
+  },
+  "business_invites": {
+    "columns": {"businessId": "string:36", "userId": "string:36", "role": "string:24", "businessName": "string:120"},
+    "indexes": {"user": ["key", "userId"], "business": ["key", "businessId"]}
+  },
+  "business_updates": {
+    "columns": {"businessId": "string:36"},
+    "indexes": {"business": ["key", "businessId"]}
+  },
+  "services": {
+    "public": true,
+    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "durationMinutes": "integer", "active": "boolean"},
+    "indexes": {"business": ["key", "businessId", "active"]}
+  },
+  "products": {
+    "public": true,
+    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "stock": "integer", "active": "boolean"},
+    "indexes": {"business": ["key", "businessId", "active"]}
+  },
+  "bookings": {
+    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "serviceId": "string:36", "name": "string:120", "startAt": "datetime", "durationMinutes": "integer", "priceMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "version": "string:36?"},
+    "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"]}
+  },
+  "slot_locks": {
+    "columns": {"bookingId": "string:36", "businessId": "string:36", "startAt": "datetime"},
+    "indexes": {"business_time": ["key", "businessId", "startAt"], "expires": ["key", "startAt"]}
+  },
+  "availability": {
+    "public": true,
+    "columns": {"version": "string:36"}
+  },
+  "orders": {
+    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "deliveryAddress": "string:500?", "deliveryId": "string:36?", "version": "string:36?"},
+    "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"], "delivery": ["key", "deliveryId"]}
+  },
+  "messages": {
+    "columns": {"threadId": "string:36", "senderId": "string:36", "body": "string:2000"},
+    "indexes": {"thread": ["key", "threadId"]}
+  },
+  "live_locations": {
+    "columns": {"orderId": "string:36", "latitude": "float", "longitude": "float", "recordedAt": "datetime"}
+  },
+  "notifications": {
+    "columns": {"userId": "string:36", "recordId": "string:36", "body": "string:200", "read": "boolean"},
+    "indexes": {"recipient": ["key", "userId"]}
+  },
+  "push_devices": {
+    "columns": {"userId":"string:36","token":"string:256"},
+    "indexes": {"recipient":["key","userId"]}
+  },
+  "push_queue": {
+    "columns": {"userId":"string:36","deviceId":"string:36","state":"string:16","nextAt":"datetime","ticket":"string:100?","attempts":"integer"},
+    "indexes": {"due":["key","nextAt"]}
+  },
+  "reviews": {
+    "public": true,
+    "columns": {"businessId": "string:36", "rating": "integer", "body": "string:1000"},
+    "indexes": {"business": ["key", "businessId"]}
+  },
+  "idempotency_keys": {
+    "columns": {"userId": "string:36", "requestHash": "string:64", "recordId": "string:36"}
+  },
+  "state_transitions": {
+    "columns": {"recordId": "string:36"}
+  },
+  "rate_windows": {
+    "columns": {"count": "integer", "expiresAt": "datetime"},
+    "indexes": {"expires": ["key", "expiresAt"]}
+  },
+  "audit_logs": {
+    "columns": {"actorId": "string:36", "recordId": "string:36", "action": "string:40"},
+    "indexes": {"record": ["key", "recordId"]}
+  }
+}

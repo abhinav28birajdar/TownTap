@@ -1,0 +1,5 @@
+# Payments
+
+Bookings use cash on service. Orders support pay at store and cash on delivery. Appwrite determines prices and order totals from the live listing and stores amounts as integer paise. Users can see the method and order lifecycle in TownTap.
+
+Online collection, UPI, refunds, settlements and verification are outside the enabled checkout. Merchant approval and provider sandbox credentials are required before enabling and testing online payments.

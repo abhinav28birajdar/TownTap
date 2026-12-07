@@ -63,7 +63,7 @@ export default function BusinessReviewsPage() {
         .from('reviews')
         .select(`
           *,
-          customer:users(full_name)
+          customer:profiles(full_name)
         `)
         .eq('business_id', businessId);
 
@@ -98,7 +98,7 @@ export default function BusinessReviewsPage() {
         .eq('business_id', businessId);
 
       if (error) throw error;
-      
+
       if (data) {
         const total = data.length;
         const sum = (data as any[]).reduce((acc, r) => acc + (r as any).rating, 0);

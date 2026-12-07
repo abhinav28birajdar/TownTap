@@ -3,13 +3,8 @@ module.exports = function (api) {
   
   // Only cache in test environment to avoid expo-router conflicts
   if (isTest) {
-    api.cache(true);
     return {
-      presets: [
-        '@babel/preset-env',
-        '@babel/preset-react',
-        '@babel/preset-typescript'
-      ],
+      presets: ['babel-preset-expo'],
     };
   }
   

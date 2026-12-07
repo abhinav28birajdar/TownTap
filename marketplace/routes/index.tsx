@@ -1,0 +1,145 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import type { Models } from 'react-native-appwrite';
+import { account, callbackUrl, configured } from '../backend';
+import { stopBackgroundSharing } from '../delivery-task';
+import { disablePush } from '../push';
+import { ID } from '../sdk';
+import { Marketplace } from '../workspace';
+import { RealtimeProvider } from '../realtime';
+import { Button, Card, colors, Copy, Field, styles, Title, useAction } from '../ui';
+
+type User = Models.User<Models.Preferences>;
+type AuthMode = 'sign-in' | 'register' | 'recovery' | 'otp';
+
+function Authentication({ refresh }: { refresh: () => Promise<void> }) {
+  const [mode, setMode] = useState<AuthMode>('sign-in');
+  const [email, setEmail] = useState('');
+  const [name, setName] = useState('');
+  const [password, setPassword] = useState('');
+  const [otpId, setOtpId] = useState('');
+  const [code, setCode] = useState('');
+  const action = useAction();
+  const submit = () => void action.run(async () => {
+    const address = email.trim().toLowerCase();
+    if (mode === 'recovery') {
+      if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email recovery.');
+      try {
+        await account.createRecovery({ email: address, url: callbackUrl });
+      } catch (error) {
+        if ((error as { code?: number }).code !== 404) throw error;
+      }
+      return;
+    }
+    if (mode === 'otp') {
+      if (!otpId) {
+        const token = await account.createEmailToken({ userId: ID.unique(), email: address });
+        setOtpId(token.userId);
+        return;
+      }
+      await account.createSession({ userId: otpId, secret: code.trim() });
+    } else {
+      if (mode === 'register') await account.create({ userId: ID.unique(), email: address, password, name: name.trim() });
+      await account.createEmailPasswordSession({ email: address, password });
+    }
+    await refresh();
+  }, mode === 'recovery' ? 'If the account exists, a recovery link has been requested.' : mode === 'otp' && !otpId ? 'Check your email for a code.' : '');
+  const labels = { 'sign-in': 'Sign in', register: 'Create account', recovery: 'Send recovery link', otp: otpId ? 'Verify code' : 'Send email code' };
+  return <Card>
+    <Title>{mode === 'otp' ? 'Email code' : labels[mode]}</Title>
+    {mode === 'register' && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" />}
+    {!otpId && <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
+    {(mode === 'sign-in' || mode === 'register') && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />}
+    {mode === 'otp' && otpId && <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />}
+    {action.feedback}
+    <Button label={labels[mode]} disabled={action.busy} onPress={submit} />
+    <View style={styles.row}>
+      {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode).map(item =>
+        <Button key={item} secondary disabled={action.busy} label={item === 'recovery' ? 'Forgot password' : item === 'otp' ? 'Use email code' : labels[item]} onPress={() => { setMode(item); setOtpId(''); setCode(''); setPassword(''); }} />)}
+    </View>
+  </Card>;
+}
+
+function Verification({ refresh, logout }: { refresh: () => Promise<void>; logout: () => Promise<void> }) {
+  const action = useAction();
+  return <Card>
+    <Title>Verify your email</Title>
+    <Copy>Open the verification link from Appwrite, then return to TownTap to refresh your account.</Copy>
+    <Button label="Send verification email" disabled={action.busy} onPress={() => void action.run(async () => {
+      if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email verification.');
+      const url = new URL(callbackUrl);
+      url.searchParams.set('flow', 'verify');
+      await account.createVerification({ url: url.toString() });
+    }, 'Verification email requested.')} />
+    <Button label="Refresh account" secondary disabled={action.busy} onPress={() => void action.run(refresh)} />
+    <Button label="Sign out" secondary disabled={action.busy} onPress={() => void action.run(logout)} />
+    {action.feedback}
+  </Card>;
+}
+
+function AccountSession({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
+  const [query] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10000, retry: 1 } } }));
+  useEffect(() => () => query.clear(), [query]);
+  return <QueryClientProvider client={query}><RealtimeProvider><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
+}
+
+export default function Home() {
+  const [user, setUser] = useState<User | null>(null);
+  const [loading, setLoading] = useState(configured);
+  const [sessionError, setSessionError] = useState(false);
+  const refresh = useCallback(async () => {
+    try {
+      setUser(await account.get());
+      setSessionError(false);
+    } catch (cause) {
+      if ((cause as { code?: number }).code === 401) {
+        void stopBackgroundSharing().catch(() => {});
+        setUser(null);
+        setSessionError(false);
+      } else {
+        setSessionError(true);
+        throw cause;
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+  useEffect(() => {
+    if (configured) void refresh().catch(() => {});
+  }, [refresh]);
+  const logout = async (all = false) => {
+    try {
+      await disablePush();
+      if (all) await account.deleteSessions();
+      else await account.deleteSession({ sessionId: 'current' });
+    } catch (cause) {
+      if ((cause as { code?: number }).code !== 401) throw cause;
+    }
+    try {
+      await stopBackgroundSharing();
+    } finally {
+      setUser(null);
+    }
+  };
+  return <SafeAreaView style={styles.main}>
+    <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      <View style={header.top}>
+        <Image source={require('../../assets/images/icon.png')} style={header.logo} accessibilityIgnoresInvertColors />
+        <Text style={header.brand}>TownTap</Text>
+      </View>
+      {!configured ? <Card><Title>Connect TownTap</Title><Copy>Set EXPO_PUBLIC_APPWRITE_ENDPOINT and EXPO_PUBLIC_APPWRITE_PROJECT_ID, then restart Expo.</Copy></Card>
+        : loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
+          : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} /></Card>
+            : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} />
+              : user ? <Verification refresh={refresh} logout={logout} /> : <Authentication refresh={refresh} />}
+    </ScrollView>
+  </SafeAreaView>;
+}
+
+const header = StyleSheet.create({
+  top: { backgroundColor: colors.navy, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20 },
+  logo: { width: 48, height: 48, borderRadius: 12 },
+  brand: { color: colors.white, fontSize: 30, fontWeight: '800', letterSpacing: -1 },
+});

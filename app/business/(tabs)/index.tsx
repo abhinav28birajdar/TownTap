@@ -1,420 +1,538 @@
 /**
  * TownTap - Business Dashboard (Tab Home)
- * Main dashboard for business owners
+ * Main dashboard for business owners with Premium UI
  */
 
-import { useAuth } from '@/contexts/auth-context';
-import { Ionicons } from '@expo/vector-icons';
-import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { useAuth } from "@/contexts/auth-context";
+import { useBusinessData } from "@/hooks/use-business-data";
+import { Ionicons } from "@expo/vector-icons";
+import { LinearGradient } from "expo-linear-gradient";
+import { router } from "expo-router";
+import { MotiView } from "moti";
+import React, { useState } from "react";
 import {
     ActivityIndicator,
+    Dimensions,
     RefreshControl,
     SafeAreaView,
     ScrollView,
+    StatusBar,
     StyleSheet,
     Text,
     TouchableOpacity,
     View,
-} from 'react-native';
+} from "react-native";
+
+const { width } = Dimensions.get("window");
 
 const Colors = {
-  primary: '#2563EB',
-  primaryLight: '#DBEAFE',
-  secondary: '#10B981',
-  secondaryLight: '#D1FAE5',
-  accent: '#F59E0B',
-  accentLight: '#FEF3C7',
-  error: '#EF4444',
-  errorLight: '#FEE2E2',
-  grayDark: '#111827',
-  gray: '#6B7280',
-  grayLight: '#F3F4F6',
-  white: '#FFFFFF',
+  primary: "#2563EB", // Blue
+  secondary: "#10B981", // Green
+  accent: "#F59E0B", // Amber
+  indigo: "#4F46E5",
+  violet: "#7C3AED",
+  text: "#111827",
+  textSecondary: "#6B7280",
+  white: "#FFFFFF",
+  background: "#F9FAFB",
+  card: "#FFFFFF",
 };
 
-interface DashboardStats {
-  todayBookings: number;
-  pendingBookings: number;
-  totalRevenue: number;
-  totalCustomers: number;
-  avgRating: number;
-  totalReviews: number;
-}
-
 export default function BusinessDashboard() {
-  const { user, profile } = useAuth();
-  const [loading, setLoading] = useState(true);
+  const { profile } = useAuth();
+  const { business, stats, recentBookings, loading, refresh } =
+    useBusinessData();
   const [refreshing, setRefreshing] = useState(false);
-  const [stats, setStats] = useState<DashboardStats>({
-    todayBookings: 0,
-    pendingBookings: 0,
-    totalRevenue: 0,
-    totalCustomers: 0,
-    avgRating: 0,
-    totalReviews: 0,
-  });
-  const [recentBookings, setRecentBookings] = useState<any[]>([]);
-
-  useEffect(() => {
-    loadDashboardData();
-  }, []);
-
-  const loadDashboardData = async () => {
-    try {
-      setLoading(true);
-      // Load business data and stats
-      // This will be populated once connected to Supabase
-    } catch (error) {
-      console.error('Error loading dashboard:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadDashboardData();
+    await refresh();
     setRefreshing(false);
   };
 
-  const StatCard = ({ 
-    title, 
-    value, 
-    icon, 
-    color, 
-    bgColor 
-  }: { 
-    title: string; 
-    value: string | number; 
-    icon: keyof typeof Ionicons.glyphMap; 
-    color: string; 
-    bgColor: string;
-  }) => (
-    <View style={[styles.statCard, { backgroundColor: bgColor }]}>
-      <View style={[styles.statIcon, { backgroundColor: color }]}>
-        <Ionicons name={icon} size={20} color={Colors.white} />
-      </View>
-      <Text style={styles.statValue}>{value}</Text>
-      <Text style={styles.statTitle}>{title}</Text>
-    </View>
+  const StatCard = ({ title, value, icon, colors, index }: any) => (
+    <MotiView
+      from={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ delay: index * 100 }}
+      style={styles.statCard}
+    >
+      <LinearGradient
+        colors={colors}
+        style={styles.statGradient}
+        start={{ x: 0, y: 0 }}
+        end={{ x: 1, y: 1 }}
+      >
+        <View style={styles.statIconContainer}>
+          <Ionicons name={icon} size={20} color={Colors.white} />
+        </View>
+        <Text style={styles.statValue}>{value}</Text>
+        <Text style={styles.statTitle}>{title}</Text>
+      </LinearGradient>
+    </MotiView>
   );
 
-  const QuickAction = ({ 
-    title, 
-    icon, 
-    onPress 
-  }: { 
-    title: string; 
-    icon: keyof typeof Ionicons.glyphMap; 
-    onPress: () => void;
-  }) => (
-    <TouchableOpacity style={styles.quickAction} onPress={onPress}>
-      <View style={styles.quickActionIcon}>
-        <Ionicons name={icon} size={24} color={Colors.primary} />
+  const BookingItem = ({ booking, index }: any) => (
+    <MotiView
+      from={{ opacity: 0, translateX: -20 }}
+      animate={{ opacity: 1, translateX: 0 }}
+      transition={{ delay: 400 + index * 100 }}
+      style={styles.bookingCard}
+    >
+      <View style={styles.bookingHeader}>
+        <View style={styles.customerAvatarPlaceholder}>
+          <Text style={styles.avatarText}>
+            {(booking.profiles?.full_name || "C")[0]}
+          </Text>
+        </View>
+        <View style={styles.bookingMainInfo}>
+          <Text style={styles.customerName}>
+            {booking.profiles?.full_name || "Customer"}
+          </Text>
+          <Text style={styles.serviceName}>
+            {booking.services?.name || "General Service"}
+          </Text>
+        </View>
+        <View
+          style={[
+            styles.statusBadge,
+            { backgroundColor: getStatusColor(booking.status) },
+          ]}
+        >
+          <Text style={styles.statusText}>{booking.status}</Text>
+        </View>
       </View>
-      <Text style={styles.quickActionText}>{title}</Text>
-    </TouchableOpacity>
+      <View style={styles.bookingFooter}>
+        <View style={styles.timeInfo}>
+          <Ionicons
+            name="time-outline"
+            size={14}
+            color={Colors.textSecondary}
+          />
+          <Text style={styles.timeText}>
+            {new Date(booking.scheduled_at).toLocaleTimeString([], {
+              hour: "2-digit",
+              minute: "2-digit",
+            })}
+          </Text>
+        </View>
+        <TouchableOpacity
+          style={styles.manageBtn}
+          onPress={() => router.push(`/business/bookings/${booking.id}`)}
+        >
+          <Text style={styles.manageBtnText}>Manage</Text>
+        </TouchableOpacity>
+      </View>
+    </MotiView>
   );
 
-  if (loading) {
+  const getStatusColor = (status: string) => {
+    switch (status) {
+      case "confirmed":
+        return "#D1FAE5";
+      case "pending":
+        return "#FEF3C7";
+      default:
+        return "#E5E7EB";
+    }
+  };
+
+  if (loading && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={styles.loadingText}>Syncing your business...</Text>
       </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={Colors.white}
+          />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Welcome back,</Text>
-            <Text style={styles.businessName}>{profile?.full_name || 'Business Owner'}</Text>
-          </View>
-          <TouchableOpacity
-            style={styles.notificationBtn}
-            onPress={() => router.push('/business/notifications')}
-          >
-            <Ionicons name="notifications-outline" size={24} color={Colors.grayDark} />
-          </TouchableOpacity>
-        </View>
-
-        {/* Stats Grid */}
-        <View style={styles.statsGrid}>
-          <StatCard
-            title="Today's Bookings"
-            value={stats.todayBookings}
-            icon="calendar"
-            color={Colors.primary}
-            bgColor={Colors.primaryLight}
-          />
-          <StatCard
-            title="Pending"
-            value={stats.pendingBookings}
-            icon="time"
-            color={Colors.accent}
-            bgColor={Colors.accentLight}
-          />
-          <StatCard
-            title="Revenue"
-            value={`$${stats.totalRevenue.toFixed(2)}`}
-            icon="wallet"
-            color={Colors.secondary}
-            bgColor={Colors.secondaryLight}
-          />
-          <StatCard
-            title="Rating"
-            value={stats.avgRating.toFixed(1)}
-            icon="star"
-            color={Colors.accent}
-            bgColor={Colors.accentLight}
-          />
-        </View>
-
-        {/* Quick Actions */}
-        <View style={styles.section}>
-          <Text style={styles.sectionTitle}>Quick Actions</Text>
-          <View style={styles.quickActionsGrid}>
-            <QuickAction
-              title="Add Service"
-              icon="add-circle-outline"
-              onPress={() => router.push('/business/services/add')}
-            />
-            <QuickAction
-              title="View Bookings"
-              icon="calendar-outline"
-              onPress={() => router.push('/business/(tabs)/bookings')}
-            />
-            <QuickAction
-              title="Manage Team"
-              icon="people-outline"
-              onPress={() => router.push('/business/team')}
-            />
-            <QuickAction
-              title="Promotions"
-              icon="pricetag-outline"
-              onPress={() => router.push('/business/promotions')}
-            />
-          </View>
-        </View>
-
-        {/* Recent Bookings */}
-        <View style={styles.section}>
-          <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Recent Bookings</Text>
-            <TouchableOpacity onPress={() => router.push('/business/(tabs)/bookings')}>
-              <Text style={styles.seeAllText}>See All</Text>
-            </TouchableOpacity>
-          </View>
-          
-          {recentBookings.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Ionicons name="calendar-outline" size={48} color={Colors.gray} />
-              <Text style={styles.emptyStateText}>No recent bookings</Text>
-              <Text style={styles.emptyStateSubtext}>
-                New bookings will appear here
+        {/* Dashboard Header */}
+        <LinearGradient
+          colors={[Colors.indigo, Colors.violet]}
+          style={styles.header}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+        >
+          <View style={styles.headerTop}>
+            <View>
+              <Text style={styles.greetingText}>Dashboard</Text>
+              <Text style={styles.businessTitle}>
+                {business?.name || profile?.full_name || "Your Business"}
               </Text>
             </View>
-          ) : (
-            recentBookings.map((booking, index) => (
+            <TouchableOpacity
+              style={styles.notificationBtn}
+              onPress={() => router.push("/business/notifications")}
+            >
+              <Ionicons
+                name="notifications-outline"
+                size={24}
+                color={Colors.white}
+              />
+            </TouchableOpacity>
+          </View>
+
+          {/* Key Metrics Row */}
+          <View style={styles.metricsRow}>
+            <View style={styles.metricItem}>
+              <Text style={styles.metricValue}>{stats.todayBookings}</Text>
+              <Text style={styles.metricLabel}>Today</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={styles.metricValue}>${stats.totalRevenue}</Text>
+              <Text style={styles.metricLabel}>Revenue</Text>
+            </View>
+            <View style={styles.metricDivider} />
+            <View style={styles.metricItem}>
+              <Text style={styles.metricValue}>{stats.avgRating}</Text>
+              <Text style={styles.metricLabel}>Rating</Text>
+            </View>
+          </View>
+        </LinearGradient>
+
+        <View style={styles.content}>
+          {/* Quick Actions */}
+          <View style={styles.section}>
+            <Text style={styles.sectionTitle}>Business Tools</Text>
+            <View style={styles.toolsGrid}>
+              <ToolItem
+                title="Add Service"
+                icon="add-circle"
+                color={Colors.primary}
+                onPress={() => router.push("/business/services/add")}
+              />
+              <ToolItem
+                title="Calendar"
+                icon="calendar"
+                color={Colors.secondary}
+                onPress={() => router.push("/business/(tabs)/bookings")}
+              />
+              <ToolItem
+                title="Analytics"
+                icon="bar-chart"
+                color={Colors.accent}
+                onPress={() => router.push("/business/(tabs)/analytics")}
+              />
+              <ToolItem
+                title="Settings"
+                icon="settings"
+                color={Colors.textSecondary}
+                onPress={() => router.push("/business/settings")}
+              />
+            </View>
+          </View>
+
+          {/* Recent Bookings Section */}
+          <View style={styles.section}>
+            <View style={styles.sectionHeader}>
+              <Text style={styles.sectionTitle}>Upcoming Appointments</Text>
               <TouchableOpacity
-                key={booking.id || index}
-                style={styles.bookingCard}
-                onPress={() => router.push(`/business/bookings/${booking.id}`)}
+                onPress={() => router.push("/business/(tabs)/bookings")}
               >
-                <View style={styles.bookingInfo}>
-                  <Text style={styles.bookingCustomer}>{booking.customer_name}</Text>
-                  <Text style={styles.bookingService}>{booking.service_name}</Text>
-                  <Text style={styles.bookingTime}>{booking.scheduled_time}</Text>
-                </View>
-                <View style={[styles.bookingStatus, { backgroundColor: Colors.primaryLight }]}>
-                  <Text style={[styles.bookingStatusText, { color: Colors.primary }]}>
-                    {booking.status}
-                  </Text>
-                </View>
+                <Text style={styles.seeAllText}>See All</Text>
               </TouchableOpacity>
-            ))
-          )}
+            </View>
+
+            {recentBookings.length > 0 ? (
+              recentBookings.map((booking, index) => (
+                <BookingItem key={booking.id} booking={booking} index={index} />
+              ))
+            ) : (
+              <View style={styles.emptyState}>
+                <Ionicons
+                  name="calendar-outline"
+                  size={48}
+                  color={Colors.textSecondary}
+                />
+                <Text style={styles.emptyText}>No upcoming bookings</Text>
+                <TouchableOpacity
+                  style={styles.addBookingBtn}
+                  onPress={() => router.push("/business/bookings/add-manual")}
+                >
+                  <Text style={styles.addBookingBtnText}>
+                    Add Manual Booking
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            )}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+const ToolItem = ({ title, icon, color, onPress }: any) => (
+  <TouchableOpacity style={styles.toolItem} onPress={onPress}>
+    <View style={[styles.toolIconContainer, { backgroundColor: color + "15" }]}>
+      <Ionicons name={icon as any} size={28} color={color} />
+    </View>
+    <Text style={styles.toolTitle}>{title}</Text>
+  </TouchableOpacity>
+);
+
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.background,
   },
   loadingContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: Colors.white,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  loadingText: {
+    marginTop: 12,
+    color: Colors.textSecondary,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    paddingTop: 20,
+    paddingBottom: 40,
     paddingHorizontal: 20,
-    paddingVertical: 20,
+    borderBottomLeftRadius: 32,
+    borderBottomRightRadius: 32,
   },
-  greeting: {
+  headerTop: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 30,
+  },
+  greetingText: {
+    color: "rgba(255,255,255,0.7)",
     fontSize: 14,
-    color: Colors.gray,
+    fontWeight: "500",
   },
-  businessName: {
+  businessTitle: {
+    color: Colors.white,
     fontSize: 24,
-    fontWeight: 'bold',
-    color: Colors.grayDark,
-    marginTop: 4,
+    fontWeight: "bold",
   },
   notificationBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.grayLight,
-    alignItems: 'center',
-    justifyContent: 'center',
+    backgroundColor: "rgba(255,255,255,0.15)",
+    justifyContent: "center",
+    alignItems: "center",
   },
-  statsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 16,
-    gap: 12,
+  metricsRow: {
+    flexDirection: "row",
+    backgroundColor: "rgba(255,255,255,0.15)",
+    borderRadius: 20,
+    paddingVertical: 20,
+    justifyContent: "space-around",
+    alignItems: "center",
   },
-  statCard: {
-    width: '47%',
-    padding: 16,
-    borderRadius: 16,
-    marginBottom: 4,
+  metricItem: {
+    alignItems: "center",
+    flex: 1,
   },
-  statIcon: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 12,
+  metricValue: {
+    color: Colors.white,
+    fontSize: 20,
+    fontWeight: "bold",
   },
-  statValue: {
-    fontSize: 24,
-    fontWeight: 'bold',
-    color: Colors.grayDark,
-  },
-  statTitle: {
-    fontSize: 14,
-    color: Colors.gray,
+  metricLabel: {
+    color: "rgba(255,255,255,0.7)",
+    fontSize: 12,
     marginTop: 4,
   },
-  section: {
+  metricDivider: {
+    width: 1,
+    height: 30,
+    backgroundColor: "rgba(255,255,255,0.2)",
+  },
+  content: {
     paddingHorizontal: 20,
-    paddingTop: 24,
+    paddingTop: 30,
+  },
+  section: {
+    marginBottom: 30,
   },
   sectionHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     marginBottom: 16,
   },
   sectionTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: Colors.grayDark,
-    marginBottom: 16,
+    fontWeight: "bold",
+    color: Colors.text,
   },
   seeAllText: {
-    fontSize: 14,
     color: Colors.primary,
-    fontWeight: '500',
+    fontWeight: "600",
   },
-  quickActionsGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
+  toolsGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
   },
-  quickAction: {
-    width: '47%',
+  toolItem: {
+    width: (width - 60) / 4,
+    alignItems: "center",
+  },
+  toolIconContainer: {
+    width: 56,
+    height: 56,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  toolTitle: {
+    fontSize: 11,
+    color: Colors.text,
+    textAlign: "center",
+    fontWeight: "500",
+  },
+  bookingCard: {
+    backgroundColor: Colors.white,
+    borderRadius: 20,
     padding: 16,
-    backgroundColor: Colors.grayLight,
-    borderRadius: 16,
-    alignItems: 'center',
+    marginBottom: 12,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 8,
+    elevation: 3,
   },
-  quickActionIcon: {
+  bookingHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  customerAvatarPlaceholder: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: 8,
+    backgroundColor: Colors.indigo + "20",
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 12,
   },
-  quickActionText: {
-    fontSize: 14,
-    fontWeight: '500',
-    color: Colors.grayDark,
-    textAlign: 'center',
+  avatarText: {
+    color: Colors.indigo,
+    fontWeight: "bold",
+    fontSize: 18,
   },
-  emptyState: {
-    alignItems: 'center',
-    padding: 32,
-    backgroundColor: Colors.grayLight,
-    borderRadius: 16,
-  },
-  emptyStateText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.grayDark,
-    marginTop: 16,
-  },
-  emptyStateSubtext: {
-    fontSize: 14,
-    color: Colors.gray,
-    marginTop: 4,
-    textAlign: 'center',
-  },
-  bookingCard: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    padding: 16,
-    backgroundColor: Colors.grayLight,
-    borderRadius: 12,
-    marginBottom: 12,
-  },
-  bookingInfo: {
+  bookingMainInfo: {
     flex: 1,
   },
-  bookingCustomer: {
+  customerName: {
     fontSize: 16,
-    fontWeight: '600',
-    color: Colors.grayDark,
+    fontWeight: "bold",
+    color: Colors.text,
   },
-  bookingService: {
-    fontSize: 14,
-    color: Colors.gray,
-    marginTop: 4,
+  serviceName: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    marginTop: 2,
   },
-  bookingTime: {
-    fontSize: 12,
-    color: Colors.gray,
-    marginTop: 4,
+  statusBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
   },
-  bookingStatus: {
-    paddingHorizontal: 12,
+  statusText: {
+    fontSize: 11,
+    fontWeight: "bold",
+    color: Colors.text,
+    textTransform: "capitalize",
+  },
+  bookingFooter: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginTop: 16,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: "#F3F4F6",
+  },
+  timeInfo: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  timeText: {
+    fontSize: 13,
+    color: Colors.textSecondary,
+    fontWeight: "500",
+  },
+  manageBtn: {
+    backgroundColor: Colors.background,
+    paddingHorizontal: 16,
     paddingVertical: 6,
-    borderRadius: 20,
+    borderRadius: 12,
   },
-  bookingStatusText: {
+  manageBtnText: {
+    color: Colors.text,
     fontSize: 12,
-    fontWeight: '500',
+    fontWeight: "bold",
+  },
+  emptyState: {
+    alignItems: "center",
+    paddingVertical: 40,
+    backgroundColor: Colors.white,
+    borderRadius: 24,
+  },
+  emptyText: {
+    color: Colors.textSecondary,
+    marginTop: 12,
+    marginBottom: 20,
+  },
+  addBookingBtn: {
+    backgroundColor: Colors.primary,
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 16,
+  },
+  addBookingBtnText: {
+    color: Colors.white,
+    fontWeight: "bold",
+  },
+  statCard: {
+    marginRight: 12,
+    marginBottom: 12,
+    borderRadius: 16,
+    overflow: "hidden",
+  },
+  statGradient: {
+    padding: 16,
+    justifyContent: "space-between",
+  },
+  statIconContainer: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.2)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginBottom: 8,
+  },
+  statValue: {
+    color: Colors.white,
+    fontSize: 18,
+    fontWeight: "bold",
+    marginBottom: 4,
+  },
+  statTitle: {
+    color: "rgba(255,255,255,0.8)",
+    fontSize: 12,
   },
 });

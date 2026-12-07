@@ -1,0 +1,201 @@
+import * as GPS from 'expo-location';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, View } from 'react-native';
+import { execute, type Location, type MarketRecord, type Message, type RecordKind } from './backend';
+import { appointmentTime, ScheduleFields } from './discovery';
+import DeliveryMap from './delivery-map';
+import { activeBackgroundOrder, backgroundSupported, startBackgroundSharing, stopBackgroundSharing } from './delivery-task';
+import { useConnection, useManagedRecord, useRow, useRows } from './realtime';
+import { Query } from './sdk';
+import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
+
+export function MyRecords({ uid, delivery, open }: {
+  uid: string; delivery?: boolean; open: (row: MarketRecord, kind: RecordKind) => void;
+}) {
+  const filter = Query.equal(delivery ? 'deliveryId' : 'customerId', uid);
+  const bookings = useRows<MarketRecord>('bookings', [filter], !delivery, filter);
+  const orders = useRows<MarketRecord>('orders', [filter], true, filter);
+  return <>
+    {!delivery && <>
+      <Subtitle>Bookings</Subtitle>
+      <Rows query={bookings} empty="No bookings yet." render={row => <RecordCard row={row} open={() => open(row, 'bookings')} />} />
+    </>}
+    <Subtitle>{delivery ? 'Assigned deliveries' : 'Orders'}</Subtitle>
+    <Rows query={orders} empty={delivery ? 'No deliveries assigned.' : 'No orders yet.'} render={row => <RecordCard row={row} open={() => open(row, 'orders')} />} />
+  </>;
+}
+
+export function RecordCard({ row, open }: { row: MarketRecord; open: () => void }) {
+  return <Card>
+    <Subtitle>{row.name}</Subtitle>
+    <Copy>{row.status.replaceAll('_', ' ')} · {price(row.priceMinor ?? row.totalMinor ?? 0)}</Copy>
+    {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
+    <Button label="View details" onPress={open} />
+  </Card>;
+}
+
+function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind: RecordKind }) {
+  const filter = Query.equal('threadId', row.$id);
+  const messages = useRows<Message>('messages', [filter], true, filter);
+  const [body, setBody] = useState('');
+  const action = useAction();
+  const send = async () => {
+    if (await action.send('message', { kind, recordId: row.$id, body }, '')) setBody('');
+  };
+  return <>
+    <Subtitle>Messages</Subtitle>
+    <Card>
+      <Field label="Message" value={body} onChangeText={setBody} maxLength={2000} multiline />
+      <Button label="Send message" onPress={() => void send()} disabled={!body.trim() || action.busy} />
+      {action.feedback}
+    </Card>
+    <Rows query={messages} empty="No messages in this conversation." render={message => <Card>
+      <Subtitle>{message.senderId === uid ? 'You' : row.customerId === uid ? 'Business' : 'Customer'}</Subtitle>
+      <Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
+    </Card>} />
+  </>;
+}
+
+function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolean }) {
+  const position = useRow<Location>('live_locations', orderId);
+  const [sharing, setSharing] = useState(false);
+  const [background, setBackground] = useState(false);
+  const [status, setStatus] = useState('');
+  const connection = useConnection();
+  const offline = connection === 'offline';
+  const last = useRef(0);
+  const shareAction = useAction();
+  useEffect(() => {
+    if (!canShare) return;
+    let active = true;
+    void activeBackgroundOrder().then(id => { if (active) setBackground(id === orderId); }).catch(() => {});
+    return () => { active = false; };
+  }, [canShare, orderId]);
+  useEffect(() => {
+    if (!sharing || !canShare || offline) return;
+    let active = true;
+    let subscription: GPS.LocationSubscription | undefined;
+    const begin = async () => {
+      const permission = await GPS.requestForegroundPermissionsAsync();
+      if (!active) return;
+      if (!permission.granted) throw new Error('Allow location access to share delivery updates.');
+      subscription = await GPS.watchPositionAsync({ accuracy: GPS.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 20 }, ({ coords }) => {
+        const now = Date.now();
+        if (!active || now - last.current < 15000) return;
+        last.current = now;
+        void execute('sendLocation', { recordId: orderId, latitude: coords.latitude, longitude: coords.longitude })
+          .then(() => { if (active) setStatus('Location shared.'); })
+          .catch(() => { if (active) setStatus('Could not share the latest location.'); });
+      });
+      if (!active) subscription.remove();
+    };
+    void begin().catch(error => { if (active) { setStatus(error.message); setSharing(false); } });
+    return () => { active = false; subscription?.remove(); };
+  }, [canShare, offline, orderId, sharing]);
+  return <Card>
+    <Subtitle>Delivery location</Subtitle>
+    {position.data ? <>
+      <DeliveryMap longitude={position.data.longitude} latitude={position.data.latitude} />
+      <Copy>{position.data.latitude.toFixed(5)}, {position.data.longitude.toFixed(5)}</Copy>
+      <Copy>Updated {new Date(position.data.recordedAt).toLocaleString()}</Copy>
+    </> : <Copy>{position.error ? 'Could not load the delivery location.' : 'Location has not been shared yet.'}</Copy>}
+    {canShare && <>
+      <Button label={sharing ? 'Stop sharing' : 'Share GPS while on this screen'} disabled={background || shareAction.busy} secondary={sharing} onPress={() => setSharing(!sharing)} />
+      {backgroundSupported && <Button label={background ? 'Stop background sharing' : 'Share GPS in background'} secondary disabled={shareAction.busy}
+        onPress={() => void shareAction.run(async () => {
+          if (background) await stopBackgroundSharing();
+          else {
+            setSharing(false);
+            await startBackgroundSharing(orderId);
+          }
+          setBackground(!background);
+        })} />}
+      {shareAction.feedback}
+      {status ? <Copy>{status}</Copy> : null}
+    </>}
+  </Card>;
+}
+
+function ReviewForm({ row, kind }: { row: MarketRecord; kind: RecordKind }) {
+  const query = useRow('reviews', row.$id);
+  const [rating, setRating] = useState(0);
+  const [body, setBody] = useState('');
+  const action = useAction();
+  if (query.isPending) return <ActivityIndicator accessibilityLabel="Checking review" />;
+  if (query.data) return <Copy>Your review has been submitted.</Copy>;
+  if (query.error) return <Button label="Retry review lookup" onPress={() => void query.refetch()} />;
+  return <Card>
+    <Subtitle>Review your purchase</Subtitle>
+    <View style={styles.row}>{[1, 2, 3, 4, 5].map(value => <Button key={value} label={String(value)} secondary={rating !== value} onPress={() => setRating(value)} />)}</View>
+    <Field label="Review" value={body} onChangeText={setBody} maxLength={1000} multiline />
+    <Button label="Submit review" disabled={!rating || !body.trim() || action.busy}
+      onPress={() => void action.send('review', { kind, recordId: row.$id, rating, body })} />
+    {action.feedback}
+  </Card>;
+}
+
+export function RecordDetail({ initial, kind, uid, businessMode, back }: {
+  initial: MarketRecord; kind: RecordKind; uid: string; businessMode: boolean; back: () => void;
+}) {
+  const customer = initial.customerId === uid && !businessMode;
+  const assigned = initial.deliveryId === uid && !businessMode;
+  const directlyReadable = initial.ownerId === uid || customer || assigned;
+  const live = useRow<MarketRecord>(kind, initial.$id, directlyReadable);
+  const managed = useManagedRecord(initial.businessId, kind, initial.$id, businessMode && !directlyReadable);
+  const [snapshot, setSnapshot] = useState(initial);
+  const current = live.data ?? managed.data;
+  const row = current && Date.parse(current.$updatedAt) >= Date.parse(snapshot.$updatedAt) ? current : snapshot;
+  const [deliveryId, setDeliveryId] = useState('');
+  const [moving, setMoving] = useState(false);
+  const [date, setDate] = useState('');
+  const [time, setTime] = useState('');
+  const action = useAction();
+  const change = async (status: string) => {
+    const updated = await action.send<MarketRecord>('changeStatus', { kind, recordId: row.$id, status, deliveryId: deliveryId.trim() });
+    if (updated) {
+      setSnapshot(updated);
+      if (assigned && status === 'completed') {
+        const activeOrder = await activeBackgroundOrder().catch(() => null);
+        if (activeOrder === row.$id) void stopBackgroundSharing().catch(() => {});
+      }
+    }
+  };
+  if (live.data === null || (managed.error && [401, 403, 404].includes((managed.error as { code?: number }).code ?? 0))) {
+    return <Card><Title>Record unavailable</Title><Button label="Back" onPress={back} /></Card>;
+  }
+  const isDelivery = row.paymentMethod === 'cash_on_delivery';
+  return <>
+    <Button label="Back" secondary onPress={back} />
+    <Card>
+      <Title>{row.name}</Title>
+      <Subtitle>{row.status.replaceAll('_', ' ')}</Subtitle>
+      <Copy>{price(row.priceMinor ?? row.totalMinor ?? 0)} · {row.paymentMethod.replaceAll('_', ' ')}</Copy>
+      {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
+      {row.deliveryAddress && <Copy>{row.deliveryAddress}</Copy>}
+      {businessMode && row.status === 'pending' && <Button label="Confirm" disabled={action.busy} onPress={() => void change('confirmed')} />}
+      {((row.status === 'pending' && (customer || businessMode)) || (row.status === 'confirmed' && businessMode)) &&
+        <Button label="Cancel request" secondary disabled={action.busy} onPress={() => void change('cancelled')} />}
+      {kind === 'bookings' && (customer || businessMode) && ['pending', 'confirmed'].includes(row.status) && <>
+        <Button label={moving ? 'Close rescheduling' : 'Reschedule'} secondary onPress={() => setMoving(!moving)} disabled={action.busy} />
+        {moving && <>
+          <ScheduleFields date={date} time={time} setDate={setDate} setTime={setTime} />
+          <Button label="Save appointment time" disabled={action.busy} onPress={() => void action.run(async () => {
+            const updated = await execute<MarketRecord>('reschedule', { recordId: row.$id, startAt: appointmentTime(date, time) });
+            setSnapshot(updated);
+            setMoving(false);
+          }, 'Appointment time updated.')} />
+        </>}
+      </>}
+      {businessMode && row.status === 'confirmed' && (isDelivery ? <>
+        <Field label="Delivery member account ID" value={deliveryId} onChangeText={setDeliveryId} autoCapitalize="none" />
+        <Button label="Assign and dispatch" disabled={action.busy || !deliveryId.trim()} onPress={() => void change('out_for_delivery')} />
+      </> : <Button label="Complete" disabled={action.busy} onPress={() => void change('completed')} />)}
+      {assigned && row.status === 'out_for_delivery' &&
+        <Button label="Complete delivery" disabled={action.busy} onPress={() => void change('completed')} />}
+      {action.feedback}
+    </Card>
+    {isDelivery && row.status === 'out_for_delivery' && directlyReadable && <LiveLocation orderId={row.$id} canShare={assigned} />}
+    {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind} />}
+    {customer && row.status === 'completed' && <ReviewForm row={row} kind={kind} />}
+  </>;
+}

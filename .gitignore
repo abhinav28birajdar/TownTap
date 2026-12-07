@@ -13,6 +13,9 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+google-services.json
+*-firebase-adminsdk-*.json
 *.p8
 *.p12
 *.key
@@ -31,7 +34,11 @@ yarn-error.*
 *.pem
 
 # local env files
+.env
+.env.*
+!.env.example
 .env*.local
+/backups/
 
 # typescript
 *.tsbuildinfo

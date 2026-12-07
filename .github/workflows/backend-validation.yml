@@ -1,0 +1,29 @@
+name: Appwrite staging validation
+on:
+  workflow_dispatch:
+    inputs:
+      start_at:
+        description: Unoccupied future 15-minute UTC boundary in the isolated staging service
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  staging:
+    environment: staging
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    env:
+      TOWNTAP_RUN_STAGING: '1'
+      TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
+      TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
+      TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
+      TOWNTAP_TEST_CUSTOMER_SESSIONS: ${{ secrets.APPWRITE_STAGING_CUSTOMER_SESSIONS }}
+      TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci --prefix appwrite/functions/marketplace-api
+      - run: node --test tests/marketplace/staging.test.mjs

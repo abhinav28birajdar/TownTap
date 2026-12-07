@@ -1,83 +1,51 @@
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import React from 'react';
 import {
-    ActivityIndicator,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  SafeAreaView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 
-/**
- * Email Verification Sent
- * Check email instructions
- * Section: auth
- */
+const Colors = {
+  primary: '#2563EB',
+  gray: '#6B7280',
+  grayDark: '#111827',
+  grayLight: '#F3F4F6',
+  white: '#FFFFFF',
+};
+
 export default function EmailVerificationSentScreen() {
-  const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
-    try {
-      setLoading(true);
-      // TODO: Fetch data from Supabase
-      // const { data, error } = await supabase.from('table_name').select('*');
-      // if (error) throw error;
-      // setData(data);
-    } catch (error) {
-      console.error('Error loading data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <View style={styles.loadingContainer}>
-        <ActivityIndicator size="large" color="#2563EB" />
-      </View>
-    );
-  }
-
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView showsVerticalScrollIndicator={false}>
-        {/* Header */}
-        <View style={styles.header}>
-          <TouchableOpacity
-            style={styles.backButton}
-            onPress={() => router.back()}
-          >
-            <Ionicons name="arrow-back" size={24} color="#111827" />
-          </TouchableOpacity>
-          <Text style={styles.headerTitle}>Email Verification Sent</Text>
-          <View style={{ width: 40 }} />
+      <View style={styles.content}>
+        <View style={styles.iconContainer}>
+          <Ionicons name="mail-unread-outline" size={64} color={Colors.primary} />
         </View>
 
-        {/* Content */}
-        <View style={styles.content}>
-          <Text style={styles.title}>Email Verification Sent</Text>
-          <Text style={styles.description}>Check email instructions</Text>
-          
-          {/* TODO: Implement page-specific content */}
-          <View style={styles.placeholderCard}>
-            <Ionicons name="construct" size={48} color="#6B7280" />
-            <Text style={styles.placeholderText}>
-              This page is ready for implementation
-            </Text>
-            <Text style={styles.placeholderSubtext}>
-              Connect to Supabase and add your custom UI
-            </Text>
-          </View>
+        <Text style={styles.title}>Check Your Email</Text>
+        <Text style={styles.description}>
+          We have sent a password reset link to your email address. Please follow the link to reset your password.
+        </Text>
+
+        <View style={styles.buttonContainer}>
+          <TouchableOpacity
+            style={styles.primaryBtn}
+            onPress={() => router.replace('/auth/sign-in')}
+          >
+            <Text style={styles.primaryBtnText}>Back to Sign In</Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            style={styles.secondaryBtn}
+            onPress={() => router.back()}
+          >
+            <Text style={styles.secondaryBtnText}>Try another email</Text>
+          </TouchableOpacity>
         </View>
-      </ScrollView>
+      </View>
     </SafeAreaView>
   );
 }
@@ -85,67 +53,66 @@ export default function EmailVerificationSentScreen() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#FFFFFF',
-  },
-  loadingContainer: {
-    flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: '#FFFFFF',
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 16,
-    borderBottomWidth: 1,
-    borderBottomColor: '#E5E7EB',
-  },
-  backButton: {
-    width: 40,
-    height: 40,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: '#111827',
+    backgroundColor: Colors.white,
   },
   content: {
-    padding: 20,
+    flex: 1,
+    padding: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  iconContainer: {
+    width: 120,
+    height: 120,
+    borderRadius: 60,
+    backgroundColor: Colors.primary + '10', // Low opacity
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginBottom: 32,
   },
   title: {
     fontSize: 28,
     fontWeight: 'bold',
-    color: '#111827',
-    marginBottom: 8,
+    color: Colors.grayDark,
+    marginBottom: 16,
+    textAlign: 'center',
   },
   description: {
     fontSize: 16,
-    color: '#6B7280',
-    marginBottom: 24,
+    color: Colors.gray,
+    textAlign: 'center',
+    marginBottom: 48,
     lineHeight: 24,
+    paddingHorizontal: 20,
   },
-  placeholderCard: {
-    padding: 40,
-    backgroundColor: '#F3F4F6',
-    borderRadius: 16,
+  buttonContainer: {
+    width: '100%',
+    gap: 16,
+  },
+  primaryBtn: {
+    backgroundColor: Colors.primary,
+    borderRadius: 12,
+    height: 52,
     alignItems: 'center',
-    marginTop: 20,
+    justifyContent: 'center',
+    width: '100%',
   },
-  placeholderText: {
-    fontSize: 18,
+  primaryBtnText: {
+    fontSize: 16,
     fontWeight: '600',
-    color: '#111827',
-    marginTop: 16,
-    textAlign: 'center',
+    color: Colors.white,
   },
-  placeholderSubtext: {
-    fontSize: 14,
-    color: '#6B7280',
-    marginTop: 8,
-    textAlign: 'center',
+  secondaryBtn: {
+    backgroundColor: 'transparent',
+    borderRadius: 12,
+    height: 52,
+    alignItems: 'center',
+    justifyContent: 'center',
+    width: '100%',
+  },
+  secondaryBtnText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: Colors.primary,
   },
 });

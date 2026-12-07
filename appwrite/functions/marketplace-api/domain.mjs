@@ -1,0 +1,61 @@
+import { createHash } from 'node:crypto';
+
+export class RequestError extends Error {
+  constructor(code, message) {
+    super(message);
+    this.code = code;
+  }
+}
+
+export const stableId = (...parts) => createHash('sha256')
+  .update(JSON.stringify(parts)).digest('hex').slice(0, 36);
+
+export function requireValue(condition, message, code = 400) {
+  if (!condition) throw new RequestError(code, message);
+}
+
+export function text(value, label, max, min = 1) {
+  requireValue(typeof value === 'string', `Enter ${label}.`);
+  const clean = value.trim();
+  requireValue(clean.length >= min && clean.length <= max, `${label} must be between ${min} and ${max} characters.`);
+  return clean;
+}
+
+export function integer(value, label, min, max) {
+  requireValue(Number.isSafeInteger(value) && value >= min && value <= max, `${label} must be an integer between ${min} and ${max}.`);
+  return value;
+}
+
+export function id(value) {
+  requireValue(typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(value), 'Invalid record ID.');
+  return value;
+}
+
+export const slotMillis = 15 * 60 * 1000;
+
+export function segmentTimes(start, duration) {
+  return Array.from({ length: duration / 15 }, (_, i) => new Date(start + i * slotMillis).toISOString());
+}
+
+export function slotTimes(startAt, duration, now = Date.now()) {
+  requireValue(typeof startAt === 'string' && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(startAt), 'Select a valid appointment time.');
+  const start = Date.parse(startAt);
+  requireValue(Number.isFinite(start) && new Date(start).toISOString() === startAt && start % slotMillis === 0, 'Select a 15-minute boundary.');
+  requireValue(start > now && start <= now + 90 * 24 * 60 * 60 * 1000, 'Select a future appointment within 90 days.');
+  integer(duration, 'Duration', 15, 720);
+  requireValue(duration % 15 === 0, 'Duration must be in 15-minute increments.');
+  return segmentTimes(start, duration);
+}
+
+export function slotId(businessId, time) {
+  return stableId('slot', businessId, time);
+}
+
+export function canTransition(kind, current, next, actor, deliveryRequired = false) {
+  if (actor === 'customer') return current === 'pending' && next === 'cancelled';
+  if (actor === 'delivery') return kind === 'orders' && current === 'out_for_delivery' && next === 'completed';
+  if (actor !== 'business') return false;
+  if (current === 'pending') return ['confirmed', 'cancelled'].includes(next);
+  if (current !== 'confirmed') return false;
+  return ['cancelled', deliveryRequired ? 'out_for_delivery' : 'completed'].includes(next);
+}

@@ -1,262 +1,263 @@
 /**
  * TownTap - Customer Home (Tab Home)
- * Main home screen for customers
+ * Main home screen for customers with Premium UI and real data
  */
 
+import { BusinessCard } from '@/components/ui/business-card';
 import { useAuth } from '@/contexts/auth-context';
+import { useHomeData } from '@/hooks/use-home-data';
 import { Ionicons } from '@expo/vector-icons';
+import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
-import React, { useEffect, useState } from 'react';
+import { MotiView } from 'moti';
+import React, { useState } from 'react';
 import {
-    ActivityIndicator,
-    FlatList,
-    RefreshControl,
-    SafeAreaView,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TextInput,
-    TouchableOpacity,
-    View
+  ActivityIndicator,
+  Dimensions,
+  RefreshControl,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TextInput,
+  TouchableOpacity,
+  View
 } from 'react-native';
 
-const Colors = {
-  primary: '#2563EB',
-  primaryLight: '#DBEAFE',
-  secondary: '#10B981',
-  accent: '#F59E0B',
-  grayDark: '#111827',
-  gray: '#6B7280',
-  grayLight: '#F3F4F6',
-  white: '#FFFFFF',
-};
+const { width } = Dimensions.get('window');
 
-const categories = [
-  { id: '1', name: 'Beauty', icon: 'sparkles-outline' },
-  { id: '2', name: 'Home', icon: 'home-outline' },
-  { id: '3', name: 'Auto', icon: 'car-outline' },
-  { id: '4', name: 'Health', icon: 'fitness-outline' },
-  { id: '5', name: 'Pets', icon: 'paw-outline' },
-  { id: '6', name: 'Events', icon: 'calendar-outline' },
-  { id: '7', name: 'Tech', icon: 'laptop-outline' },
-  { id: '8', name: 'More', icon: 'grid-outline' },
-];
+const Colors = {
+  primary: '#6366F1', // Indigo
+  secondary: '#8B5CF6', // Purple
+  accent: '#EC4899', // Pink
+  success: '#10B981',
+  warning: '#F59E0B',
+  error: '#EF4444',
+  text: '#1F2937',
+  textSecondary: '#6B7280',
+  background: '#F9FAFB',
+  white: '#FFFFFF',
+  card: '#FFFFFF',
+};
 
 export default function CustomerHome() {
   const { profile } = useAuth();
-  const [loading, setLoading] = useState(false);
-  const [refreshing, setRefreshing] = useState(false);
+  const { categories, featuredBusinesses, nearbyBusinesses, loading, refresh } = useHomeData();
   const [searchQuery, setSearchQuery] = useState('');
-  const [featuredBusinesses, setFeaturedBusinesses] = useState<any[]>([]);
-  const [nearbyServices, setNearbyServices] = useState<any[]>([]);
-
-  useEffect(() => {
-    loadHomeData();
-  }, []);
-
-  const loadHomeData = async () => {
-    try {
-      setLoading(true);
-      // TODO: Load featured businesses and services from Supabase
-    } catch (error) {
-      console.error('Error loading home data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [refreshing, setRefreshing] = useState(false);
 
   const onRefresh = async () => {
     setRefreshing(true);
-    await loadHomeData();
+    await refresh();
     setRefreshing(false);
   };
 
   const handleSearch = () => {
     if (searchQuery.trim()) {
       router.push(`/customer/search?q=${encodeURIComponent(searchQuery)}`);
+    } else {
+      router.push('/customer/search');
     }
   };
 
-  const CategoryItem = ({ item }: { item: typeof categories[0] }) => (
-    <TouchableOpacity
+  const CategoryItem = ({ item, index }: { item: any; index: number }) => (
+    <MotiView
+      from={{ opacity: 0, translateY: 20 }}
+      animate={{ opacity: 1, translateY: 0 }}
+      transition={{ delay: 100 + (index * 50) }}
+      key={item.id || index}
       style={styles.categoryItem}
-      onPress={() => router.push(`/customer/categories/${item.id}`)}
     >
-      <View style={styles.categoryIcon}>
-        <Ionicons name={item.icon as any} size={24} color={Colors.primary} />
-      </View>
-      <Text style={styles.categoryName}>{item.name}</Text>
-    </TouchableOpacity>
+      <TouchableOpacity
+        style={styles.categoryButton}
+        onPress={() => router.push(`/customer/categories/${item.id}`)}
+      >
+        <LinearGradient
+          colors={['#F3F4F6', '#E5E7EB']}
+          style={styles.categoryIcon}
+        >
+          <Ionicons name={(item.icon || 'grid-outline') as any} size={24} color={Colors.primary} />
+        </LinearGradient>
+        <Text style={styles.categoryName} numberOfLines={1}>{item.name}</Text>
+      </TouchableOpacity>
+    </MotiView>
   );
 
-  const BusinessCard = ({ item }: { item: any }) => (
-    <TouchableOpacity
-      style={styles.businessCard}
-      onPress={() => router.push(`/customer/business/${item.id}`)}
-    >
-      <View style={styles.businessImage}>
-        <Ionicons name="storefront-outline" size={32} color={Colors.gray} />
-      </View>
-      <View style={styles.businessInfo}>
-        <Text style={styles.businessName} numberOfLines={1}>{item.name}</Text>
-        <Text style={styles.businessCategory}>{item.category}</Text>
-        <View style={styles.businessRating}>
-          <Ionicons name="star" size={14} color={Colors.accent} />
-          <Text style={styles.ratingText}>{item.rating || '0.0'}</Text>
-          <Text style={styles.reviewCount}>({item.review_count || 0})</Text>
-        </View>
-      </View>
-    </TouchableOpacity>
-  );
-
-  if (loading) {
+  if (loading && !refreshing) {
     return (
       <View style={styles.loadingContainer}>
         <ActivityIndicator size="large" color={Colors.primary} />
+        <Text style={styles.loadingText}>Tailoring your experience...</Text>
       </View>
     );
   }
 
   return (
     <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="light-content" />
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} />
+          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={Colors.primary} />
         }
       >
-        {/* Header */}
-        <View style={styles.header}>
-          <View>
-            <Text style={styles.greeting}>Hello,</Text>
-            <Text style={styles.userName}>{profile?.full_name || 'Guest'}</Text>
-          </View>
-          <View style={styles.headerActions}>
+        {/* Premium Header */}
+        <LinearGradient
+          colors={[Colors.primary, Colors.secondary]}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={styles.header}
+        >
+          <View style={styles.headerTop}>
+            <View>
+              <Text style={styles.greetingText}>Welcome back,</Text>
+              <Text style={styles.userNameText}>{profile?.full_name || 'Guest'}</Text>
+            </View>
             <TouchableOpacity
-              style={styles.iconBtn}
+              style={styles.notificationBtn}
               onPress={() => router.push('/customer/notifications')}
             >
-              <Ionicons name="notifications-outline" size={24} color={Colors.grayDark} />
+              <Ionicons name="notifications-outline" size={24} color={Colors.white} />
+              <View style={styles.notificationDot} />
             </TouchableOpacity>
           </View>
-        </View>
 
-        {/* Location Bar */}
-        <TouchableOpacity 
-          style={styles.locationBar}
-          onPress={() => router.push('/customer/address/select')}
-        >
-          <Ionicons name="location-outline" size={20} color={Colors.primary} />
-          <Text style={styles.locationText} numberOfLines={1}>
-            Select your location
-          </Text>
-          <Ionicons name="chevron-down" size={20} color={Colors.gray} />
-        </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.locationContainer}
+            onPress={() => router.push('/customer/location')}
+          >
+            <Ionicons name="location" size={16} color="rgba(255,255,255,0.8)" />
+            <Text style={styles.locationText} numberOfLines={1}>
+              {profile?.address || 'Set your location for best results'}
+            </Text>
+            <Ionicons name="chevron-down" size={14} color="rgba(255,255,255,0.8)" />
+          </TouchableOpacity>
+        </LinearGradient>
 
-        {/* Search Bar */}
-        <View style={styles.searchContainer}>
-          <View style={styles.searchBar}>
-            <Ionicons name="search-outline" size={20} color={Colors.gray} />
+        {/* Floating Search Bar */}
+        <View style={styles.searchWrapper}>
+          <MotiView
+            from={{ scale: 0.9, opacity: 0 }}
+            animate={{ scale: 1, opacity: 1 }}
+            transition={{ type: 'spring', damping: 15 }}
+            style={styles.searchContainer}
+          >
+            <Ionicons name="search" size={20} color={Colors.textSecondary} style={styles.searchIcon} />
             <TextInput
               style={styles.searchInput}
-              placeholder="Search services..."
-              placeholderTextColor={Colors.gray}
+              placeholder="Search for any service..."
+              placeholderTextColor={Colors.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
               onSubmitEditing={handleSearch}
-              returnKeyType="search"
             />
-            {searchQuery.length > 0 && (
-              <TouchableOpacity onPress={() => setSearchQuery('')}>
-                <Ionicons name="close-circle" size={20} color={Colors.gray} />
-              </TouchableOpacity>
-            )}
-          </View>
-          <TouchableOpacity 
-            style={styles.filterBtn}
-            onPress={() => router.push('/customer/search/filters')}
-          >
-            <Ionicons name="options-outline" size={20} color={Colors.primary} />
-          </TouchableOpacity>
+            <TouchableOpacity style={styles.filterBtn} onPress={() => router.push('/customer/search/filters')}>
+              <Ionicons name="options-outline" size={20} color={Colors.primary} />
+            </TouchableOpacity>
+          </MotiView>
         </View>
 
-        {/* Categories */}
+        {/* AI Recommendations Banner (Simulated) */}
+        <MotiView
+          from={{ opacity: 0, translateX: -20 }}
+          animate={{ opacity: 1, translateX: 0 }}
+          style={styles.aiBanner}
+        >
+          <LinearGradient
+            colors={[Colors.accent, '#A855F7']}
+            style={styles.aiBannerGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 0 }}
+          >
+            <View style={styles.aiBannerTextContainer}>
+              <Text style={styles.aiBannerTitle}>Smart Recommendations</Text>
+              <Text style={styles.aiBannerSub}>AI curated services just for you</Text>
+            </View>
+            <TouchableOpacity
+              style={styles.aiBannerBtn}
+              onPress={() => router.push('/customer/ai-assistant/recommendations')}
+            >
+              <Text style={styles.aiBannerBtnText}>Explore</Text>
+            </TouchableOpacity>
+          </LinearGradient>
+        </MotiView>
+
+        {/* Categories Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Categories</Text>
+            <Text style={styles.sectionTitle}>Quick Categories</Text>
             <TouchableOpacity onPress={() => router.push('/customer/categories')}>
               <Text style={styles.seeAllText}>See All</Text>
             </TouchableOpacity>
           </View>
-          <View style={styles.categoriesGrid}>
-            {categories.map((category) => (
-              <CategoryItem key={category.id} item={category} />
-            ))}
-          </View>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.categoriesScroll}
+          >
+            {categories.length > 0 ? (
+              categories.map((cat, index) => (
+                <CategoryItem key={cat.id} item={cat} index={index} />
+              ))
+            ) : (
+              // Fallback static categories if DB is empty
+              ['Beauty', 'Home', 'Health', 'Auto', 'Events', 'Tech'].map((name, index) => (
+                <CategoryItem key={index} item={{ name, icon: 'sparkles' }} index={index} />
+              ))
+            )}
+          </ScrollView>
         </View>
 
-        {/* Featured Businesses */}
+        {/* Featured Section */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Featured</Text>
-            <TouchableOpacity onPress={() => router.push('/customer/explore/featured')}>
-              <Text style={styles.seeAllText}>See All</Text>
+            <Text style={styles.sectionTitle}>Featured Experts</Text>
+            <TouchableOpacity onPress={() => router.push('/customer/explore')}>
+              <Text style={styles.seeAllText}>View All</Text>
             </TouchableOpacity>
           </View>
-          
-          {featuredBusinesses.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Ionicons name="storefront-outline" size={48} color={Colors.gray} />
-              <Text style={styles.emptyStateText}>No featured businesses yet</Text>
-              <Text style={styles.emptyStateSubtext}>
-                Check back soon for top-rated services
-              </Text>
-            </View>
-          ) : (
-            <FlatList
+          {featuredBusinesses.length > 0 ? (
+            <ScrollView
               horizontal
               showsHorizontalScrollIndicator={false}
-              data={featuredBusinesses}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => <BusinessCard item={item} />}
-              contentContainerStyle={styles.horizontalList}
-            />
+              contentContainerStyle={styles.featuredScroll}
+            >
+              {featuredBusinesses.map((biz) => (
+                <BusinessCard
+                  key={biz.id}
+                  business={biz as any}
+                  variant="featured"
+                  onPress={() => router.push(`/customer/business/${biz.id}`)}
+                  style={styles.featuredCard}
+                />
+              ))}
+            </ScrollView>
+          ) : (
+            <View style={styles.emptyFeatured}>
+              <Text style={styles.emptyText}>Discovering top-rated services...</Text>
+            </View>
           )}
         </View>
 
-        {/* Nearby Services */}
-        <View style={[styles.section, { marginBottom: 100 }]}>
+        {/* Nearby / Trending Section */}
+        <View style={[styles.section, { marginBottom: 40 }]}>
           <View style={styles.sectionHeader}>
-            <Text style={styles.sectionTitle}>Nearby Services</Text>
-            <TouchableOpacity onPress={() => router.push('/customer/explore/nearby')}>
-              <Text style={styles.seeAllText}>See All</Text>
-            </TouchableOpacity>
+            <Text style={styles.sectionTitle}>Trending Services</Text>
           </View>
-          
-          {nearbyServices.length === 0 ? (
-            <View style={styles.emptyState}>
-              <Ionicons name="location-outline" size={48} color={Colors.gray} />
-              <Text style={styles.emptyStateText}>No nearby services</Text>
-              <Text style={styles.emptyStateSubtext}>
-                Enable location to find services near you
-              </Text>
-              <TouchableOpacity
-                style={styles.enableLocationBtn}
-                onPress={() => router.push('/customer/address/select')}
-              >
-                <Text style={styles.enableLocationText}>Set Location</Text>
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <FlatList
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              data={nearbyServices}
-              keyExtractor={(item) => item.id}
-              renderItem={({ item }) => <BusinessCard item={item} />}
-              contentContainerStyle={styles.horizontalList}
-            />
-          )}
+          <View style={styles.verticalList}>
+            {nearbyBusinesses.length > 0 ? (
+              nearbyBusinesses.map((biz) => (
+                <BusinessCard
+                  key={biz.id}
+                  business={biz as any}
+                  onPress={() => router.push(`/customer/business/${biz.id}`)}
+                />
+              ))
+            ) : (
+              <ActivityIndicator color={Colors.primary} style={{ marginTop: 20 }} />
+            )}
+          </View>
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -266,7 +267,7 @@ export default function CustomerHome() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: Colors.white,
+    backgroundColor: Colors.background,
   },
   loadingContainer: {
     flex: 1,
@@ -274,78 +275,130 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     backgroundColor: Colors.white,
   },
+  loadingText: {
+    marginTop: 12,
+    color: Colors.textSecondary,
+    fontSize: 14,
+  },
   header: {
+    paddingTop: 20,
+    paddingBottom: 50,
+    paddingHorizontal: 20,
+    borderBottomLeftRadius: 30,
+    borderBottomRightRadius: 30,
+  },
+  headerTop: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingTop: 16,
+    marginBottom: 20,
   },
-  greeting: {
+  greetingText: {
     fontSize: 14,
-    color: Colors.gray,
+    color: 'rgba(255,255,255,0.8)',
+    fontWeight: '500',
   },
-  userName: {
-    fontSize: 22,
+  userNameText: {
+    fontSize: 24,
+    color: Colors.white,
     fontWeight: 'bold',
-    color: Colors.grayDark,
-    marginTop: 4,
   },
-  headerActions: {
-    flexDirection: 'row',
-    gap: 12,
-  },
-  iconBtn: {
+  notificationBtn: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: Colors.grayLight,
-    alignItems: 'center',
+    backgroundColor: 'rgba(255,255,255,0.2)',
     justifyContent: 'center',
+    alignItems: 'center',
   },
-  locationBar: {
+  notificationDot: {
+    position: 'absolute',
+    top: 12,
+    right: 12,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    backgroundColor: Colors.accent,
+    borderWidth: 2,
+    borderColor: Colors.primary,
+  },
+  locationContainer: {
     flexDirection: 'row',
     alignItems: 'center',
-    paddingHorizontal: 20,
-    paddingVertical: 12,
-    gap: 8,
+    gap: 6,
   },
   locationText: {
-    flex: 1,
-    fontSize: 14,
-    color: Colors.grayDark,
+    color: 'rgba(255,255,255,0.9)',
+    fontSize: 13,
+    maxWidth: '80%',
+  },
+  searchWrapper: {
+    marginTop: -25,
+    paddingHorizontal: 20,
+    backgroundColor: 'transparent',
   },
   searchContainer: {
     flexDirection: 'row',
-    paddingHorizontal: 20,
-    gap: 12,
-    marginBottom: 8,
-  },
-  searchBar: {
-    flex: 1,
-    flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: Colors.grayLight,
-    borderRadius: 12,
+    backgroundColor: Colors.white,
+    borderRadius: 16,
+    height: 56,
     paddingHorizontal: 16,
-    height: 48,
-    gap: 12,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  searchIcon: {
+    marginRight: 12,
   },
   searchInput: {
     flex: 1,
     fontSize: 16,
-    color: Colors.grayDark,
+    color: Colors.text,
   },
   filterBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: Colors.primaryLight,
+    padding: 8,
+  },
+  aiBanner: {
+    marginHorizontal: 20,
+    marginTop: 24,
+    borderRadius: 20,
+    overflow: 'hidden',
+  },
+  aiBannerGradient: {
+    flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'center',
+    justifyContent: 'space-between',
+    padding: 20,
+  },
+  aiBannerTextContainer: {
+    flex: 1,
+  },
+  aiBannerTitle: {
+    color: Colors.white,
+    fontSize: 18,
+    fontWeight: 'bold',
+  },
+  aiBannerSub: {
+    color: 'rgba(255,255,255,0.8)',
+    fontSize: 12,
+    marginTop: 2,
+  },
+  aiBannerBtn: {
+    backgroundColor: Colors.white,
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  aiBannerBtnText: {
+    color: Colors.accent,
+    fontWeight: 'bold',
+    fontSize: 14,
   },
   section: {
-    paddingTop: 24,
+    marginTop: 32,
   },
   sectionHeader: {
     flexDirection: 'row',
@@ -355,114 +408,57 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   sectionTitle: {
-    fontSize: 18,
-    fontWeight: '600',
-    color: Colors.grayDark,
+    fontSize: 19,
+    fontWeight: 'bold',
+    color: Colors.text,
   },
   seeAllText: {
-    fontSize: 14,
     color: Colors.primary,
-    fontWeight: '500',
+    fontWeight: '600',
+    fontSize: 14,
   },
-  categoriesGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    paddingHorizontal: 12,
+  categoriesScroll: {
+    paddingLeft: 20,
+    paddingRight: 10,
   },
   categoryItem: {
-    width: '25%',
+    marginRight: 16,
     alignItems: 'center',
-    paddingVertical: 12,
+    width: 80,
+  },
+  categoryButton: {
+    alignItems: 'center',
   },
   categoryIcon: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    backgroundColor: Colors.primaryLight,
-    alignItems: 'center',
+    width: 64,
+    height: 64,
+    borderRadius: 20,
     justifyContent: 'center',
+    alignItems: 'center',
     marginBottom: 8,
   },
   categoryName: {
-    fontSize: 12,
-    color: Colors.grayDark,
+    fontSize: 13,
     fontWeight: '500',
+    color: Colors.text,
   },
-  horizontalList: {
-    paddingHorizontal: 20,
-    gap: 16,
+  featuredScroll: {
+    paddingLeft: 20,
+    paddingRight: 10,
   },
-  businessCard: {
-    width: 160,
-    backgroundColor: Colors.grayLight,
-    borderRadius: 16,
-    overflow: 'hidden',
+  featuredCard: {
+    width: width * 0.75,
+    marginRight: 16,
   },
-  businessImage: {
-    width: '100%',
-    height: 100,
-    backgroundColor: Colors.white,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  businessInfo: {
-    padding: 12,
-  },
-  businessName: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.grayDark,
-  },
-  businessCategory: {
-    fontSize: 12,
-    color: Colors.gray,
-    marginTop: 4,
-  },
-  businessRating: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 8,
-    gap: 4,
-  },
-  ratingText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: Colors.grayDark,
-  },
-  reviewCount: {
-    fontSize: 12,
-    color: Colors.gray,
-  },
-  emptyState: {
-    alignItems: 'center',
-    paddingVertical: 32,
-    marginHorizontal: 20,
-    backgroundColor: Colors.grayLight,
-    borderRadius: 16,
-  },
-  emptyStateText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: Colors.grayDark,
-    marginTop: 12,
-  },
-  emptyStateSubtext: {
-    fontSize: 14,
-    color: Colors.gray,
-    marginTop: 4,
-    textAlign: 'center',
+  verticalList: {
     paddingHorizontal: 20,
   },
-  enableLocationBtn: {
-    marginTop: 16,
-    paddingHorizontal: 24,
-    paddingVertical: 10,
-    backgroundColor: Colors.primary,
-    borderRadius: 20,
+  emptyFeatured: {
+    padding: 20,
+    alignItems: 'center',
   },
-  enableLocationText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: Colors.white,
+  emptyText: {
+    color: Colors.textSecondary,
+    fontStyle: 'italic',
   },
 });

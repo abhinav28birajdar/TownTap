@@ -1,0 +1,127 @@
+import { useQueryClient } from '@tanstack/react-query';
+import * as Crypto from 'expo-crypto';
+import { useRef, useState, type PropsWithChildren } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { execute, type Row } from './backend';
+import { useConnection } from './realtime';
+
+export const colors = { blue: '#2563EB', navy: '#14244A', ink: '#14213D', gray: '#51617A', background: '#F2F6FD', border: '#D9E3F4', white: '#FFFFFF', danger: '#A62032' };
+export type Payload = Record<string, string | number | boolean>;
+
+export function useAction() {
+  const query = useQueryClient();
+  const connection = useConnection();
+  const last = useRef<{ signature: string; requestId: string } | null>(null);
+  const running = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [failed, setFailed] = useState(false);
+  async function run<T>(work: () => Promise<T>, success = '') {
+    if (running.current) return undefined;
+    if (connection === 'offline') {
+      setFailed(true);
+      setMessage('Reconnect to continue.');
+      return undefined;
+    }
+    running.current = true;
+    setBusy(true);
+    setMessage('');
+    try {
+      const result = await work();
+      setFailed(false);
+      setMessage(success);
+      void query.invalidateQueries({ refetchType: 'active' });
+      return result;
+    } catch (cause) {
+      setFailed(true);
+      setMessage(cause instanceof Error ? cause.message : 'Request failed. Try again.');
+      return undefined;
+    } finally {
+      running.current = false;
+      setBusy(false);
+    }
+  }
+  async function send<T>(action: string, input: Payload, success = 'Saved.') {
+    return run(async () => {
+      const signature = JSON.stringify([action, input]);
+      if (last.current?.signature !== signature) last.current = { signature, requestId: Crypto.randomUUID() };
+      const result = await execute<T>(action, { ...input, requestId: last.current.requestId });
+      last.current = null;
+      return result;
+    }, success);
+  }
+  return { busy, run, send, feedback: message ? <Text accessibilityLiveRegion="polite" style={failed ? styles.error : styles.muted}>{message}</Text> : null };
+}
+
+export function Button({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
+    style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}>
+    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel]}>{label}</Text>
+  </Pressable>;
+}
+
+export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  return <View style={styles.field}>
+    <Text style={styles.label}>{label}</Text>
+    <TextInput accessibilityLabel={label} placeholderTextColor={colors.gray} style={styles.input} {...props} />
+  </View>;
+}
+
+export function Card({ children }: PropsWithChildren) {
+  return <View style={styles.card}>{children}</View>;
+}
+
+export const Title = ({ children }: PropsWithChildren) => <Text accessibilityRole="header" style={styles.title}>{children}</Text>;
+export const Subtitle = ({ children }: PropsWithChildren) => <Text style={styles.subtitle}>{children}</Text>;
+export const Copy = ({ children }: PropsWithChildren) => <Text style={styles.copy}>{children}</Text>;
+
+type RowQuery<T> = {
+  data?: { pages: { rows: T[] }[] };
+  error: unknown;
+  isPending: boolean;
+  hasNextPage: boolean;
+  isFetchingNextPage: boolean;
+  fetchNextPage: () => unknown;
+  refetch: () => unknown;
+};
+
+export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<T>; empty: string; render: (row: T) => React.ReactNode }) {
+  const entries = query.data?.pages.flatMap(page => page.rows) ?? [];
+  const rows = [...new Map(entries.map(entry => [entry.$id, entry])).values()];
+  if (query.isPending) return <ActivityIndicator color={colors.blue} accessibilityLabel="Loading" />;
+  return <>
+    {query.error ? <View style={styles.field}>
+      <Text style={styles.error}>Could not refresh this list.</Text>
+      <Button secondary label="Retry" onPress={() => { void query.refetch(); }} />
+    </View> : null}
+    {rows.length ? rows.map(row => <View key={row.$id}>{render(row)}</View>) : !query.error && <Copy>{empty}</Copy>}
+    {query.hasNextPage && <Button secondary label="Load more" disabled={query.isFetchingNextPage} onPress={() => { void query.fetchNextPage(); }} />}
+  </>;
+}
+
+export const price = (minor: number) => new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format(minor / 100);
+
+export const styles = StyleSheet.create({
+  navRail: { gap: 6, paddingVertical: 4, alignItems: 'stretch' },
+  navItem: { alignItems: 'center', justifyContent: 'center', gap: 5, paddingVertical: 10, paddingHorizontal: 14, backgroundColor: colors.white, borderRadius: 16, borderWidth: 1, borderColor: colors.border },
+  navSelected: { backgroundColor: colors.navy, borderColor: colors.navy },
+  navText: { color: colors.white },
+  main: { flex: 1, backgroundColor: colors.background },
+  wrap: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 14, paddingBottom: 48 },
+  row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
+  stack: { gap: 10 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.8 },
+  subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
+  copy: { color: colors.gray, fontSize: 15, lineHeight: 22 },
+  muted: { color: colors.gray, fontSize: 14 },
+  error: { color: colors.danger, fontSize: 14 },
+  label: { color: colors.ink, fontSize: 14, fontWeight: '600' },
+  field: { gap: 5 },
+  input: { minHeight: 46, borderWidth: 1, borderColor: colors.border, borderRadius: 10, color: colors.ink, paddingHorizontal: 12, paddingVertical: 10 },
+  card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 18, padding: 16, gap: 10 },
+  button: { minHeight: 44, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.blue, borderRadius: 10 },
+  buttonLabel: { color: colors.white, fontWeight: '700', textAlign: 'center' },
+  secondary: { backgroundColor: '#E9F0FF' },
+  secondaryLabel: { color: '#1844A4' },
+  disabled: { opacity: 0.5 },
+});

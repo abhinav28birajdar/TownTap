@@ -5,8 +5,7 @@ export default function CustomerDashboardLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

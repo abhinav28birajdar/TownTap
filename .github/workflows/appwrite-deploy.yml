@@ -1,0 +1,24 @@
+name: Deploy permanent Appwrite backend
+on: workflow_dispatch
+permissions:
+  contents: read
+concurrency:
+  group: towntap-appwrite-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production-backend
+    env:
+      APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
+      APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+      APPWRITE_SERVER_API_KEY: ${{ secrets.APPWRITE_SERVER_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --prefix appwrite/functions/marketplace-api
+      - run: node scripts/setup-appwrite.ts --apply
+      - run: node scripts/seed-categories.ts --apply
+      - run: node scripts/deploy-appwrite.ts

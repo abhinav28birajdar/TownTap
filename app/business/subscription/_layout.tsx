@@ -5,8 +5,7 @@ export default function BusinessSubscriptionLayout() {
     <Stack
       screenOptions={{
         headerShown: true,
-        headerBackTitleVisible: false,
-      }}
+              }}
     />
   );
 }

@@ -1,0 +1,17 @@
+gradle.beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.extensions.getByName('androidComponents').finalizeDsl { android ->
+            def required = { name ->
+                def value = System.getenv(name)
+                if (!value) throw new GradleException("Missing release signing input " + name)
+                value
+            }
+            def releaseSigning = android.signingConfigs.create('townTapDistribution')
+            releaseSigning.storeFile = new File(required('TOWNTAP_RELEASE_KEYSTORE'))
+            releaseSigning.storePassword = required('TOWNTAP_KEYSTORE_PASSWORD')
+            releaseSigning.keyAlias = required('TOWNTAP_KEY_ALIAS')
+            releaseSigning.keyPassword = required('TOWNTAP_KEY_PASSWORD')
+            android.buildTypes.getByName('release').signingConfig = releaseSigning
+        }
+    }
+}

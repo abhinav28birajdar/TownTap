@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "strict": true,
+    "skipLibCheck": true,
+    "target": "ES2022",
+    "module": "preserve",
+    "moduleResolution": "bundler",
+    "allowImportingTsExtensions": true,
+    "noEmit": true
+  },
+  "files": [
+    "scripts/appwrite-admin.ts",
+    "scripts/backup.ts",
+    "scripts/deploy-appwrite.ts",
+    "scripts/migrate-supabase.ts",
+    "scripts/restore.ts",
+    "scripts/seed-categories.ts",
+    "scripts/setup-appwrite.ts",
+    "scripts/validate-migration.ts"
+  ]
+}

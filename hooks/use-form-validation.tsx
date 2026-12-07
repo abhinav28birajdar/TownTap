@@ -1,47 +1,43 @@
-import { useForm, UseFormProps, UseFormReturn, FieldValues, Path } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { z } from 'zod';
-import React, { useState, useCallback } from 'react';
-import Toast from 'react-native-toast-message';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+import { zodResolver } from "@hookform/resolvers/zod";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import React, { useCallback, useState } from "react";
+import {
+    FieldValues,
+    Path,
+    useForm,
+    UseFormProps,
+    UseFormReturn,
+} from "react-hook-form";
+import Toast from "react-native-toast-message";
+import { z } from "zod";
 
 // Enhanced form hook with automatic error handling and toast notifications
 export function useFormWithValidation<TSchema extends z.ZodType<any, any>>(
   schema: TSchema,
-  options?: Omit<UseFormProps<z.infer<TSchema>>, 'resolver'> & {
+  options?: Omit<UseFormProps<z.infer<TSchema>>, "resolver"> & {
     showSuccessToast?: boolean;
     showErrorToast?: boolean;
     successMessage?: string;
     onSubmitSuccess?: (data: z.infer<TSchema>) => void | Promise<void>;
     onSubmitError?: (error: Error) => void;
-  }
-): UseFormReturn<z.infer<TSchema>> & {
-  submitWithToast: (onSubmit: (data: z.infer<TSchema>) => void | Promise<void>) => Promise<void>;
-  isSubmitting: boolean;
-  hasErrors: boolean;
-  getFieldError: (fieldName: Path<z.infer<TSchema>>) => string | undefined;
-  isFieldInvalid: (fieldName: Path<z.infer<TSchema>>) => boolean;
-  clearFieldError: (fieldName: Path<z.infer<TSchema>>) => void;
-  clearAllErrors: () => void;
-  setFieldValue: (fieldName: Path<z.infer<TSchema>>, value: any) => void;
-  watchField: (fieldName: Path<z.infer<TSchema>>) => any;
-} {
+  },
+): any {
   const {
     showSuccessToast = true,
     showErrorToast = true,
-    successMessage = 'Success!',
+    successMessage = "Success!",
     onSubmitSuccess,
     onSubmitError,
     ...formOptions
   } = options || {};
 
   const [isSubmitting, setIsSubmitting] = useState(false);
-  
-  const form = useForm<z.infer<TSchema>>({
-    resolver: zodResolver(schema),
+
+  const form = useForm<any>({
+    resolver: zodResolver(schema) as any,
     ...formOptions,
   });
-  
+
   const {
     handleSubmit,
     formState: { errors },
@@ -49,90 +45,114 @@ export function useFormWithValidation<TSchema extends z.ZodType<any, any>>(
     setValue,
     watch,
   } = form;
-  
+
   const hasErrors = Object.keys(errors).length > 0;
-  
-  const getFieldError = useCallback((fieldName: Path<z.infer<TSchema>>) => {
-    const error = errors[fieldName];
-    return error?.message as string | undefined;
-  }, [errors]);
-  
-  const isFieldInvalid = useCallback((fieldName: Path<z.infer<TSchema>>) => {
-    return !!errors[fieldName];
-  }, [errors]);
-  
-  const clearFieldError = useCallback((fieldName: Path<z.infer<TSchema>>) => {
-    clearErrors(fieldName);
-  }, [clearErrors]);
-  
+
+  const getFieldError = useCallback(
+    (fieldName: Path<z.infer<TSchema>>) => {
+      const error = errors[fieldName];
+      return error?.message as string | undefined;
+    },
+    [errors],
+  );
+
+  const isFieldInvalid = useCallback(
+    (fieldName: Path<z.infer<TSchema>>) => {
+      return !!errors[fieldName];
+    },
+    [errors],
+  );
+
+  const clearFieldError = useCallback(
+    (fieldName: Path<z.infer<TSchema>>) => {
+      clearErrors(fieldName);
+    },
+    [clearErrors],
+  );
+
   const clearAllErrors = useCallback(() => {
     clearErrors();
   }, [clearErrors]);
-  
-  const setFieldValue = useCallback((fieldName: Path<z.infer<TSchema>>, value: any) => {
-    setValue(fieldName, value, { shouldValidate: true });
-  }, [setValue]);
-  
-  const watchField = useCallback((fieldName: Path<z.infer<TSchema>>) => {
-    return watch(fieldName);
-  }, [watch]);
-  
+
+  const setFieldValue = useCallback(
+    (fieldName: Path<z.infer<TSchema>>, value: any) => {
+      setValue(fieldName, value, { shouldValidate: true });
+    },
+    [setValue],
+  );
+
+  const watchField = useCallback(
+    (fieldName: Path<z.infer<TSchema>>) => {
+      return watch(fieldName);
+    },
+    [watch],
+  );
+
   const submitWithToast = useCallback(
     async (onSubmit: (data: z.infer<TSchema>) => void | Promise<void>) => {
       setIsSubmitting(true);
-      
+
       try {
-        await handleSubmit(async (data) => {
+        await handleSubmit(async (data: any) => {
           try {
             await onSubmit(data);
-            
+
             if (onSubmitSuccess) {
               await onSubmitSuccess(data);
             }
-            
+
             if (showSuccessToast) {
               Toast.show({
-                type: 'success',
+                type: "success",
                 text1: successMessage,
-                text2: 'Your request was processed successfully',
-                position: 'top',
+                text2: "Your request was processed successfully",
+                position: "top",
               });
             }
           } catch (submitError) {
-            console.error('Form submission error:', submitError);
-            
+            console.error("Form submission error:", submitError);
+
             if (onSubmitError) {
               onSubmitError(submitError as Error);
             }
-            
+
             if (showErrorToast) {
               Toast.show({
-                type: 'error',
-                text1: 'Submission Failed',
-                text2: (submitError as Error).message || 'An unexpected error occurred',
-                position: 'top',
+                type: "error",
+                text1: "Submission Failed",
+                text2:
+                  (submitError as Error).message ||
+                  "An unexpected error occurred",
+                position: "top",
               });
             }
           }
         })();
       } catch (validationError) {
-        console.error('Form validation error:', validationError);
-        
+        console.error("Form validation error:", validationError);
+
         if (showErrorToast) {
           Toast.show({
-            type: 'error',
-            text1: 'Validation Error',
-            text2: 'Please check the form for errors',
-            position: 'top',
+            type: "error",
+            text1: "Validation Error",
+            text2: "Please check the form for errors",
+            position: "top",
           });
         }
       } finally {
         setIsSubmitting(false);
       }
     },
-    [handleSubmit, onSubmitSuccess, onSubmitError, showSuccessToast, showErrorToast, successMessage]
+    [
+      handleSubmit,
+      onSubmitSuccess,
+      onSubmitError,
+      showSuccessToast,
+      showErrorToast,
+      successMessage,
+    ],
   );
-  
+
   return {
     ...form,
     submitWithToast,
@@ -148,12 +168,15 @@ export function useFormWithValidation<TSchema extends z.ZodType<any, any>>(
 }
 
 // Form field component wrapper for consistent styling and error handling
-import { ViewStyle } from 'react-native';
-import { Input, InputProps } from '../components/ui/input';
-import { Text } from '../components/ui/Text';
-import { Spacing } from '../constants/spacing';
+import { ViewStyle } from "react-native";
+import { Input, InputProps } from "../components/ui/input";
+import { Text } from "../components/ui/Text";
+import { Spacing } from "../constants/spacing";
 
-interface FormFieldProps extends Omit<InputProps, 'value' | 'onChangeText' | 'error'> {
+interface FormFieldProps extends Omit<
+  InputProps,
+  "value" | "onChangeText" | "error"
+> {
   name: string;
   control: any;
   rules?: any;
@@ -178,7 +201,7 @@ export const FormField: React.FC<FormFieldProps> = ({
     name,
     rules,
   });
-  
+
   return (
     <>
       <Input
@@ -186,13 +209,13 @@ export const FormField: React.FC<FormFieldProps> = ({
         value={value}
         onChangeText={onChange}
         onBlur={onBlur}
-        error={!!error}
+        error={error?.message}
         style={style}
       />
       {showError && error && (
         <Text
           variant="body-small"
-          color="destructive"
+          color="error"
           style={[{ marginTop: Spacing.xs }, errorStyle]}
         >
           {error.message}
@@ -204,38 +227,50 @@ export const FormField: React.FC<FormFieldProps> = ({
 
 // Validation state management hook
 export function useFormValidationState() {
-  const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
-  const [validationTouched, setValidationTouched] = useState<Record<string, boolean>>({});
-  
+  const [validationErrors, setValidationErrors] = useState<
+    Record<string, string>
+  >({});
+  const [validationTouched, setValidationTouched] = useState<
+    Record<string, boolean>
+  >({});
+
   const setFieldError = useCallback((fieldName: string, error: string) => {
-    setValidationErrors(prev => ({ ...prev, [fieldName]: error }));
+    setValidationErrors((prev) => ({ ...prev, [fieldName]: error }));
   }, []);
-  
+
   const clearFieldError = useCallback((fieldName: string) => {
-    setValidationErrors(prev => {
+    setValidationErrors((prev) => {
       const newErrors = { ...prev };
       delete newErrors[fieldName];
       return newErrors;
     });
   }, []);
-  
+
   const setFieldTouched = useCallback((fieldName: string, touched = true) => {
-    setValidationTouched(prev => ({ ...prev, [fieldName]: touched }));
+    setValidationTouched((prev) => ({ ...prev, [fieldName]: touched }));
   }, []);
-  
-  const getFieldError = useCallback((fieldName: string) => {
-    return validationTouched[fieldName] ? validationErrors[fieldName] : undefined;
-  }, [validationErrors, validationTouched]);
-  
-  const isFieldInvalid = useCallback((fieldName: string) => {
-    return !!(validationTouched[fieldName] && validationErrors[fieldName]);
-  }, [validationErrors, validationTouched]);
-  
+
+  const getFieldError = useCallback(
+    (fieldName: string) => {
+      return validationTouched[fieldName]
+        ? validationErrors[fieldName]
+        : undefined;
+    },
+    [validationErrors, validationTouched],
+  );
+
+  const isFieldInvalid = useCallback(
+    (fieldName: string) => {
+      return !!(validationTouched[fieldName] && validationErrors[fieldName]);
+    },
+    [validationErrors, validationTouched],
+  );
+
   const clearAllErrors = useCallback(() => {
     setValidationErrors({});
     setValidationTouched({});
   }, []);
-  
+
   return {
     validationErrors,
     validationTouched,
@@ -253,12 +288,12 @@ export function useFormSubmission() {
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
-  
+
   const submit = useCallback(async (submitFunction: () => Promise<void>) => {
     setIsLoading(true);
     setError(null);
     setSuccess(false);
-    
+
     try {
       await submitFunction();
       setSuccess(true);
@@ -268,13 +303,13 @@ export function useFormSubmission() {
       setIsLoading(false);
     }
   }, []);
-  
+
   const reset = useCallback(() => {
     setIsLoading(false);
     setError(null);
     setSuccess(false);
   }, []);
-  
+
   return {
     isLoading,
     error,
@@ -296,39 +331,42 @@ export function useMultiStepForm<T extends FieldValues>(
     initialStep?: number;
     onStepChange?: (step: number, data: Partial<T>) => void;
     onComplete?: (data: T) => void;
-  }
+  },
 ) {
   const [currentStep, setCurrentStep] = useState(options?.initialStep || 0);
   const [formData, setFormData] = useState<Partial<T>>({});
   const [completedSteps, setCompletedSteps] = useState<Set<number>>(new Set());
-  
+
   const currentStepData = steps[currentStep];
   const isFirstStep = currentStep === 0;
   const isLastStep = currentStep === steps.length - 1;
   const canGoNext = completedSteps.has(currentStep);
   const canGoPrevious = currentStep > 0;
-  
+
   const form = useFormWithValidation(currentStepData.schema, {
     defaultValues: formData,
   });
-  
-  const goToStep = useCallback((step: number) => {
-    if (step >= 0 && step < steps.length) {
-      setCurrentStep(step);
-      form.reset(formData);
-      options?.onStepChange?.(step, formData);
-    }
-  }, [steps.length, formData, form, options]);
-  
+
+  const goToStep = useCallback(
+    (step: number) => {
+      if (step >= 0 && step < steps.length) {
+        setCurrentStep(step);
+        form.reset(formData);
+        options?.onStepChange?.(step, formData);
+      }
+    },
+    [steps.length, formData, form, options],
+  );
+
   const nextStep = useCallback(() => {
     if (!isLastStep) {
       const newFormData = { ...formData, ...form.getValues() };
       setFormData(newFormData);
-      setCompletedSteps(prev => new Set([...prev, currentStep]));
+      setCompletedSteps((prev) => new Set([...prev, currentStep]));
       goToStep(currentStep + 1);
     }
   }, [isLastStep, formData, form, currentStep, goToStep]);
-  
+
   const previousStep = useCallback(() => {
     if (!isFirstStep) {
       const newFormData = { ...formData, ...form.getValues() };
@@ -336,7 +374,7 @@ export function useMultiStepForm<T extends FieldValues>(
       goToStep(currentStep - 1);
     }
   }, [isFirstStep, formData, form, currentStep, goToStep]);
-  
+
   const submitStep = useCallback(async () => {
     const isValid = await form.trigger();
     if (isValid) {
@@ -348,9 +386,9 @@ export function useMultiStepForm<T extends FieldValues>(
       }
     }
   }, [form, isLastStep, formData, options, nextStep]);
-  
+
   const progress = ((currentStep + 1) / steps.length) * 100;
-  
+
   return {
     currentStep,
     currentStepData,
@@ -376,20 +414,20 @@ export function useFormPersistence<T extends FieldValues>(
   options?: {
     autoSave?: boolean;
     saveInterval?: number;
-  }
+  },
 ) {
   const { autoSave = false, saveInterval = 5000 } = options || {};
-  
+
   const saveData = useCallback(async () => {
     try {
       const data = form.getValues();
       const jsonValue = JSON.stringify(data);
       await AsyncStorage.setItem(`form_draft_${key}`, jsonValue);
     } catch (error) {
-      console.error('Failed to save form data:', error);
+      console.error("Failed to save form data:", error);
     }
   }, [key, form]);
-  
+
   const loadData = useCallback(async () => {
     try {
       const jsonValue = await AsyncStorage.getItem(`form_draft_${key}`);
@@ -399,27 +437,27 @@ export function useFormPersistence<T extends FieldValues>(
         return data;
       }
     } catch (error) {
-      console.error('Failed to load form data:', error);
+      console.error("Failed to load form data:", error);
     }
     return null;
   }, [key, form]);
-  
+
   const clearData = useCallback(async () => {
     try {
       await AsyncStorage.removeItem(`form_draft_${key}`);
     } catch (error) {
-      console.error('Failed to clear form data:', error);
+      console.error("Failed to clear form data:", error);
     }
   }, [key]);
-  
+
   // Auto-save functionality
   React.useEffect(() => {
     if (!autoSave) return;
-    
+
     const interval = setInterval(saveData, saveInterval);
     return () => clearInterval(interval);
   }, [autoSave, saveData, saveInterval]);
-  
+
   return {
     saveData,
     loadData,

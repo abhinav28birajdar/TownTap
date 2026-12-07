@@ -1,0 +1,448 @@
+import { createHash } from 'node:crypto';
+import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
+import { canTransition, id, integer, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+
+export default async function marketplace({ req, res, error }) {
+  try {
+    requireValue(req.method === 'POST', 'Use POST.', 405);
+    const jwt = req.headers['x-appwrite-user-jwt'];
+    requireValue(jwt, 'Sign in to continue.', 401);
+    const endpoint = process.env.APPWRITE_FUNCTION_API_ENDPOINT;
+    const project = process.env.APPWRITE_FUNCTION_PROJECT_ID;
+    const databaseId = process.env.TOWNTAP_DATABASE_ID || 'marketplace';
+    const client = () => new Client().setEndpoint(endpoint).setProject(project);
+    const user = await new Account(client().setJWT(jwt)).get();
+    requireValue(user.status, 'This account is unavailable.', 403);
+    requireValue(user.emailVerification, 'Verify your email to continue.', 403);
+    const key = req.headers['x-appwrite-key'];
+    if (!key) throw new Error('Missing dynamic Appwrite key');
+    const server = client().setKey(key);
+    const db = new TablesDB(server);
+    const users = new Users(server);
+    requireValue(typeof req.bodyText === 'string' && Buffer.byteLength(req.bodyText) <= 16000, 'Request is too large.', 413);
+    let input;
+    try {
+      input = JSON.parse(req.bodyText);
+    } catch {
+      throw new RequestError(400, 'Invalid JSON request.');
+    }
+    requireValue(input && typeof input === 'object' && !Array.isArray(input), 'Invalid request.');
+
+    const uid = user.$id;
+    const admin = user.labels.includes('towntapadmin');
+    const read = (...ids) => [...new Set(ids.filter(Boolean))].map(userId => Permission.read(Role.user(userId)));
+    const permissions = (...ids) => [...read(...ids), Permission.read(Role.label('towntapadmin'))];
+    const keyFor = (tableId, rowId, transactionId) => ({ databaseId, tableId, rowId, transactionId });
+    const get = (table, row, tx) => db.getRow(keyFor(table, row, tx));
+    const create = (table, row, data, acl, tx) => db.createRow({ ...keyFor(table, row, tx), data, permissions: acl });
+    const update = (table, row, data, tx, acl) => db.updateRow({ ...keyFor(table, row, tx), data, permissions: acl });
+    const remove = (table, row, tx) => db.deleteRow(keyFor(table, row, tx));
+    const optional = async (table, row, tx) => {
+      try {
+        return await get(table, row, tx);
+      } catch (cause) {
+        if (cause.code !== 404) throw cause;
+        return null;
+      }
+    };
+    async function transaction(work) {
+      const { $id: transactionId } = await db.createTransaction({ ttl: 60 });
+      try {
+        const result = await work(transactionId);
+        await db.updateTransaction({ transactionId, commit: true });
+        return result;
+      } catch (cause) {
+        await db.updateTransaction({ transactionId, rollback: true }).catch(() => {});
+        throw cause;
+      }
+    }
+    async function businessAccess(businessId, tx) {
+      const business = await get('business_private', id(businessId), tx);
+      const membership = business.ownerId === uid ? null : await optional('business_members', stableId(businessId, uid), tx);
+      return { business, role: business.ownerId === uid ? 'owner' : membership?.role };
+    }
+    function manage(access) {
+      requireValue(['owner', 'manager'].includes(access.role) && access.business.status === 'approved', 'Business management access required.', 403);
+    }
+    async function once(action, table, work, targetRowId) {
+      const replayId = stableId(uid, action, id(input.requestId));
+      const recordId = targetRowId ?? replayId;
+      const requestHash = createHash('sha256').update(JSON.stringify(input, Object.keys(input).sort())).digest('hex');
+      async function replay(prior) {
+        requireValue(prior.requestHash === requestHash, 'This request ID has already been used.', 409);
+        return get(table, prior.recordId);
+      }
+      const prior = await optional('idempotency_keys', replayId);
+      if (prior) return replay(prior);
+      try {
+        return await transaction(async tx => {
+          await create('idempotency_keys', replayId, { userId: uid, requestHash, recordId }, [], tx);
+          return work(recordId, tx);
+        });
+      } catch (cause) {
+        const committed = await optional('idempotency_keys', replayId);
+        if (committed) return replay(committed);
+        throw cause;
+      }
+    }
+    async function notification(userId, recordId, body, tx) {
+      const notice = await create('notifications', ID.unique(), { userId, recordId, body, read: false }, read(userId), tx);
+      const devices = await db.listRows({ databaseId, tableId: 'push_devices', transactionId: tx,
+        queries: [Query.equal('userId', userId), Query.limit(10)], total: false });
+      for (const device of devices.rows) {
+        await create('push_queue', stableId(notice.$id, device.$id), { userId, deviceId: device.$id,
+          state: 'send', attempts: 0, nextAt: new Date().toISOString() }, [], tx);
+      }
+      return notice;
+    }
+    function recordTable() {
+      requireValue(['bookings', 'orders'].includes(input.kind), 'Invalid record type.');
+      return input.kind;
+    }
+    async function lockSlots(bookingId, businessId, startAt, duration, tx) {
+      const times = slotTimes(startAt, duration);
+      for (const start of times) {
+        await create('slot_locks', slotId(businessId, start), { bookingId, businessId, startAt: start }, [], tx);
+      }
+    }
+    async function unlockSlots(booking, tx) {
+      for (const time of segmentTimes(Date.parse(booking.startAt), booking.durationMinutes)) {
+        const lock = await optional('slot_locks', slotId(booking.businessId, time), tx);
+        if (lock?.bookingId === booking.$id) await remove('slot_locks', lock.$id, tx);
+      }
+    }
+    const guardRecord = (row, tx) => create('state_transitions', stableId(row.$id, row.version ?? 'initial'), { recordId: row.$id }, [], tx);
+    const touchAvailability = (businessId, tx) => db.upsertRow({
+      ...keyFor('availability', businessId, tx), data: { version: ID.unique() }, permissions: [],
+    });
+    async function notifyBusiness(businessId, tx) {
+      const { rows } = await db.listRows({ databaseId, tableId: 'business_members', total: false, queries: [
+        Query.equal('businessId', businessId), Query.equal('role', ['manager', 'staff']), Query.limit(100),
+      ] });
+      if (rows.length) await create('business_updates', ID.unique(), { businessId }, read(...rows.map(row => row.userId)), tx);
+    }
+
+    async function limitRequests() {
+      const minute = Math.floor(Date.now() / 60000);
+      const windowId = stableId('rate', uid, minute);
+      try {
+        await db.incrementRowColumn({ ...keyFor('rate_windows', windowId), column: 'count', value: 1, max: 45 });
+      } catch (cause) {
+        if (cause.code !== 404) {
+          if ([400, 409, 429].includes(cause.code)) throw new RequestError(429, 'Too many requests. Try again in a minute.');
+          throw cause;
+        }
+        try {
+          await create('rate_windows', windowId, { count: 1, expiresAt: new Date((minute + 60) * 60000).toISOString() }, []);
+        } catch (conflict) {
+          if (conflict.code !== 409) throw conflict;
+          try {
+            await db.incrementRowColumn({ ...keyFor('rate_windows', windowId), column: 'count', value: 1, max: 45 });
+          } catch (cause) {
+            if (![400, 409, 429].includes(cause.code)) throw cause;
+            throw new RequestError(429, 'Too many requests. Try again in a minute.');
+          }
+        }
+      }
+    }
+
+    await limitRequests();
+    let result;
+    switch (input.action) {
+      case 'registerPush':
+      case 'removePush': {
+        const token = text(input.token, 'push token', 256);
+        requireValue(/^(?:Exponent|Expo)PushToken\[[a-zA-Z0-9_-]+\]$/.test(token), 'Invalid push token.');
+        const deviceId = stableId('push', token);
+        result = await transaction(async tx => {
+          const existing = await optional('push_devices', deviceId, tx);
+          if (input.action === 'removePush') {
+            if (existing?.userId === uid) await remove('push_devices', deviceId, tx);
+          } else if (existing?.userId !== uid) {
+            const devices = await db.listRows({ databaseId, tableId: 'push_devices', transactionId: tx,
+              queries: [Query.equal('userId', uid), Query.limit(10)], total: false });
+            requireValue(devices.rows.length < 10, 'Device limit reached.', 409);
+            if (existing) await update('push_devices', deviceId, { userId: uid }, tx);
+            else await create('push_devices', deviceId, { userId: uid, token }, [], tx);
+          }
+          return true;
+        });
+        break;
+      }
+      case 'submitBusiness': {
+        const categoryId = id(input.categoryId);
+        await get('categories', categoryId);
+        const businessId = stableId('business', uid);
+        result = await create('business_private', businessId, {
+          ownerId: uid, categoryId, name: text(input.name, 'Name', 120),
+          description: text(input.description, 'Description', 1200), status: 'pending',
+        }, permissions(uid));
+        break;
+      }
+      case 'decideBusiness': {
+        requireValue(admin, 'Administrator access required.', 403);
+        requireValue(['approved', 'rejected'].includes(input.status), 'Invalid application decision.');
+        result = await transaction(async tx => {
+          const row = await get('business_private', id(input.businessId), tx);
+          requireValue(row.status === 'pending', 'This application was already reviewed.', 409);
+          await create('state_transitions', stableId(row.$id, row.$updatedAt), { recordId: row.$id }, [], tx);
+          if (input.status === 'approved') {
+            const { name, description, categoryId } = row;
+            await create('businesses', row.$id, { name, description, categoryId }, [], tx);
+          }
+          await notification(row.ownerId, row.$id, `Business application ${input.status}.`, tx);
+          await create('audit_logs', ID.unique(), { actorId: uid, recordId: row.$id, action: `business_${input.status}` }, [Permission.read(Role.label('towntapadmin'))], tx);
+          return update('business_private', row.$id, { status: input.status }, tx);
+        });
+        break;
+      }
+      case 'addMember': {
+        const access = await businessAccess(input.businessId);
+        requireValue(access.role === 'owner', 'Business owner access required.', 403);
+        manage(access);
+        const userId = id(input.userId);
+        requireValue(userId !== uid && ['manager', 'staff', 'delivery'].includes(input.role), 'Invalid membership.');
+        const member = await users.get({ userId });
+        requireValue(member.emailVerification && member.status, 'The member must have an active verified account.');
+        requireValue(!await optional('business_members', stableId(access.business.$id, userId)), 'This account is already a member.', 409);
+        result = await create('business_invites', stableId(access.business.$id, userId), {
+          businessId: access.business.$id, userId, role: input.role, businessName: access.business.name,
+        }, permissions(uid, userId));
+        break;
+      }
+      case 'resolveInvite': {
+        requireValue(typeof input.accept === 'boolean', 'Choose an invitation response.');
+        result = await transaction(async tx => {
+          const invite = await get('business_invites', id(input.inviteId), tx);
+          requireValue(invite.userId === uid, 'Invitation access denied.', 403);
+          const business = await get('business_private', invite.businessId, tx);
+          requireValue(business.status === 'approved', 'Business unavailable.', 409);
+          if (input.accept) {
+            await create('business_members', invite.$id, { businessId: invite.businessId, userId: uid, role: invite.role }, permissions(uid, business.ownerId), tx);
+          }
+          await remove('business_invites', invite.$id, tx);
+          return { accepted: input.accept };
+        });
+        break;
+      }
+      case 'addressSearch': {
+        const apiKey = process.env.GEOAPIFY_API_KEY;
+        requireValue(apiKey, 'Address suggestions are unavailable. Enter the delivery address manually.', 503);
+        const params = new URLSearchParams({
+          text: text(input.query, 'Address', 180, 4), format: 'json', limit: '5', apiKey,
+        });
+        const response = await fetch(`https://api.geoapify.com/v1/geocode/autocomplete?${params}`, { signal: AbortSignal.timeout(5000) });
+        requireValue(response.ok, 'The address service could not complete the search.', 503);
+        const payload = await response.json();
+        requireValue(Array.isArray(payload.results), 'The address service returned an invalid response.', 503);
+        result = payload.results.slice(0, 5).flatMap(place =>
+          typeof place.formatted === 'string' && place.formatted.length <= 500 ? [place.formatted] : []);
+        break;
+      }
+      case 'createOffering': {
+        const access = await businessAccess(input.businessId);
+        manage(access);
+        requireValue(['services', 'products'].includes(input.kind), 'Invalid listing type.');
+        const data = {
+          businessId: access.business.$id, name: text(input.name, 'Name', 120),
+          priceMinor: integer(input.priceMinor, 'Price in paise', 0, 10000000), active: true,
+        };
+        if (input.kind === 'services') {
+          data.durationMinutes = integer(input.durationMinutes, 'Duration', 15, 720);
+          requireValue(data.durationMinutes % 15 === 0, 'Duration must be in 15-minute increments.');
+        } else {
+          data.stock = integer(input.stock, 'Stock', 0, 1000000);
+        }
+        result = await once(input.action, input.kind, (rowId, tx) => create(input.kind, rowId, data, [], tx));
+        break;
+      }
+      case 'setOfferingActive':
+      case 'restock': {
+        const table = input.action === 'restock' ? 'products' : input.kind;
+        requireValue(['services', 'products'].includes(table), 'Invalid listing type.');
+        const item = await get(table, id(input.offeringId));
+        manage(await businessAccess(item.businessId));
+        if (input.action === 'restock') {
+          result = await once(input.action, table, (rowId, tx) => db.incrementRowColumn({
+            ...keyFor(table, rowId, tx), column: 'stock', value: integer(input.quantity, 'Quantity', 1, 1000000), max: 1000000,
+          }), item.$id);
+        } else {
+          requireValue(typeof input.active === 'boolean', 'Invalid listing status.');
+          result = await update(table, item.$id, { active: input.active });
+        }
+        break;
+      }
+      case 'availability': {
+        const service = await get('services', id(input.serviceId));
+        requireValue(service.active, 'This service is unavailable.', 409);
+        const times = slotTimes(input.startAt, service.durationMinutes);
+        const locks = await Promise.all(times.map(time => optional('slot_locks', slotId(service.businessId, time))));
+        result = { available: !locks.some(Boolean) };
+        break;
+      }
+      case 'book': {
+        result = await once(input.action, 'bookings', async (rowId, tx) => {
+          const service = await get('services', id(input.serviceId), tx);
+          requireValue(service.active, 'This service is unavailable.', 409);
+          const business = await get('business_private', service.businessId, tx);
+          requireValue(business.status === 'approved', 'This business is unavailable.', 409);
+          await lockSlots(rowId, business.$id, input.startAt, service.durationMinutes, tx);
+          const row = await create('bookings', rowId, {
+            businessId: business.$id, customerId: uid, ownerId: business.ownerId, serviceId: service.$id,
+            name: service.name, startAt: input.startAt, durationMinutes: service.durationMinutes,
+            priceMinor: service.priceMinor, status: 'pending', paymentMethod: 'cash_on_service',
+          }, permissions(uid, business.ownerId), tx);
+          await touchAvailability(business.$id, tx);
+          await notifyBusiness(business.$id, tx);
+          await notification(business.ownerId, rowId, 'New booking request.', tx);
+          return row;
+        });
+        break;
+      }
+      case 'order': {
+        result = await once(input.action, 'orders', async (rowId, tx) => {
+          const product = await get('products', id(input.productId), tx);
+          const quantity = integer(input.quantity, 'Quantity', 1, 100);
+          requireValue(product.active && product.stock >= quantity, 'Stock is unavailable.', 409);
+          const business = await get('business_private', product.businessId, tx);
+          requireValue(business.status === 'approved', 'This business is unavailable.', 409);
+          requireValue(['pay_at_store', 'cash_on_delivery'].includes(input.paymentMethod), 'Invalid payment method.');
+          const deliveryAddress = input.paymentMethod === 'cash_on_delivery' ? text(input.deliveryAddress, 'Delivery address', 500) : null;
+          await db.decrementRowColumn({ ...keyFor('products', product.$id, tx), column: 'stock', value: quantity, min: 0 });
+          const row = await create('orders', rowId, {
+            businessId: business.$id, customerId: uid, ownerId: business.ownerId,
+            productId: product.$id, name: product.name, quantity, totalMinor: quantity * product.priceMinor,
+            status: 'pending', paymentMethod: input.paymentMethod, deliveryAddress,
+          }, permissions(uid, business.ownerId), tx);
+          await notification(business.ownerId, rowId, 'New product order.', tx);
+          await notifyBusiness(business.$id, tx);
+          return row;
+        });
+        break;
+      }
+      case 'changeStatus': {
+        const table = recordTable();
+        result = await transaction(async tx => {
+          const row = await get(table, id(input.recordId), tx);
+          const { role } = await businessAccess(row.businessId, tx);
+          const actor = ['owner', 'manager', 'staff'].includes(role) ? 'business'
+            : uid === row.deliveryId && role === 'delivery' && row.status === 'out_for_delivery' ? 'delivery'
+            : uid === row.customerId ? 'customer' : undefined;
+          const needsDelivery = table === 'orders' && row.paymentMethod === 'cash_on_delivery';
+          requireValue(canTransition(table, row.status, input.status, actor, needsDelivery), 'This status change is unavailable.', 403);
+          const deliveryId = input.status === 'out_for_delivery' ? id(input.deliveryId) : row.deliveryId;
+          if (input.status === 'out_for_delivery') {
+            const assignment = await optional('business_members', stableId(row.businessId, deliveryId), tx);
+            requireValue(assignment?.role === 'delivery', 'Choose a delivery member for this business.');
+          }
+          await guardRecord(row, tx);
+          if (input.status === 'cancelled') {
+            if (table === 'bookings') {
+              await unlockSlots(row, tx);
+              await touchAvailability(row.businessId, tx);
+            }
+            else await db.incrementRowColumn({ ...keyFor('products', row.productId, tx), column: 'stock', value: row.quantity });
+          }
+          if (input.status === 'completed' && needsDelivery && await optional('live_locations', row.$id, tx)) {
+            await remove('live_locations', row.$id, tx);
+          }
+          const next = { status: input.status, version: ID.unique() };
+          const data = table === 'orders' ? { ...next, deliveryId } : next;
+          await notification(actor === 'customer' ? row.ownerId : row.customerId, row.$id, `Status updated to ${input.status.replaceAll('_', ' ')}.`, tx);
+          if (input.status === 'out_for_delivery') await notification(deliveryId, row.$id, 'New delivery assignment.', tx);
+          await notifyBusiness(row.businessId, tx);
+          return update(table, row.$id, data, tx, permissions(row.ownerId, row.customerId, deliveryId));
+        });
+        break;
+      }
+      case 'reschedule': {
+        result = await transaction(async tx => {
+          const row = await get('bookings', id(input.recordId), tx);
+          const { role } = await businessAccess(row.businessId, tx);
+          const isBusiness = ['owner', 'manager', 'staff'].includes(role);
+          requireValue(isBusiness || row.customerId === uid, 'Booking access required.', 403);
+          requireValue(['pending', 'confirmed'].includes(row.status) && Date.parse(row.startAt) > Date.now(), 'This appointment can no longer be rescheduled.', 409);
+          const oldSlots = new Set(segmentTimes(Date.parse(row.startAt), row.durationMinutes));
+          const newSlots = new Set(slotTimes(input.startAt, row.durationMinutes));
+          if (row.startAt === input.startAt) return row;
+          const stagedSlots = [...oldSlots].filter(slot => !newSlots.has(slot)).length + [...newSlots].filter(slot => !oldSlots.has(slot)).length;
+          requireValue(stagedSlots <= 95, 'This long appointment cannot be moved to an entirely separate time in one step.', 409);
+          await guardRecord(row, tx);
+          for (const startAt of oldSlots) {
+            if (!newSlots.has(startAt)) await remove('slot_locks', slotId(row.businessId, startAt), tx);
+          }
+          for (const startAt of newSlots) {
+            if (!oldSlots.has(startAt)) await create('slot_locks', slotId(row.businessId, startAt), { bookingId: row.$id, businessId: row.businessId, startAt }, [], tx);
+          }
+          await notification(isBusiness ? row.customerId : row.ownerId, row.$id, 'Appointment rescheduled.', tx);
+          await touchAvailability(row.businessId, tx);
+          await notifyBusiness(row.businessId, tx);
+          return update('bookings', row.$id, { startAt: input.startAt, version: ID.unique() }, tx);
+        });
+        break;
+      }
+      case 'listBusinessRecords': {
+        const { business, role } = await businessAccess(input.businessId);
+        requireValue(['owner', 'manager', 'staff'].includes(role), 'Business staff access required.', 403);
+        const queries = [Query.equal('businessId', business.$id), Query.limit(25), Query.orderDesc('$createdAt')];
+        if (input.cursor) queries.push(Query.cursorAfter(id(input.cursor)));
+        result = await db.listRows({ databaseId, tableId: recordTable(), queries, total: false });
+        break;
+      }
+      case 'getBusinessRecord': {
+        const row = await get(recordTable(), id(input.recordId));
+        const { role } = await businessAccess(row.businessId);
+        requireValue(['owner', 'manager', 'staff'].includes(role), 'Business staff access required.', 403);
+        result = row;
+        break;
+      }
+      case 'message': {
+        const table = recordTable();
+        result = await once(input.action, 'messages', async (rowId, tx) => {
+          const row = await get(table, id(input.recordId), tx);
+          requireValue([row.customerId, row.ownerId].includes(uid), 'This conversation is private.', 403);
+            await notification(uid === row.ownerId ? row.customerId : row.ownerId, row.$id, 'New conversation message.', tx);
+          return create('messages', rowId, { threadId: row.$id, senderId: uid, body: text(input.body, 'Message', 2000) }, read(row.customerId, row.ownerId), tx);
+        });
+        break;
+      }
+      case 'sendLocation': {
+        requireValue(typeof input.latitude === 'number' && Math.abs(input.latitude) <= 90 && typeof input.longitude === 'number' && Math.abs(input.longitude) <= 180, 'Invalid coordinates.');
+        result = await transaction(async tx => {
+          const row = await get('orders', id(input.recordId), tx);
+          requireValue(row.status === 'out_for_delivery' && row.deliveryId === uid, 'Active delivery assignment required.', 403);
+          const last = await optional('live_locations', row.$id, tx);
+          requireValue(!last || Date.now() - Date.parse(last.recordedAt) >= 10000, 'Wait before sending another location.', 429);
+          const data = { orderId: row.$id, latitude: input.latitude, longitude: input.longitude, recordedAt: new Date().toISOString() };
+          await guardRecord(row, tx);
+          await update('orders', row.$id, { version: ID.unique() }, tx);
+          return db.upsertRow({ ...keyFor('live_locations', row.$id, tx), data, permissions: read(row.customerId, row.ownerId, uid) });
+        });
+        break;
+      }
+      case 'readNotification': {
+        const row = await get('notifications', id(input.recordId));
+        requireValue(row.userId === uid, 'Notification access denied.', 403);
+        result = await update('notifications', row.$id, { read: true });
+        break;
+      }
+      case 'review': {
+        const table = recordTable();
+        const row = await get(table, id(input.recordId));
+        requireValue(row.customerId === uid && row.status === 'completed', 'Complete a purchase to leave a review.', 403);
+        result = await create('reviews', row.$id, { businessId: row.businessId, rating: integer(input.rating, 'Rating', 1, 5), body: text(input.body, 'Review', 1000) }, []);
+        break;
+      }
+      default:
+        throw new RequestError(400, 'Unknown marketplace action.');
+    }
+    return res.json({ data: result });
+  } catch (cause) {
+    if (cause instanceof RequestError) return res.json({ error: cause.message }, cause.code);
+    if (cause.code === 401) return res.json({ error: 'Sign in to continue.' }, 401);
+    if (cause.code === 404) return res.json({ error: 'Record unavailable.' }, 404);
+    if (cause.code === 409) return res.json({ error: 'A conflicting change was made. Refresh and try again.' }, 409);
+    error(`Marketplace request failed (${cause.type || cause.name || 'unknown'}).`);
+    return res.json({ error: 'TownTap could not complete the request.' }, 500);
+  }
+}

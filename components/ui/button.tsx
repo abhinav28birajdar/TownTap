@@ -244,7 +244,7 @@ export const IconButton: React.FC<IconButtonProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  const sizeConfig = ComponentSizes.button[size];
+  const sizeConfig = ComponentSizes.button[size === 'large' ? 'lg' : size];
   
   const buttonStyle: ViewStyle = {
     width: sizeConfig.height,
