@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canTransition, id, integer, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+import { canTransition, id, integer, orderLines, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -149,6 +149,47 @@ export default async function marketplace({ req, res, error }) {
     await limitRequests();
     let result;
     switch (input.action) {
+      case 'setFavorite': {
+        const businessId = id(input.businessId);
+        requireValue(typeof input.saved === 'boolean', 'Choose a saved state.');
+        const favoriteId = stableId(uid, businessId);
+        result = await transaction(async tx => {
+          const favorite = await optional('favorites', favoriteId, tx);
+          if (input.saved && !favorite) {
+            const business = await get('businesses', businessId, tx);
+            await create('favorites', favoriteId, { userId: uid, businessId, name: business.name }, read(uid), tx);
+          } else if (!input.saved && favorite) await remove('favorites', favoriteId, tx);
+          return input.saved;
+        });
+        break;
+      }
+      case 'editBusiness': {
+        result = await transaction(async tx => {
+          const access = await businessAccess(input.businessId, tx);
+          manage(access);
+          const details = { name: text(input.name, 'business name', 120), description: text(input.description, 'description', 1200) };
+          await update('business_private', access.business.$id, details, tx);
+          const position = {};
+          if (input.latitude !== undefined || input.longitude !== undefined) {
+            requireValue(Number.isFinite(input.latitude) && Math.abs(input.latitude) <= 90 &&
+              Number.isFinite(input.longitude) && Math.abs(input.longitude) <= 180, 'Invalid business coordinates.');
+            Object.assign(position, { latitude: input.latitude, longitude: input.longitude });
+          } else if (input.removeLocation === true) Object.assign(position, { latitude: null, longitude: null });
+          return update('businesses', access.business.$id, { ...details, ...position }, tx);
+        });
+        break;
+      }
+      case 'editMessage':
+      case 'deleteMessage': {
+        result = await transaction(async tx => {
+          const message = await get('messages', id(input.messageId), tx);
+          requireValue(message.senderId === uid, 'Only the sender can change this message.', 403);
+          if (input.action === 'editMessage') return update('messages', message.$id, { body: text(input.body, 'message', 2000) }, tx);
+          await remove('messages', message.$id, tx);
+          return true;
+        });
+        break;
+      }
       case 'registerPush':
       case 'removePush': {
         const token = text(input.token, 'push token', 256);
@@ -165,6 +206,15 @@ export default async function marketplace({ req, res, error }) {
             if (existing) await update('push_devices', deviceId, { userId: uid }, tx);
             else await create('push_devices', deviceId, { userId: uid, token }, [], tx);
           }
+          return true;
+        });
+        break;
+      }
+      case 'disableAllPush': {
+        result = await transaction(async tx => {
+          const devices = await db.listRows({ databaseId, tableId: 'push_devices', transactionId: tx,
+            queries: [Query.equal('userId', uid), Query.limit(100)], total: false });
+          for (const device of devices.rows) await remove('push_devices', device.$id, tx);
           return true;
         });
         break;
@@ -301,17 +351,27 @@ export default async function marketplace({ req, res, error }) {
       }
       case 'order': {
         result = await once(input.action, 'orders', async (rowId, tx) => {
-          const product = await get('products', id(input.productId), tx);
-          const quantity = integer(input.quantity, 'Quantity', 1, 100);
-          requireValue(product.active && product.stock >= quantity, 'Stock is unavailable.', 409);
-          const business = await get('business_private', product.businessId, tx);
+          const lines = [];
+          let businessId;
+          for (const { productId, quantity } of orderLines(input)) {
+            const product = await get('products', productId, tx);
+            businessId ??= product.businessId;
+            requireValue(product.businessId === businessId, 'Check out one business at a time.');
+            requireValue(product.active && product.stock >= quantity, 'Stock is unavailable.', 409);
+            await db.decrementRowColumn({ ...keyFor('products', productId, tx), column: 'stock', value: quantity, min: 0 });
+            lines.push({ productId, quantity, name: product.name, priceMinor: product.priceMinor });
+          }
+          const business = await get('business_private', businessId, tx);
           requireValue(business.status === 'approved', 'This business is unavailable.', 409);
           requireValue(['pay_at_store', 'cash_on_delivery'].includes(input.paymentMethod), 'Invalid payment method.');
           const deliveryAddress = input.paymentMethod === 'cash_on_delivery' ? text(input.deliveryAddress, 'Delivery address', 500) : null;
-          await db.decrementRowColumn({ ...keyFor('products', product.$id, tx), column: 'stock', value: quantity, min: 0 });
+          const totalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
+          requireValue(totalMinor <= 2147483647, 'Order exceeds the supported total.');
+          requireValue(input.expectedTotal === undefined || input.expectedTotal === totalMinor, 'Prices changed. Refresh the cart before ordering.', 409);
           const row = await create('orders', rowId, {
             businessId: business.$id, customerId: uid, ownerId: business.ownerId,
-            productId: product.$id, name: product.name, quantity, totalMinor: quantity * product.priceMinor,
+            productId: lines[0].productId, name: lines.length === 1 ? lines[0].name : business.name,
+            quantity: lines.reduce((sum, line) => sum + line.quantity, 0), items: JSON.stringify(lines), totalMinor,
             status: 'pending', paymentMethod: input.paymentMethod, deliveryAddress,
           }, permissions(uid, business.ownerId), tx);
           await notification(business.ownerId, rowId, 'New product order.', tx);
@@ -341,7 +401,11 @@ export default async function marketplace({ req, res, error }) {
               await unlockSlots(row, tx);
               await touchAvailability(row.businessId, tx);
             }
-            else await db.incrementRowColumn({ ...keyFor('products', row.productId, tx), column: 'stock', value: row.quantity });
+            else {
+              for (const line of orderLines(row)) {
+                await db.incrementRowColumn({ ...keyFor('products', line.productId, tx), column: 'stock', value: line.quantity });
+              }
+            }
           }
           if (input.status === 'completed' && needsDelivery && await optional('live_locations', row.$id, tx)) {
             await remove('live_locations', row.$id, tx);

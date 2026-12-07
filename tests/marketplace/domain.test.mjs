@@ -1,8 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canTransition, id, integer, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
+import { canTransition, id, integer, orderLines, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
 
 const now = Date.parse('2030-01-02T08:00:00.000Z');
+
+test('cart validation preserves legacy orders and rejects ambiguous quantities', () => {
+  const first = { productId: 'p-one', quantity: 2 };
+  const second = { productId: 'p-two', quantity: 1 };
+  assert.deepEqual(orderLines({ ...first, items: null }), [first]);
+  assert.deepEqual(orderLines({ items: JSON.stringify([{ ...first, priceMinor: 0 }, second]) }), [first, second]);
+  for (const invalid of [[], [first, first], [{ ...first, quantity: 0 }], Array(13).fill(first)]) {
+    assert.throws(() => orderLines({ items: JSON.stringify(invalid) }));
+  }
+});
 
 test('overlapping appointments produce the same independent slot locks', () => {
   const first = slotTimes('2030-01-02T09:00:00.000Z', 60, now);

@@ -50,7 +50,7 @@ export async function execute<T>(action: string, input: Record<string, string | 
 
 export type Row = Models.Row;
 export type Category = Row & { name: string };
-export type Business = Row & { name: string; description: string; categoryId: string };
+export type Business = Row & { name: string; description: string; categoryId: string; latitude?: number; longitude?: number };
 export type Application = Business & { ownerId: string; status: 'pending' | 'approved' | 'rejected' };
 export type Membership = Row & { businessId: string; userId: string; role: 'manager' | 'staff' | 'delivery' };
 export type Invitation = Membership & { businessName: string };
@@ -60,6 +60,7 @@ export type MarketRecord = Row & {
   businessId: string; customerId: string; ownerId: string; name: string; status: string;
   paymentMethod: string; priceMinor?: number; totalMinor?: number; startAt?: string;
   deliveryId?: string; deliveryAddress?: string;
+  items?: string; quantity?: number;
 };
 export type Message = Row & { threadId: string; senderId: string; body: string };
 export type Location = Row & { latitude: number; longitude: number; recordedAt: string };

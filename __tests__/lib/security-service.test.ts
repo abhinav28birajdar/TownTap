@@ -1,4 +1,3 @@
-import { securityService } from '@/lib/security-service';
 import { jest } from '@jest/globals';
 
 // Mock Expo modules
@@ -38,8 +37,11 @@ jest.mock('react-native/Libraries/Utilities/Platform', () => ({
   OS: 'ios',
 }));
 
+let securityService: typeof import('@/lib/security-service').securityService;
+
 describe('Security Service', () => {
   beforeEach(() => {
+    jest.isolateModules(() => { ({ securityService } = jest.requireActual<typeof import('@/lib/security-service')>('@/lib/security-service')); });
     jest.clearAllMocks();
     
     // Default mock implementations
@@ -250,7 +252,7 @@ describe('Security Service', () => {
 
   describe('Password Validation', () => {
     it('validates strong password', () => {
-      const strongPassword = 'MySecure123!Password';
+      const strongPassword = 'Maple7!Comet9';
       const validation = securityService.validatePasswordStrength(strongPassword);
       
       expect(validation.isValid).toBe(true);
@@ -348,7 +350,8 @@ describe('Security Service', () => {
       // Should test secure storage during validation
       expect(mockSecureStore.setItemAsync).toHaveBeenCalledWith(
         'security_test',
-        expect.any(String)
+          expect.any(String),
+          expect.objectContaining({ requireAuthentication: false })
       );
       expect(mockSecureStore.deleteItemAsync).toHaveBeenCalledWith(
         'security_test',

@@ -5,6 +5,20 @@ import { execute } from './backend';
 const storageKey = 'towntap-push-token';
 export const supportsPush = Platform.OS === 'android' && Boolean(process.env.EXPO_PUBLIC_EAS_PROJECT_ID);
 
+export async function observePush(openNotifications: () => void, isActive: () => boolean) {
+  const notifications = await import('expo-notifications');
+  if (!isActive()) return;
+  const handle = (response: import('expo-notifications').NotificationResponse | null) => {
+    if (isActive() && response?.notification.request.content.data?.screen === 'notifications') {
+      openNotifications();
+      notifications.clearLastNotificationResponse();
+    }
+  };
+  const listener = notifications.addNotificationResponseReceivedListener(handle);
+  handle(notifications.getLastNotificationResponse());
+  return () => listener.remove();
+}
+
 export async function enablePush() {
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
   if (!supportsPush || !projectId) throw new Error('Push delivery requires the configured TownTap Android build.');

@@ -107,12 +107,5 @@ global.performance = {
 // Mock fetch for API tests
 global.fetch = jest.fn();
 
-// Mock dimensions
-jest.mock('react-native/Libraries/Utilities/Dimensions', () => ({
-  get: jest.fn(() => ({ width: 375, height: 812 })),
-  addEventListener: jest.fn(),
-  removeEventListener: jest.fn(),
-}));
-
 // Setup test timeout
 jest.setTimeout(10000);

@@ -1,13 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { account } from './backend';
-import { disablePush, enablePush, supportsPush } from './push';
+import { account, databaseId, tables, type Row, type Application, type Business, type Category, type Invitation,
+  type MarketRecord, type Membership, type Notice, type Offering, type RecordKind } from './backend';
+import { disablePush, enablePush, observePush, supportsPush } from './push';
 import type { Models } from 'react-native-appwrite';
-import type { Application, Business, Category, Invitation, MarketRecord, Membership, Notice, Offering, RecordKind } from './backend';
 import { BusinessDetail, Discover } from './discovery';
-import { useConnection, useManagedRecords, useRows } from './realtime';
+import { useConnection, useManagedRecords, useRows, useRow } from './realtime';
 import { MyRecords, RecordCard, RecordDetail } from './records';
 import { Query } from './sdk';
 import { Button, Card, colors, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
@@ -116,17 +116,38 @@ function BusinessQueue({ businessId, open }: { businessId: string; open: OpenRec
 }
 
 function Manage({ businessId, role, open }: { businessId: string; role: 'owner' | Membership['role']; open: OpenRecord }) {
-  const [view, setView] = useState<'requests' | 'listings' | 'team'>('requests');
+  const [view, setView] = useState<'requests' | 'listings' | 'team' | 'profile'>('requests');
   const manager = role === 'owner' || role === 'manager';
+  const profile = useRow<Business>('businesses', businessId, manager && view === 'profile');
   return <>
     <View style={styles.row}>
       <Button label="Requests" secondary={view !== 'requests'} onPress={() => setView('requests')} />
       {manager && <Button label="Listings" secondary={view !== 'listings'} onPress={() => setView('listings')} />}
+      {manager && <Button label="Business profile" secondary={view !== 'profile'} onPress={() => setView('profile')} />}
       {role === 'owner' && <Button label="Team" secondary={view !== 'team'} onPress={() => setView('team')} />}
     </View>
     {view === 'requests' ? <BusinessQueue businessId={businessId} open={open} />
+      : view === 'profile' ? profile.data ? <BusinessProfile key={profile.data.$id} business={profile.data} />
+        : profile.isError ? <Button secondary label="Retry loading business" onPress={() => void profile.refetch()} /> : <Copy>Loading profile…</Copy>
       : view === 'listings' ? <OfferingManager businessId={businessId} /> : <Team businessId={businessId} />}
   </>;
+}
+
+function BusinessProfile({ business }: { business: Business }) {
+  const [name, setName] = useState(business.name);
+  const [description, setDescription] = useState(business.description);
+  const [latitude, setLatitude] = useState(business.latitude?.toString() || '');
+  const [longitude, setLongitude] = useState(business.longitude?.toString() || '');
+  const action = useAction();
+  return <Card><Title>Business profile</Title>
+    <Field label="Business name" value={name} maxLength={120} onChangeText={setName} />
+    <Field label="About the business" value={description} maxLength={1200} multiline onChangeText={setDescription} />
+    <Field label="Public storefront latitude" value={latitude} onChangeText={setLatitude} keyboardType="numbers-and-punctuation" />
+    <Field label="Public storefront longitude" value={longitude} onChangeText={setLongitude} keyboardType="numbers-and-punctuation" />
+    <Button label="Save profile" disabled={action.busy || !name.trim() || !description.trim() || Boolean(latitude.trim()) !== Boolean(longitude.trim())}
+      onPress={() => void action.send('editBusiness', { businessId: business.$id, name, description,
+        ...(latitude.trim() ? { latitude: Number(latitude), longitude: Number(longitude) } : { removeLocation: true }) }, 'Business profile updated.')} />
+    {action.feedback}</Card>;
 }
 
 function BusinessWorkspace({ uid, open }: { uid: string; open: OpenRecord }) {
@@ -241,9 +262,22 @@ function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) 
   </Card>;
 }
 
-const sections = ['Discover', 'Bookings & orders', 'Business', 'Deliveries', 'Notifications', 'Account'] as const;
+function Saved({ uid, open }: { uid: string; open: (business: Business) => void }) {
+  const filter = Query.equal('userId', uid);
+  const entries = useRows<Row & { name: string; businessId: string }>('favorites', [filter], true, filter);
+  const action = useAction();
+  return <><Title>Saved businesses</Title>
+    <Rows query={entries} empty="Businesses you save will appear here." render={item => <Card>
+      <Subtitle>{item.name}</Subtitle><View style={styles.row}>
+        <Button label="View business" disabled={action.busy} onPress={() => void action.run(async () =>
+          open(await tables.getRow<Business>({ databaseId, tableId: 'businesses', rowId: item.businessId })))} />
+        <Button secondary label="Remove" disabled={action.busy} onPress={() => void action.send('setFavorite', { businessId: item.businessId, saved: false }, 'Removed from saved businesses.')} />
+      </View></Card>} />{action.feedback}</>;
+}
+
+const sections = ['Discover', 'Saved', 'Bookings & orders', 'Business', 'Deliveries', 'Notifications', 'Account'] as const;
 type Section = typeof sections[number] | 'Approvals';
-const sectionIcons = { Discover: 'compass-outline', 'Bookings & orders': 'receipt-outline', Business: 'storefront-outline',
+const sectionIcons = { Discover: 'compass-outline', Saved: 'bookmark-outline', 'Bookings & orders': 'receipt-outline', Business: 'storefront-outline',
   Deliveries: 'bicycle-outline', Notifications: 'notifications-outline', Account: 'person-circle-outline', Approvals: 'shield-checkmark-outline' } as const;
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
 
@@ -252,6 +286,14 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
   const [business, setBusiness] = useState<Business>();
   const [record, setRecord] = useState<{ row: MarketRecord; kind: RecordKind; businessMode: boolean }>();
   const connection = useConnection() ?? 'connecting';
+  useEffect(() => {
+    if (!supportsPush) return;
+    let active = true;
+    let remove: (() => void) | undefined;
+    void observePush(() => { setRecord(undefined); setBusiness(undefined); setSection('Notifications'); },
+      () => active).then(cleanup => { if (active) remove = cleanup; else cleanup?.(); }).catch(() => {});
+    return () => { active = false; remove?.(); };
+  }, []);
   const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') ? ['Approvals' as const] : [])];
   const open: OpenRecord = (row, kind, businessMode = false) => setRecord({ row, kind, businessMode });
   return <>
@@ -263,7 +305,9 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     }}><Ionicons name={sectionIcons[item]} size={22} color={section === item ? colors.white : colors.navy} />
       <Text style={[styles.label, section === item && styles.navText]}>{item}</Text></Pressable>)}</ScrollView>
     {record ? <RecordDetail initial={record.row} kind={record.kind} businessMode={record.businessMode} uid={user.$id} back={() => setRecord(undefined)} />
-      : section === 'Discover' ? business ? <BusinessDetail business={business} back={() => setBusiness(undefined)} openRecord={open} /> : <Discover open={setBusiness} />
+      : business ? <BusinessDetail business={business} back={() => setBusiness(undefined)} openRecord={open} />
+        : section === 'Discover' ? <Discover open={setBusiness} />
+        : section === 'Saved' ? <Saved uid={user.$id} open={setBusiness} />
         : section === 'Bookings & orders' ? <MyRecords uid={user.$id} open={open} />
           : section === 'Deliveries' ? <MyRecords key="deliveries" uid={user.$id} delivery open={open} />
             : section === 'Business' ? <BusinessWorkspace uid={user.$id} open={open} />

@@ -1,4 +1,3 @@
-import { performanceMonitor } from '@/lib/performance-monitor';
 import { jest } from '@jest/globals';
 
 // Mock AsyncStorage
@@ -17,14 +16,19 @@ const mockAppState = {
   currentState: 'active',
 };
 
-jest.mock('react-native/Libraries/AppState/AppState', () => mockAppState);
+jest.mock('react-native/Libraries/AppState/AppState', () => ({ __esModule: true, default: mockAppState }));
+
+let performanceMonitor: typeof import('@/lib/performance-monitor').performanceMonitor;
 
 describe('Performance Monitor Service', () => {
   beforeEach(() => {
+    jest.isolateModules(() => { ({ performanceMonitor } = jest.requireActual<typeof import('@/lib/performance-monitor')>('@/lib/performance-monitor')); });
     jest.clearAllMocks();
+    mockAppState.addEventListener.mockReturnValue({ remove: jest.fn() });
     mockAsyncStorage.getItem.mockResolvedValue(null);
     mockAsyncStorage.setItem.mockResolvedValue(undefined);
   });
+  afterEach(() => performanceMonitor.stop());
 
   describe('Initialization', () => {
     it('initializes correctly', async () => {

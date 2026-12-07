@@ -38,20 +38,35 @@ function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind
   const filter = Query.equal('threadId', row.$id);
   const messages = useRows<Message>('messages', [filter], true, filter);
   const [body, setBody] = useState('');
+  const [editing, setEditing] = useState('');
+  const [deleting, setDeleting] = useState('');
   const action = useAction();
   const send = async () => {
-    if (await action.send('message', { kind, recordId: row.$id, body }, '')) setBody('');
+    const result = editing ? await action.send('editMessage', { messageId: editing, body }, '')
+      : await action.send('message', { kind, recordId: row.$id, body }, '');
+    if (result) { setBody(''); setEditing(''); }
   };
   return <>
     <Subtitle>Messages</Subtitle>
     <Card>
       <Field label="Message" value={body} onChangeText={setBody} maxLength={2000} multiline />
-      <Button label="Send message" onPress={() => void send()} disabled={!body.trim() || action.busy} />
+      <Button label={editing ? 'Save edited message' : 'Send message'} onPress={() => void send()} disabled={!body.trim() || action.busy} />
+      {editing && <Button secondary label="Cancel edit" onPress={() => { setBody(''); setEditing(''); }} />}
       {action.feedback}
     </Card>
     <Rows query={messages} empty="No messages in this conversation." render={message => <Card>
       <Subtitle>{message.senderId === uid ? 'You' : row.customerId === uid ? 'Business' : 'Customer'}</Subtitle>
       <Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
+      {message.senderId === uid && <View style={styles.row}>
+        <Button secondary label="Edit" disabled={action.busy} onPress={() => { setEditing(message.$id); setBody(message.body); setDeleting(''); }} />
+        <Button secondary label={deleting === message.$id ? 'Confirm deletion' : 'Delete'} disabled={action.busy} onPress={() => {
+          if (deleting !== message.$id) { setDeleting(message.$id); return; }
+          void action.send('deleteMessage', { messageId: message.$id }, '').then(ok => {
+            if (ok) { setDeleting(''); if (editing === message.$id) { setEditing(''); setBody(''); } }
+          });
+        }} />
+        {deleting === message.$id && <Button secondary label="Keep message" onPress={() => setDeleting('')} />}
+      </View>}
     </Card>} />
   </>;
 }
@@ -169,6 +184,10 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
     <Card>
       <Title>{row.name}</Title>
       <Subtitle>{row.status.replaceAll('_', ' ')}</Subtitle>
+        {kind === 'orders' && (row.items
+          ? (JSON.parse(row.items) as { productId: string; name: string; priceMinor: number; quantity: number }[]).map(line =>
+              <Copy key={line.productId}>{line.quantity} × {line.name} · {price(line.priceMinor * line.quantity)}</Copy>)
+          : <Copy>Quantity {row.quantity}</Copy>)}
       <Copy>{price(row.priceMinor ?? row.totalMinor ?? 0)} · {row.paymentMethod.replaceAll('_', ' ')}</Copy>
       {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
       {row.deliveryAddress && <Copy>{row.deliveryAddress}</Copy>}

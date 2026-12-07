@@ -10,8 +10,8 @@
   },
   "businesses": {
     "public": true,
-    "columns": {"name": "string:120", "description": "string:1200", "categoryId": "string:36"},
-    "indexes": {"category": ["key", "categoryId"], "search": ["fulltext", "name"]}
+    "columns": {"name": "string:120", "description": "string:1200", "categoryId": "string:36", "latitude": "float?", "longitude": "float?"},
+    "indexes": {"category": ["key", "categoryId"], "search": ["fulltext", "name"], "latitude": ["key","latitude"]}
   },
   "business_members": {
     "columns": {"businessId": "string:36", "userId": "string:36", "role": "string:24"},
@@ -48,7 +48,7 @@
     "columns": {"version": "string:36"}
   },
   "orders": {
-    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "deliveryAddress": "string:500?", "deliveryId": "string:36?", "version": "string:36?"},
+    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "items": "string:8192?", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "deliveryAddress": "string:500?", "deliveryId": "string:36?", "version": "string:36?"},
     "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"], "delivery": ["key", "deliveryId"]}
   },
   "messages": {
@@ -65,6 +65,10 @@
   "push_devices": {
     "columns": {"userId":"string:36","token":"string:256"},
     "indexes": {"recipient":["key","userId"]}
+  },
+  "favorites": {
+    "columns": {"userId":"string:36","businessId":"string:36","name":"string:120"},
+    "indexes": {"owner":["key","userId"]}
   },
   "push_queue": {
     "columns": {"userId":"string:36","deviceId":"string:36","state":"string:16","nextAt":"datetime","ticket":"string:100?","attempts":"integer"},

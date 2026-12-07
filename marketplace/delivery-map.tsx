@@ -12,7 +12,7 @@ export default function DeliveryMap({ longitude, latitude }: { longitude: number
   }, [longitude, latitude]);
   return <Map style={styles.map} mapStyle={styleUrl}>
     <Camera ref={camera} initialViewState={{ center: [longitude, latitude], zoom: 15 }} />
-    <Marker lngLat={[longitude, latitude]}><View accessible accessibilityLabel="Latest delivery position" style={styles.marker} /></Marker>
+    <Marker lngLat={[longitude, latitude]}><View accessible accessibilityLabel="Map location" style={styles.marker} /></Marker>
   </Map>;
 }
 

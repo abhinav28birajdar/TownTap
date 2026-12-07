@@ -10,7 +10,7 @@ npm run appwrite:install
 npm run appwrite:setup
 npm run appwrite:setup -- --apply
 npm run appwrite:seed -- --apply
-appwrite push functions
+node scripts/deploy-appwrite.ts
 npm start
 ```
 

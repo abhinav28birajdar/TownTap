@@ -2,7 +2,7 @@ name: TownTap security checks
 on:
   pull_request:
   push:
-    branches: [main]
+    branches: [main, master, towntap-marketplace]
 permissions:
   contents: read
 jobs:

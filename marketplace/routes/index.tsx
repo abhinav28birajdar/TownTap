@@ -1,9 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { LinearGradient } from 'expo-linear-gradient';
+import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Models } from 'react-native-appwrite';
-import { account, callbackUrl, configured } from '../backend';
+import { account, callbackUrl, configured, execute } from '../backend';
 import { stopBackgroundSharing } from '../delivery-task';
 import { disablePush } from '../push';
 import { ID } from '../sdk';
@@ -111,6 +113,7 @@ export default function Home() {
   }, [refresh]);
   const logout = async (all = false) => {
     try {
+      if (all && user?.emailVerification) await execute('disableAllPush');
       await disablePush();
       if (all) await account.deleteSessions();
       else await account.deleteSession({ sessionId: 'current' });
@@ -125,15 +128,19 @@ export default function Home() {
   };
   return <SafeAreaView style={styles.main}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      <View style={header.top}>
+      <LinearGradient colors={['#101E42', '#203F78', '#245F82']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={header.top}>
         <Image source={require('../../assets/images/icon.png')} style={header.logo} accessibilityIgnoresInvertColors />
-        <Text style={header.brand}>TownTap</Text>
-      </View>
+        <View style={header.wordmark}><Text style={header.brand}>TownTap</Text>
+          <Text style={header.description}>Local shops &amp; services</Text></View>
+      </LinearGradient>
       {!configured ? <Card><Title>Connect TownTap</Title><Copy>Set EXPO_PUBLIC_APPWRITE_ENDPOINT and EXPO_PUBLIC_APPWRITE_PROJECT_ID, then restart Expo.</Copy></Card>
         : loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
           : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} /></Card>
             : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} />
-              : user ? <Verification refresh={refresh} logout={logout} /> : <Authentication refresh={refresh} />}
+              : user ? <Verification refresh={refresh} logout={logout} /> : <>
+                <Authentication refresh={refresh} />
+                <Button secondary label="Explore as a guest" onPress={() => router.push('/explore')} />
+              </>}
     </ScrollView>
   </SafeAreaView>;
 }
@@ -142,4 +149,6 @@ const header = StyleSheet.create({
   top: { backgroundColor: colors.navy, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20 },
   logo: { width: 48, height: 48, borderRadius: 12 },
   brand: { color: colors.white, fontSize: 30, fontWeight: '800', letterSpacing: -1 },
+  wordmark: { flexShrink: 1, gap: 2 },
+  description: { color: '#C6EAF3', fontSize: 14, fontWeight: '500' },
 });

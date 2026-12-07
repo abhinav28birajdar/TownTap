@@ -31,6 +31,21 @@ export function id(value) {
   return value;
 }
 
+export function orderLines(input) {
+  let lines = [{ productId: input.productId, quantity: input.quantity }];
+  if (input.items != null) {
+    try { lines = JSON.parse(input.items); } catch { throw new RequestError(400, 'Invalid cart.'); }
+  }
+  requireValue(Array.isArray(lines) && lines.length > 0 && lines.length <= 12, 'Select up to 12 different products.');
+  const seen = new Set();
+  return lines.map(line => {
+    const productId = id(line?.productId);
+    requireValue(!seen.has(productId), 'Duplicate product in cart.');
+    seen.add(productId);
+    return { productId, quantity: integer(line.quantity, 'Quantity', 1, 100) };
+  });
+}
+
 export const slotMillis = 15 * 60 * 1000;
 
 export function segmentTimes(start, duration) {
