@@ -46,6 +46,7 @@ jobs:
       - run: npm run appwrite:install
       - run: npm run typecheck:marketplace
       - run: npm run test:marketplace
+      - run: npm test -- --runInBand --watchAll=false
       - run: npm audit --omit=dev --audit-level=high
       - name: Configure Android push and generate native project
         env:

@@ -24,4 +24,6 @@ The dependency audit reported unresolved advisories. See [known limitations](KNO
 
 ## Cost and ownership
 
+The subsequent source update adds multi-item checkout, nearby search, saved businesses, profile editing, sign-in device controls, Android push registration and receipt handling, public catalog caching, business activity counts and administrator decision history. The earlier staging smoke tests predate these changes. The source was pushed to the `towntap-marketplace` branch. The updated schema and device workflows still require validation on the permanent project. GitHub returned an empty release list when checked on December 7, 2026.
+
 The Appwrite Zero staging resources were created on a free plan. No paid infrastructure was activated. The project pauses at the end of its active window and requires an owner to claim it to keep the environment. Confirm paid integrations and commercial provider terms separately before launch.

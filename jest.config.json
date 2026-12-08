@@ -1,5 +1,6 @@
 {
   "preset": "jest-expo",
+  "modulePathIgnorePatterns": ["<rootDir>/dist/", "<rootDir>/android/build/", "<rootDir>/android/app/build/"],
   "setupFilesAfterEnv": ["<rootDir>/jest-setup.js"],
   "testMatch": [
     "**/__tests__/**/*.(test|spec).(js|jsx|ts|tsx)",

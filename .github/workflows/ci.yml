@@ -23,4 +23,5 @@ jobs:
       - run: npx tsc -p tsconfig.appwrite-scripts.json
       - run: npx eslint marketplace --max-warnings 0
       - run: npm run test:marketplace
+      - run: npm test -- --runInBand --watchAll=false
       - run: npx expo export --platform android --platform web --max-workers 2
