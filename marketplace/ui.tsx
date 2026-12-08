@@ -79,6 +79,7 @@ type RowQuery<T> = {
   data?: { pages: { rows: T[] }[] };
   error: unknown;
   isPending: boolean;
+  fetchStatus?: string;
   hasNextPage: boolean;
   isFetchingNextPage: boolean;
   fetchNextPage: () => unknown;
@@ -88,6 +89,7 @@ type RowQuery<T> = {
 export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<T>; empty: string; render: (row: T) => React.ReactNode }) {
   const entries = query.data?.pages.flatMap(page => page.rows) ?? [];
   const rows = [...new Map(entries.map(entry => [entry.$id, entry])).values()];
+  if (query.isPending && query.fetchStatus === 'paused') return <Copy>Reconnect to load this list for the first time.</Copy>;
   if (query.isPending) return <ActivityIndicator color={colors.blue} accessibilityLabel="Loading" />;
   return <>
     {query.error ? <View style={styles.field}>

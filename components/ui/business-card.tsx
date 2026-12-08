@@ -108,6 +108,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
         variant="elevated"
         size="sm"
         pressable
+        accessibilityLabel={business.name}
         onPress={onPress}
         style={style}
       >
@@ -163,6 +164,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
         variant="elevated"
         size="lg"
         pressable
+        accessibilityLabel={business.name}
         onPress={onPress}
         style={style}
       >
@@ -274,6 +276,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
     <Card
       variant="default"
       pressable
+      accessibilityLabel={business.name}
       onPress={onPress}
       style={style}
     >

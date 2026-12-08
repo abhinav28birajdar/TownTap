@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useQuery } from '@tanstack/react-query';
-import { account, databaseId, tables, type Row, type Application, type Business, type Category, type Invitation,
+import { account, databaseId, execute, tables, type Row, type Application, type Business, type Category, type Invitation,
   type MarketRecord, type Membership, type Notice, type Offering, type RecordKind } from './backend';
 import { disablePush, enablePush, observePush, supportsPush } from './push';
 import type { Models } from 'react-native-appwrite';
 import { BusinessDetail, Discover } from './discovery';
-import { useConnection, useManagedRecords, useRows, useRow } from './realtime';
+import { useConnection, useInvalidation, useManagedRecords, useRows, useRow } from './realtime';
 import { MyRecords, RecordCard, RecordDetail } from './records';
 import { Query } from './sdk';
 import { Button, Card, colors, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
@@ -116,7 +116,7 @@ function BusinessQueue({ businessId, open }: { businessId: string; open: OpenRec
 }
 
 function Manage({ businessId, role, open }: { businessId: string; role: 'owner' | Membership['role']; open: OpenRecord }) {
-  const [view, setView] = useState<'requests' | 'listings' | 'team' | 'profile'>('requests');
+  const [view, setView] = useState<'requests' | 'listings' | 'team' | 'profile' | 'activity'>('requests');
   const manager = role === 'owner' || role === 'manager';
   const profile = useRow<Business>('businesses', businessId, manager && view === 'profile');
   return <>
@@ -124,13 +124,27 @@ function Manage({ businessId, role, open }: { businessId: string; role: 'owner' 
       <Button label="Requests" secondary={view !== 'requests'} onPress={() => setView('requests')} />
       {manager && <Button label="Listings" secondary={view !== 'listings'} onPress={() => setView('listings')} />}
       {manager && <Button label="Business profile" secondary={view !== 'profile'} onPress={() => setView('profile')} />}
+      {manager && <Button label="Activity" secondary={view !== 'activity'} onPress={() => setView('activity')} />}
       {role === 'owner' && <Button label="Team" secondary={view !== 'team'} onPress={() => setView('team')} />}
     </View>
     {view === 'requests' ? <BusinessQueue businessId={businessId} open={open} />
+      : view === 'activity' ? <BusinessActivity businessId={businessId} />
       : view === 'profile' ? profile.data ? <BusinessProfile key={profile.data.$id} business={profile.data} />
         : profile.isError ? <Button secondary label="Retry loading business" onPress={() => void profile.refetch()} /> : <Copy>Loading profile…</Copy>
       : view === 'listings' ? <OfferingManager businessId={businessId} /> : <Team businessId={businessId} />}
   </>;
+}
+
+function BusinessActivity({ businessId }: { businessId: string }) {
+  useInvalidation('business_updates', undefined, true, Query.equal('businessId', businessId));
+  const summary = useQuery({ queryKey: ['managed', 'activity', businessId], queryFn: () =>
+    execute<{ bookings: number; orders: number; completedBookings: number; completedOrders: number }>('businessSummary', { businessId }) });
+  return <Card><Title>Business activity</Title><Copy>Requests received in the last 30 days</Copy>
+    {summary.data && <><Subtitle>{summary.data.bookings} bookings</Subtitle><Copy>{summary.data.completedBookings} completed</Copy>
+      <Subtitle>{summary.data.orders} orders</Subtitle><Copy>{summary.data.completedOrders} completed</Copy></>}
+    {summary.isLoading && <Copy>Loading activity…</Copy>}
+    {summary.isError && <Copy>Activity could not be loaded.</Copy>}
+    <Button secondary label="Refresh activity" disabled={summary.isFetching} onPress={() => void summary.refetch()} /></Card>;
 }
 
 function BusinessProfile({ business }: { business: Business }) {
@@ -206,9 +220,13 @@ function AdminDecision({ item }: { item: Application }) {
 function Approvals() {
   const pending = Query.equal('status', 'pending');
   const rows = useRows<Application>('business_private', [pending], true, pending);
+  const logs = useRows<Row & { action: string; recordId: string }>('audit_logs');
   return <>
     <Title>Business approvals</Title>
     <Rows query={rows} empty="No pending applications." render={item => <AdminDecision item={item} />} />
+    <Subtitle>Decision history</Subtitle>
+    <Rows query={logs} empty="No recorded decisions." render={item => <Card>
+      <Subtitle>{item.action.replaceAll('_', ' ')}</Subtitle><Copy>{new Date(item.$createdAt).toLocaleString()} · {item.recordId}</Copy></Card>} />
   </>;
 }
 

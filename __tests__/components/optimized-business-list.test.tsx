@@ -1,6 +1,7 @@
 import { jest } from '@jest/globals';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react-native';
 import React from 'react';
+import { FlatList, Text } from 'react-native';
 
 // Component to test
 import { OptimizedBusinessList } from '@/components/ui/optimized-business-list';
@@ -18,7 +19,7 @@ const mockBusinesses: SearchResult[] = [
       averageRating: 4.5,
       reviewCount: 124,
       isOpen: true,
-      imageUrl: 'https://example.com/image1.jpg',
+      avatar_url: 'https://example.com/image1.jpg',
       distance: 500,
     },
     relevanceScore: 95,
@@ -34,7 +35,7 @@ const mockBusinesses: SearchResult[] = [
       averageRating: 4.2,
       reviewCount: 89,
       isOpen: true,
-      imageUrl: 'https://example.com/image2.jpg',
+      avatar_url: 'https://example.com/image2.jpg',
       distance: 800,
     },
     relevanceScore: 87,
@@ -96,7 +97,7 @@ describe('OptimizedBusinessList', () => {
     });
 
     it('renders empty state when no data', () => {
-      const EmptyComponent = () => <text>No businesses found</text>;
+      const EmptyComponent = () => <Text>No businesses found</Text>;
       
       render(
         <OptimizedBusinessList
@@ -153,7 +154,7 @@ describe('OptimizedBusinessList', () => {
         />
       );
 
-      // Trigger refresh (this would normally be done by pull-to-refresh gesture)
+      await act(async () => { await screen.UNSAFE_getByType(FlatList).props.refreshControl.props.onRefresh(); });
       await waitFor(() => {
         expect(mockOnRefresh).toHaveBeenCalled();
       });

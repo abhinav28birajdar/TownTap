@@ -18,6 +18,7 @@ interface CardProps {
   variant?: CardVariant;
   size?: CardSize;
   pressable?: boolean;
+  accessibilityLabel?: string;
   style?: ViewStyle;
   children: React.ReactNode;
   onPress?: () => void;
@@ -27,6 +28,7 @@ export const Card: React.FC<CardProps> = ({
   variant = 'default',
   size = 'md',
   pressable = false,
+  accessibilityLabel,
   style,
   children,
   onPress,
@@ -90,6 +92,8 @@ export const Card: React.FC<CardProps> = ({
         }}
       >
         <TouchableOpacity
+          accessibilityRole="button"
+          accessibilityLabel={accessibilityLabel}
           style={[cardStyle, style]}
           onPress={onPress}
           activeOpacity={0.95}

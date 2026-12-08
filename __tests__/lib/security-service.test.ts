@@ -77,7 +77,7 @@ describe('Security Service', () => {
     });
 
     it('uses existing encryption key', async () => {
-      const existingKey = 'existing_key_12345';
+      const existingKey = 'x'.repeat(64);
       mockSecureStore.getItemAsync.mockResolvedValue(existingKey);
       
       await securityService.initialize();
@@ -342,6 +342,7 @@ describe('Security Service', () => {
     });
 
     it('validates secure storage functionality', async () => {
+      await securityService.initialize();
       mockSecureStore.setItemAsync.mockResolvedValue(undefined);
       mockSecureStore.deleteItemAsync.mockResolvedValue(undefined);
       

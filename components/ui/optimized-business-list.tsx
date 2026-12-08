@@ -70,8 +70,13 @@ const BusinessListItem = memo<BusinessListItemProps>(({
   const handlePress = useCallback(() => {
     const startTime = Date.now();
     
-    trackInteraction('business_card_press', true);
-    onPress(item);
+    try {
+      onPress(item);
+      trackInteraction('business_card_press', true);
+    } catch (error) {
+      trackInteraction('business_card_press', false);
+      console.error('Unable to open business', error);
+    }
     
     const duration = Date.now() - startTime;
     performanceMonitor.trackCustomMetric('business_card_press_duration', duration);

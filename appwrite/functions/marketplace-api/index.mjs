@@ -179,6 +179,22 @@ export default async function marketplace({ req, res, error }) {
         });
         break;
       }
+      case 'businessSummary': {
+        const access = await businessAccess(input.businessId);
+        manage(access);
+        const since = new Date(Date.now() - 30 * 86400000).toISOString();
+        const count = async (tableId, status) => {
+          const filters = [Query.equal('businessId', access.business.$id), Query.greaterThanEqual('$createdAt', since)];
+          if (status) filters.push(Query.equal('status', status));
+          const page = await db.listRows({ databaseId, tableId, queries: [...filters, Query.limit(1), Query.select(['$id'])], total: true });
+          return page.total;
+        };
+        const [bookings, orders, completedBookings, completedOrders] = await Promise.all([
+          count('bookings'), count('orders'), count('bookings', 'completed'), count('orders', 'completed'),
+        ]);
+        result = { bookings, orders, completedBookings, completedOrders };
+        break;
+      }
       case 'editMessage':
       case 'deleteMessage': {
         result = await transaction(async tx => {

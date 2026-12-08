@@ -8,6 +8,7 @@ import type { Models } from 'react-native-appwrite';
 import { account, callbackUrl, configured, execute } from '../backend';
 import { stopBackgroundSharing } from '../delivery-task';
 import { disablePush } from '../push';
+import { CatalogCache } from '../catalog-cache';
 import { ID } from '../sdk';
 import { Marketplace } from '../workspace';
 import { RealtimeProvider } from '../realtime';
@@ -84,7 +85,7 @@ function Verification({ refresh, logout }: { refresh: () => Promise<void>; logou
 function AccountSession({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
   const [query] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10000, retry: 1 } } }));
   useEffect(() => () => query.clear(), [query]);
-  return <QueryClientProvider client={query}><RealtimeProvider><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
+  return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
 }
 
 export default function Home() {
@@ -135,7 +136,8 @@ export default function Home() {
       </LinearGradient>
       {!configured ? <Card><Title>Connect TownTap</Title><Copy>Set EXPO_PUBLIC_APPWRITE_ENDPOINT and EXPO_PUBLIC_APPWRITE_PROJECT_ID, then restart Expo.</Copy></Card>
         : loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
-          : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} /></Card>
+          : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} />
+            <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
             : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} />
               : user ? <Verification refresh={refresh} logout={logout} /> : <>
                 <Authentication refresh={refresh} />

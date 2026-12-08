@@ -57,7 +57,7 @@ export function RealtimeProvider({ children }: PropsWithChildren) {
 
 export const useConnection = () => useContext(Context)?.connection;
 
-function useInvalidation(table: string, rowId?: string, enabled = true, filter?: string) {
+export function useInvalidation(table: string, rowId?: string, enabled = true, filter?: string) {
   const realtime = useContext(Context)?.realtime;
   const query = useQueryClient();
   useEffect(() => {
