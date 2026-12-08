@@ -30,7 +30,6 @@
       "statements": 80
     }
   },
-  "testEnvironment": "jsdom",
   "transformIgnorePatterns": [
     "node_modules/(?!(react-native|@react-native|react-native-.*|@expo|expo|expo-.*|@shopify/flash-list|moti)/)"
   ]
