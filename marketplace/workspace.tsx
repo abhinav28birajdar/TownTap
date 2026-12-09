@@ -5,6 +5,7 @@ import { useQuery } from '@tanstack/react-query';
 import { account, databaseId, execute, tables, type Row, type Application, type Business, type Category, type Invitation,
   type MarketRecord, type Membership, type Notice, type Offering, type RecordKind } from './backend';
 import { disablePush, enablePush, observePush, supportsPush } from './push';
+import { exportAccountData } from './account-export';
 import type { Models } from 'react-native-appwrite';
 import { BusinessDetail, Discover } from './discovery';
 import { useConnection, useInvalidation, useManagedRecords, useRows, useRow } from './realtime';
@@ -262,6 +263,8 @@ function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) 
     <Subtitle>{profile.data.name}</Subtitle>
     <Copy>{user.email}</Copy>
     <Copy>TownTap account ID {user.$id}</Copy>
+    <Button secondary label="Export account data" disabled={action.busy}
+      onPress={() => void action.run(exportAccountData)} />
     <Field label="Display name" value={name} maxLength={128} autoComplete="name" onChangeText={setName} />
     <Button label="Save name" disabled={action.busy || !name.trim() || name.trim() === profile.data.name}
       onPress={() => void action.run(() => account.updateName({ name: name.trim() }), 'Your name was updated.')} />

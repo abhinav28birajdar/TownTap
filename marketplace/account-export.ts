@@ -1,0 +1,65 @@
+import { Platform, Share } from 'react-native';
+import { account, databaseId, tables } from './backend';
+import { Query } from './sdk';
+
+const sections = [
+  ['bookings', 'customerId', ['businessId', 'name', 'startAt', 'durationMinutes', 'status', 'priceMinor', 'paymentMethod']],
+  ['orders', 'customerId', ['businessId', 'name', 'quantity', 'items', 'totalMinor', 'status', 'deliveryAddress', 'paymentMethod']],
+  ['favorites', 'userId', ['businessId', 'name']],
+  ['notifications', 'userId', ['recordId', 'body', 'read']],
+  ['messages', 'senderId', ['threadId', 'body']],
+  ['business_members', 'userId', ['businessId', 'role']],
+  ['business_private', 'ownerId', ['name', 'description', 'categoryId', 'status']],
+] as const;
+
+export async function exportAccountData() {
+  const user = await account.get();
+  const createdAt = new Date().toISOString();
+  const records: Record<string, Record<string, unknown>[]> = {};
+  for (const [tableId, owner, columns] of sections) {
+    const rows: Record<string, unknown>[] = [];
+    let cursor = '';
+    for (;;) {
+      const page = await tables.listRows({ databaseId, tableId, total: false, queries: [
+        Query.equal(owner, user.$id), Query.lessThanEqual('$createdAt', createdAt),
+        Query.select(['$id', '$createdAt', '$updatedAt', ...columns]), Query.orderAsc('$id'),
+        Query.limit(100), ...(cursor ? [Query.cursorAfter(cursor)] : []),
+      ] });
+      for (const row of page.rows) {
+        rows.push(Object.fromEntries(['$id', '$createdAt', '$updatedAt', ...columns].map(key => [key, row[key]])));
+      }
+      if (page.rows.length < 100) break;
+      cursor = page.rows[page.rows.length - 1].$id;
+    }
+    records[tableId] = rows;
+  }
+  const content = JSON.stringify({ exportedAt: createdAt, profile: {
+    id: user.$id, name: user.name, email: user.email, createdAt: user.$createdAt,
+  }, records }, null, 2);
+  const name = `TownTap-${createdAt.replace(/[:.]/g, '-')}.json`;
+  if (Platform.OS === 'web') {
+    const url = URL.createObjectURL(new Blob([content], { type: 'application/json' }));
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+    return;
+  }
+  const fs = await import('expo-file-system/legacy');
+  if (Platform.OS === 'android') {
+    const directory = await fs.StorageAccessFramework.requestDirectoryPermissionsAsync();
+    if (!directory.granted) return;
+    const file = await fs.StorageAccessFramework.createFileAsync(directory.directoryUri, name, 'application/json');
+    await fs.writeAsStringAsync(file, content);
+    return;
+  }
+  if (!fs.cacheDirectory) throw new Error('Local file storage is unavailable.');
+  const file = fs.cacheDirectory + name;
+  try {
+    await fs.writeAsStringAsync(file, content);
+    await Share.share({ url: file });
+  } finally {
+    await fs.deleteAsync(file, { idempotent: true });
+  }
+}

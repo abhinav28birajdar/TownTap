@@ -33,8 +33,8 @@ jest.mock('expo-secure-store', () => mockSecureStore);
 jest.mock('expo-crypto', () => mockCrypto);
 
 // Mock Platform
-jest.mock('react-native/Libraries/Utilities/Platform', () => ({
-  OS: 'ios',
+jest.mock('react-native', () => ({
+  Platform: { OS: 'ios' },
 }));
 
 let securityService: typeof import('@/lib/security-service').securityService;
