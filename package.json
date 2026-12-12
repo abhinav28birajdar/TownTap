@@ -115,5 +115,8 @@
     "ts-node": "^10.9.2",
     "typescript": "~5.9.2"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "react-server-dom-webpack": "~19.0.9"
+  }
 }
