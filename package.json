@@ -117,6 +117,10 @@
   },
   "private": true,
   "overrides": {
+    "brace-expansion@^1.1.0": "1.1.22",
+    "@expo/metro-config": {
+      "postcss": "8.5.35"
+    },
     "react-native": "$react-native",
     "react-server-dom-webpack": "~19.0.9"
   }
