@@ -51,6 +51,7 @@ app-example
 
 # Local documentation, editor files and build artifacts
 *.[mM][dD]
+!/README.md
 .vscode/
 .idea/
 coverage/
