@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ScrollView, View } from 'react-native';
 import * as Location from 'expo-location';
 import DeliveryMap from './delivery-map';
-import { execute, type Business, type Category, type MarketRecord, type Offering, type Review } from './backend';
+import { execute, type Business, type Category, type MarketRecord, type Offering, type Review, type Row } from './backend';
 import { useConnection, useRow, useRows } from './realtime';
 import { Query } from './sdk';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction, type Payload } from './ui';
@@ -91,21 +91,28 @@ function Checkout({ offering, kind, close, completed, cart }: {
   const action = useAction();
   const service = kind === 'services';
   let requested = '';
+  let scheduleError = '';
   try {
     if (service && date && time) requested = appointmentTime(date, time);
-  } catch {
-    // The form reports incomplete or invalid input when submitted.
+  } catch (cause) {
+    scheduleError = cause instanceof Error ? cause.message : 'Check the date and time.';
   }
-  const schedule = useRow('availability', offering.businessId, service);
+  const schedule = useRow<Row & { version: string }>('availability', offering.businessId, service);
   const connection = useConnection();
   const availability = useQuery({
-    queryKey: ['availability', offering.$id, requested, schedule.data?.$updatedAt],
+    queryKey: ['availability', offering.$id, requested, schedule.data?.version],
     enabled: service && Boolean(requested) && connection !== 'offline',
     queryFn: () => execute<{ available: boolean }>('availability', { serviceId: offering.$id, startAt: requested }),
   });
   const submit = async () => {
     const record = await action.run(async (): Promise<{ action: string; input: Payload }> => {
-      if (service) return { action: 'book', input: { serviceId: offering.$id, startAt: appointmentTime(date, time) } };
+      if (service) {
+        if (!offering.durationMinutes) throw new Error('Service duration unavailable. Return to the business to refresh.');
+        return { action: 'book', input: {
+          serviceId: offering.$id, expectedPrice: offering.priceMinor,
+          expectedDuration: offering.durationMinutes, startAt: appointmentTime(date, time),
+        } };
+      }
       if (cart) return { action: 'order', input: {
         items: JSON.stringify(cart.map(line => ({ productId: line.offering.$id, quantity: line.quantity }))),
         expectedTotal: cart.reduce((sum, line) => sum + line.quantity * line.offering.priceMinor, 0),
@@ -138,10 +145,13 @@ function Checkout({ offering, kind, close, completed, cart }: {
         {suggestions.map(suggestion => <Button key={suggestion} label={suggestion} secondary onPress={() => { setAddress(suggestion); setSuggestions([]); }} />)}
       </>}
     </>}
-    {requested && connection !== 'offline' && <Copy>{availability.isFetching ? 'Checking availability…'
-      : availability.data?.available ? 'Time is available' : availability.data ? 'Time is already reserved' : 'Availability could not be checked'}</Copy>}
+    {scheduleError ? <Copy>{scheduleError}</Copy> : null}
+    {requested && connection !== 'offline' ? availability.isError && !availability.isFetching
+      ? <Button label="Retry availability check" secondary onPress={() => void availability.refetch()} />
+      : <Copy>{availability.isFetching ? 'Checking availability…'
+        : availability.data?.available ? 'Time is available' : 'Time is already reserved'}</Copy> : null}
     {action.feedback}
-    <Button label={service ? 'Request booking' : 'Place order'} disabled={action.busy || connection === 'offline' || availability.data?.available === false} onPress={() => void submit()} />
+    <Button label={service ? 'Request booking' : 'Place order'} disabled={action.busy || connection === 'offline' || (service && (!requested || availability.isFetching || availability.isError || !availability.data?.available))} onPress={() => void submit()} />
     <Button label="Back to business" secondary disabled={action.busy} onPress={close} />
   </Card>;
 }
@@ -150,36 +160,51 @@ export function BusinessDetail({ business, back, openRecord, signIn }: {
   signIn?: () => void;
   business: Business; back: () => void; openRecord: (row: MarketRecord, kind: 'bookings' | 'orders') => void;
 }) {
+  const profile = useRow<Business>('businesses', business.$id);
+  const current = profile.data ?? business;
   const idFilter = Query.equal('businessId', business.$id);
   const filters = [idFilter, Query.equal('active', true)];
   const services = useRows<Offering>('services', filters, true, idFilter);
   const products = useRows<Offering>('products', filters, true, idFilter);
   const reviews = useRows<Review>('reviews', [idFilter], true, idFilter);
-  const [selection, setSelection] = useState<{ offering: Offering; kind: 'services' | 'products' }>();
+  const [selectedId, setSelectedId] = useState<string>();
   const [cart, setCart] = useState<CartLine[]>([]);
   const [checkout, setCheckout] = useState(false);
   function changeQuantity(offering: Offering, by: number) {
     setCart(previous => {
-      const quantity = Math.min(offering.stock ?? 0, 100, (previous.find(line => line.offering.$id === offering.$id)?.quantity ?? 0) + by);
+      const previousQuantity = previous.find(line => line.offering.$id === offering.$id)?.quantity ?? 0;
+      const quantity = by < 0 ? previousQuantity + by : Math.min(offering.stock ?? 0, 100, previousQuantity + by);
       const remaining = previous.filter(line => line.offering.$id !== offering.$id);
       return quantity > 0 ? [...remaining, { offering, quantity }] : remaining;
     });
   }
   const favorite = useAction();
-  if (checkout && cart.length) return <Checkout offering={cart[0].offering} kind="products" cart={cart} close={() => setCheckout(false)}
+  const catalog = new Map(products.data?.pages.flatMap(page => page.rows.map(item => [item.$id, item] as const)));
+  const liveCart = cart.map(line => ({ ...line, offering: catalog.get(line.offering.$id) ?? line.offering }));
+  const shortage = liveCart.some(line => !catalog.has(line.offering.$id) || (line.offering.stock ?? 0) < line.quantity);
+  const selectedService = services.data?.pages.flatMap(page => page.rows).find(item => item.$id === selectedId);
+  if (profile.data === null) return <Card><Title>Business unavailable</Title><Button label="Back" onPress={back} /></Card>;
+  if (checkout && shortage) return <Card>
+    <Title>Stock changed</Title><Copy>Review the quantities in your cart before placing this order.</Copy>
+    <Button label="Review cart" onPress={() => setCheckout(false)} />
+  </Card>;
+  if (checkout && liveCart.length) return <Checkout offering={liveCart[0].offering} kind="products" cart={liveCart} close={() => setCheckout(false)}
     completed={row => { setCart([]); setCheckout(false); openRecord(row, 'orders'); }} />;
-  if (selection) return <Checkout {...selection} close={() => setSelection(undefined)}
-    completed={row => openRecord(row, selection.kind === 'services' ? 'bookings' : 'orders')} />;
+  if (selectedId && !selectedService) return <Card>
+    <Title>Service unavailable</Title><Button label="Back to business" onPress={() => setSelectedId(undefined)} />
+  </Card>;
+  if (selectedService) return <Checkout kind="services" offering={selectedService} close={() => setSelectedId(undefined)}
+    completed={row => openRecord(row, 'bookings')} />;
   return <>
     <Button label="Back to discovery" secondary onPress={back} />
-    <Card><Title>{business.name}</Title><Copy>{business.description}</Copy></Card>
-    {business.latitude != null && business.longitude != null && <DeliveryMap longitude={business.longitude} latitude={business.latitude} />}
+    <Card><Title>{current.name}</Title><Copy>{current.description}</Copy></Card>
+    {current.latitude != null && current.longitude != null && <DeliveryMap longitude={current.longitude} latitude={current.latitude} />}
     {!signIn && <View style={styles.field}><Button secondary label="Save business" disabled={favorite.busy}
       onPress={() => void favorite.send('setFavorite', { businessId: business.$id, saved: true }, 'Added to saved businesses.')} />{favorite.feedback}</View>}
     <Subtitle>Services</Subtitle>
     <Rows query={services} empty="No bookable services." render={offering => <Card>
       <Subtitle>{offering.name}</Subtitle><Copy>{price(offering.priceMinor)} · {offering.durationMinutes} min</Copy>
-      <Button label={signIn ? 'Sign in to book' : 'Book service'} onPress={signIn ?? (() => setSelection({ offering, kind: 'services' }))} />
+      <Button label={signIn ? 'Sign in to book' : 'Book service'} onPress={signIn ?? (() => setSelectedId(offering.$id))} />
     </Card>} />
     <Subtitle>Products</Subtitle>
     <Rows query={products} empty="No products listed." render={offering => <Card>
@@ -188,10 +213,12 @@ export function BusinessDetail({ business, back, openRecord, signIn }: {
         onPress={signIn ?? (() => changeQuantity(offering, 1))} />
     </Card>} />
     {cart.length > 0 && <Card><Subtitle>Your cart</Subtitle>
-      {cart.map(line => <View key={line.offering.$id} style={styles.field}><Copy>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>
+      {liveCart.map(line => <View key={line.offering.$id} style={styles.field}><Copy>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>
+        {!catalog.has(line.offering.$id) ? <Copy>Listing unavailable</Copy> :
+          (line.offering.stock ?? 0) < line.quantity && <Copy>Only {line.offering.stock} available</Copy>}
         <View style={styles.row}><Button secondary label="Remove one" onPress={() => changeQuantity(line.offering, -1)} />
-          <Button secondary label="Add one" disabled={line.quantity >= Math.min(100, line.offering.stock ?? 0)} onPress={() => changeQuantity(line.offering, 1)} /></View></View>)}
-      <Button label="Review order" onPress={() => setCheckout(true)} /></Card>}
+          <Button secondary label="Add one" disabled={!catalog.has(line.offering.$id) || line.quantity >= Math.min(100, line.offering.stock ?? 0)} onPress={() => changeQuantity(line.offering, 1)} /></View></View>)}
+      <Button label="Review order" disabled={shortage} onPress={() => setCheckout(true)} /></Card>}
     <Subtitle>Verified purchase reviews</Subtitle>
     <Rows query={reviews} empty="No reviews yet." render={review => <Card><Subtitle>{review.rating} / 5</Subtitle><Copy>{review.body}</Copy></Card>} />
   </>;

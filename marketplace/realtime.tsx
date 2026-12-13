@@ -1,64 +1,84 @@
 import NetInfo from '@react-native-community/netinfo';
 import { onlineManager, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, useContext, useEffect, useState, type PropsWithChildren } from 'react';
+import { createContext, useCallback, useContext, useEffect, useState, type PropsWithChildren } from 'react';
 import { AppState } from 'react-native';
 import { client, databaseId, execute, tables, type MarketRecord, type RecordKind, type Row } from './backend';
 import { Channel, Query, Realtime } from './sdk';
 
 type Connection = 'connecting' | 'live' | 'offline' | 'reconnecting';
-const Context = createContext<{ realtime: Realtime; connection: Connection } | null>(null);
+const Context = createContext<{ realtime: Realtime | null; connection: Connection; retry: () => void } | null>(null);
 const pageSize = 25;
 
-export function RealtimeProvider({ children }: PropsWithChildren) {
-  const [realtime] = useState(() => new Realtime(client));
+export function RealtimeProvider({ children, refreshAccount }: PropsWithChildren<{ refreshAccount?: () => Promise<void> }>) {
+  const [realtime, setRealtime] = useState<Realtime | null>(null);
   const [connection, setConnection] = useState<Connection>('connecting');
+  const [online, setOnline] = useState(true);
+  const [foreground, setForeground] = useState(AppState.currentState !== 'background');
+  const [attempt, setAttempt] = useState(0);
   const query = useQueryClient();
+  const retry = useCallback(() => setConnection('reconnecting'), []);
+
   useEffect(() => {
+    const remove = NetInfo.addEventListener(state => {
+      const connected = state.isConnected !== false && state.isInternetReachable !== false;
+      onlineManager.setOnline(connected);
+      setOnline(connected);
+    });
+    const listener = AppState.addEventListener('change', state => setForeground(state !== 'background'));
+    return () => {
+      remove();
+      listener.remove();
+      onlineManager.setOnline(true);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!online || !foreground) {
+      setRealtime(null);
+      setConnection(online ? 'reconnecting' : 'offline');
+      return;
+    }
+    const socket = new Realtime(client);
     let active = true;
-    let online = true;
-    let opened = false;
-    const refresh = () => {
-      if (active) void query.invalidateQueries({ refetchType: 'active' });
-    };
-    realtime.onOpen(() => {
+    setConnection(attempt ? 'reconnecting' : 'connecting');
+    socket.onOpen(() => {
       if (!active) return;
-      if (online) setConnection('live');
-      if (opened) refresh();
-      opened = true;
+      setConnection('live');
+      void refreshAccount?.().catch(() => {});
+      void query.invalidateQueries({ refetchType: 'active' });
     });
-    const disconnected = () => {
-      if (active) setConnection(online ? 'reconnecting' : 'offline');
-    };
-    realtime.onClose(disconnected);
-    realtime.onError(disconnected);
-    const removeNetListener = NetInfo.addEventListener(state => {
-      const previous = online;
-      online = state.isConnected !== false && state.isInternetReachable !== false;
-      onlineManager.setOnline(online);
-      if (!online) setConnection('offline');
-      else if (!previous) {
-        setConnection('reconnecting');
-        refresh();
-      }
-    });
-    const appState = AppState.addEventListener('change', state => {
-      if (state === 'active') refresh();
-    });
+    const disconnected = () => { if (active) retry(); };
+    socket.onClose(disconnected);
+    socket.onError(disconnected);
+    if (refreshAccount) {
+      void socket.subscribe(Channel.account(), () => {
+        if (active) void refreshAccount().catch(() => {});
+      }).catch(disconnected);
+    }
+    setRealtime(socket);
     return () => {
       active = false;
-      removeNetListener();
-      appState.remove();
-      onlineManager.setOnline(true);
-      void realtime.disconnect();
+      void socket.disconnect().catch(() => {});
     };
-  }, [query, realtime]);
-  return <Context.Provider value={{ realtime, connection }}>{children}</Context.Provider>;
+  }, [attempt, foreground, online, query, refreshAccount, retry]);
+
+  useEffect(() => {
+    if (!online || !foreground || connection === 'live') return;
+    // Allow SDK reconnects first. Replace a stalled socket and sync active views over HTTPS.
+    const timer = setTimeout(() => {
+      void query.invalidateQueries({ refetchType: 'active' });
+      setAttempt(value => value + 1);
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [attempt, connection, foreground, online, query]);
+
+  return <Context.Provider value={{ realtime, connection, retry }}>{children}</Context.Provider>;
 }
 
 export const useConnection = () => useContext(Context)?.connection;
 
 export function useInvalidation(table: string, rowId?: string, enabled = true, filter?: string) {
-  const realtime = useContext(Context)?.realtime;
+  const { realtime, retry } = useContext(Context) ?? {};
   const query = useQueryClient();
   useEffect(() => {
     if (!realtime || !enabled) return;
@@ -68,7 +88,10 @@ export function useInvalidation(table: string, rowId?: string, enabled = true, f
     const channel = Channel.tablesdb(databaseId).table(table).row(rowId);
     const invalidate = () => {
       void query.invalidateQueries({ queryKey: ['rows', table] });
-      if (table === 'bookings' || table === 'orders') void query.invalidateQueries({ queryKey: ['managed', table] });
+      if (table === 'bookings' || table === 'orders') {
+        void query.invalidateQueries({ queryKey: ['managed', table] });
+        void query.invalidateQueries({ queryKey: ['managed', 'activity'] });
+      }
       if (table === 'business_updates') void query.invalidateQueries({ queryKey: ['managed'] });
     };
     void realtime.subscribe(channel, () => {
@@ -80,14 +103,14 @@ export function useInvalidation(table: string, rowId?: string, enabled = true, f
       if (cancelled) void close().catch(() => {});
       else invalidate();
     }).catch(() => {
-      if (!cancelled) invalidate();
+      if (!cancelled) { retry?.(); invalidate(); }
     });
     return () => {
       cancelled = true;
       clearTimeout(debounce);
       if (close) void close().catch(() => {});
     };
-  }, [enabled, query, realtime, rowId, table, filter]);
+  }, [enabled, query, realtime, retry, rowId, table, filter]);
 }
 
 export function useRows<T extends Row>(tableId: string, filters: string[] = [], enabled = true, realtimeFilter?: string) {

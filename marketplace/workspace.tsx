@@ -130,15 +130,18 @@ function Manage({ businessId, role, open }: { businessId: string; role: 'owner' 
       {role === 'owner' && <Button label="Team" secondary={view !== 'team'} onPress={() => setView('team')} />}
     </View>
     {view === 'requests' ? <BusinessQueue businessId={businessId} open={open} />
-      : view === 'activity' ? <BusinessActivity businessId={businessId} />
+      : view === 'activity' ? <BusinessActivity businessId={businessId} owner={role === 'owner'} />
       : view === 'profile' ? profile.data ? <BusinessProfile key={profile.data.$id} business={profile.data} />
         : profile.isError ? <Button secondary label="Retry loading business" onPress={() => void profile.refetch()} /> : <Copy>Loading profile…</Copy>
       : view === 'listings' ? <OfferingManager businessId={businessId} /> : <Team businessId={businessId} />}
   </>;
 }
 
-function BusinessActivity({ businessId }: { businessId: string }) {
-  useInvalidation('business_updates', undefined, true, Query.equal('businessId', businessId));
+function BusinessActivity({ businessId, owner }: { businessId: string; owner: boolean }) {
+  const filter = Query.equal('businessId', businessId);
+  useInvalidation('bookings', undefined, owner, filter);
+  useInvalidation('orders', undefined, owner, filter);
+  useInvalidation('business_updates', undefined, !owner, filter);
   const summary = useQuery({ queryKey: ['managed', 'activity', businessId], queryFn: () =>
     execute<{ bookings: number; orders: number; completedBookings: number; completedOrders: number }>('businessSummary', { businessId }) });
   return <Card><Title>Business activity</Title><Copy>Requests received in the last 30 days</Copy>
@@ -316,6 +319,13 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       () => active).then(cleanup => { if (active) remove = cleanup; else cleanup?.(); }).catch(() => {});
     return () => { active = false; remove?.(); };
   }, []);
+  const recipient = Query.equal('userId', user.$id);
+  useInvalidation('notifications', undefined, section !== 'Notifications' || Boolean(record || business), recipient);
+  const unread = useQuery({
+    queryKey: ['rows', 'notifications', 'unread', user.$id],
+    queryFn: async () => (await tables.listRows({ databaseId, tableId: 'notifications', total: true,
+      queries: [recipient, Query.equal('read', false), Query.select(['$id']), Query.limit(1)] })).total,
+  });
   const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') ? ['Approvals' as const] : [])];
   const open: OpenRecord = (row, kind, businessMode = false) => setRecord({ row, kind, businessMode });
   return <>
@@ -325,7 +335,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
         style={[styles.navItem, section === item && styles.navSelected]} onPress={() => {
       setSection(item); setRecord(undefined); setBusiness(undefined);
     }}><Ionicons name={sectionIcons[item]} size={22} color={section === item ? colors.white : colors.navy} />
-      <Text style={[styles.label, section === item && styles.navText]}>{item}</Text></Pressable>)}</ScrollView>
+      <Text style={[styles.label, section === item && styles.navText]}>{item}{item === 'Notifications' && unread.data ? ' (' + unread.data + ')' : ''}</Text></Pressable>)}</ScrollView>
     {record ? <RecordDetail initial={record.row} kind={record.kind} businessMode={record.businessMode} uid={user.$id} back={() => setRecord(undefined)} />
       : business ? <BusinessDetail business={business} back={() => setBusiness(undefined)} openRecord={open} />
         : section === 'Discover' ? <Discover open={setBusiness} />

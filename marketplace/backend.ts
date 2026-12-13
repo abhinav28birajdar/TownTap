@@ -1,7 +1,9 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { cloudSettings } from './cloud-settings';
 import type { Models } from 'react-native-appwrite';
-import { Account, defaultAccountCallback, ExecutionMethod, Functions, newClient, TablesDB } from './sdk';
+import { Account, defaultAccountCallback, ExecutionMethod, Functions, newClient, Query, TablesDB } from './sdk';
 
-const endpoint = process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT?.trim();
+const endpoint = process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT?.trim().replace(/\/$/, '');
 const project = process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID?.trim();
 export const databaseId = process.env.EXPO_PUBLIC_APPWRITE_DATABASE_ID || 'marketplace';
 const functionId = process.env.EXPO_PUBLIC_APPWRITE_API_FUNCTION_ID || 'marketplace-api';
@@ -17,11 +19,48 @@ function validEndpoint(url: string) {
   }
 }
 
-export const configured = Boolean(endpoint && project && validEndpoint(endpoint));
+export let configured = Boolean(endpoint && project && validEndpoint(endpoint));
 export const client = configured ? newClient().setEndpoint(endpoint!).setProject(project!) : newClient();
 export const account = new Account(client);
 export const tables = new TablesDB(client);
 const functions = new Functions(client);
+
+const settingsKey = 'towntap.cloud.v1';
+
+export function catalogKey() {
+  return ['towntap.catalog.1', client.config.endpoint, client.config.project, databaseId].join('|');
+}
+
+function activate(settings: ReturnType<typeof cloudSettings>) {
+  client.setEndpoint(settings.endpoint).setProject(settings.project);
+  configured = true;
+}
+
+export async function restoreCloud() {
+  if (configured) return;
+  try {
+    const stored = await AsyncStorage.getItem(settingsKey);
+    if (stored && !configured) {
+      const settings = JSON.parse(stored);
+      activate(cloudSettings(settings.endpoint, settings.project));
+    }
+  } catch {
+    // Missing or invalid local settings return to first-run setup.
+  }
+}
+
+export async function connectCloud(url: string, projectId: string) {
+  if (configured) throw new Error('TownTap is already connected.');
+  const settings = cloudSettings(url, projectId);
+  const probe = new TablesDB(newClient().setEndpoint(settings.endpoint).setProject(settings.project));
+  try {
+    await probe.listRows({ databaseId, tableId: 'categories', total: false, queries: [Query.limit(1), Query.select(['$id'])] });
+  } catch {
+    throw new Error('Cannot read the TownTap catalog. Check connectivity, project settings, platform registration and schema deployment.');
+  }
+  await AsyncStorage.setItem(settingsKey, JSON.stringify(settings));
+  activate(settings);
+}
 
 export class MarketplaceError extends Error {
   constructor(message: string, readonly code: number) {
@@ -64,7 +103,7 @@ export type MarketRecord = Row & {
   items?: string; quantity?: number;
 };
 export type Refund = Row & { amountMinor: number; reason: string; status: 'requested' | 'approved' | 'declined'; decisionNote?: string };
-export type Message = Row & { threadId: string; senderId: string; body: string };
+export type Message = Row & { threadId: string; senderId: string; body: string; readAt?: string };
 export type Location = Row & { latitude: number; longitude: number; recordedAt: string };
 export type Notice = Row & { body: string; read: boolean };
 export type Review = Row & { rating: number; body: string };

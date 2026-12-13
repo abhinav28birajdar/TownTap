@@ -6,6 +6,7 @@ import { appointmentTime, ScheduleFields } from './discovery';
 import DeliveryMap from './delivery-map';
 import { activeBackgroundOrder, backgroundSupported, startBackgroundSharing, stopBackgroundSharing } from './delivery-task';
 import { useConnection, useManagedRecord, useRow, useRows } from './realtime';
+import { useChatActivity } from './chat-activity';
 import { Query } from './sdk';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
 
@@ -38,18 +39,23 @@ function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind
   const filter = Query.equal('threadId', row.$id);
   const messages = useRows<Message>('messages', [filter], true, filter);
   const [body, setBody] = useState('');
+  const { peerStatus, typing } = useChatActivity(row, uid, kind);
   const [editing, setEditing] = useState('');
   const [deleting, setDeleting] = useState('');
   const action = useAction();
   const send = async () => {
     const result = editing ? await action.send('editMessage', { messageId: editing, body }, '')
       : await action.send('message', { kind, recordId: row.$id, body }, '');
-    if (result) { setBody(''); setEditing(''); }
+    if (result) { typing(false); setBody(''); setEditing(''); }
   };
   return <>
     <Subtitle>Messages</Subtitle>
+    {peerStatus && <Copy>{peerStatus}</Copy>}
     <Card>
-      <Field label="Message" value={body} onChangeText={setBody} maxLength={2000} multiline />
+      <Field label="Message" value={body} editable={!action.busy} onChangeText={value => {
+        setBody(value);
+        typing(Boolean(value.trim()));
+      }} onBlur={() => typing(false)} maxLength={2000} multiline />
       <Button label={editing ? 'Save edited message' : 'Send message'} onPress={() => void send()} disabled={!body.trim() || action.busy} />
       {editing && <Button secondary label="Cancel edit" onPress={() => { setBody(''); setEditing(''); }} />}
       {action.feedback}
@@ -57,6 +63,9 @@ function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind
     <Rows query={messages} empty="No messages in this conversation." render={message => <Card>
       <Subtitle>{message.senderId === uid ? 'You' : row.customerId === uid ? 'Business' : 'Customer'}</Subtitle>
       <Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
+      {message.senderId === uid ? <Copy>{message.readAt ? 'Read' : 'Sent'}</Copy> :
+        !message.readAt && <Button secondary label="Mark message as read" disabled={action.busy} onPress={() =>
+          void action.send('readMessage', { kind, recordId: row.$id, messageId: message.$id, revision: message.$updatedAt }, '')} />}
       {message.senderId === uid && <View style={styles.row}>
         <Button secondary label="Edit" disabled={action.busy} onPress={() => { setEditing(message.$id); setBody(message.body); setDeleting(''); }} />
         <Button secondary label={deleting === message.$id ? 'Confirm deletion' : 'Delete'} disabled={action.busy} onPress={() => {
@@ -72,6 +81,11 @@ function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind
 }
 
 function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolean }) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
   const position = useRow<Location>('live_locations', orderId);
   const [sharing, setSharing] = useState(false);
   const [background, setBackground] = useState(false);
@@ -110,6 +124,8 @@ function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolea
   return <Card>
     <Subtitle>Delivery location</Subtitle>
     {position.data ? <>
+      {(offline || position.error || now - Date.parse(position.data.recordedAt) > 90000) &&
+        <Copy>Last known location. Waiting for a fresh GPS update.</Copy>}
       <DeliveryMap longitude={position.data.longitude} latitude={position.data.latitude} />
       <Copy>{position.data.latitude.toFixed(5)}, {position.data.longitude.toFixed(5)}</Copy>
       <Copy>Updated {new Date(position.data.recordedAt).toLocaleString()}</Copy>

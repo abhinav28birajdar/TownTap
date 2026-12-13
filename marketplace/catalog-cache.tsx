@@ -1,11 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { dehydrate, hydrate, useQueryClient, type DehydratedState } from '@tanstack/react-query';
 import { useEffect } from 'react';
+import { catalogKey } from './backend';
 
 const publicTables = new Set(['categories', 'businesses', 'products', 'services', 'reviews']);
 const lifetime = 24 * 60 * 60 * 1000;
-const key = ['towntap.catalog.1', process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT,
-  process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID, process.env.EXPO_PUBLIC_APPWRITE_DATABASE_ID || 'marketplace'].join('|');
 
 export function CatalogCache() {
   const client = useQueryClient();
@@ -15,7 +14,7 @@ export function CatalogCache() {
     let remove: (() => void) | undefined;
     const cache = client.getQueryCache();
     async function start() {
-      if (!process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID) return;
+      const key = catalogKey();
       try {
         const saved = await AsyncStorage.getItem(key);
         if (active && saved) {

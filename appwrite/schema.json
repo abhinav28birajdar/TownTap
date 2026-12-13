@@ -51,8 +51,12 @@
     "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "items": "string:8192?", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "cashReceivedAt": "datetime?", "cashReceivedBy": "string:36?", "deliveryAddress": "string:500?", "deliveryId": "string:36?", "version": "string:36?"},
     "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"], "delivery": ["key", "deliveryId"]}
   },
+  "chat_activity": {
+    "columns": {"threadId": "string:36", "userId": "string:36", "typing": "boolean"},
+    "indexes": {"participant": ["key", "threadId", "userId"]}
+  },
   "messages": {
-    "columns": {"threadId": "string:36", "senderId": "string:36", "body": "string:2000"},
+    "columns": {"threadId": "string:36", "senderId": "string:36", "body": "string:2000", "readAt": "datetime?"},
     "indexes": {"thread": ["key", "threadId"]}
   },
   "live_locations": {

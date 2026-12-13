@@ -21,6 +21,11 @@ export default async function worker({ req, res, error }) {
     }
     await drainPush(db, databaseId);
     const now = Date.now();
+    // Filter on the current server timestamp so a resumed conversation survives cleanup.
+    const expired = await db.deleteRows({ databaseId, tableId: 'chat_activity', queries: [
+      Query.lessThan('$updatedAt', new Date(now - 10 * 60000).toISOString()), Query.limit(100),
+    ] });
+    removed += expired.total;
     for (const [tableId, cutoffColumn, cutoff] of [
       ['rate_windows', 'expiresAt', now],
       ['slot_locks', 'startAt', now - 24 * 60 * 60 * 1000],

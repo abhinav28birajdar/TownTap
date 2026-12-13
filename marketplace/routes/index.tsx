@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
@@ -18,7 +18,7 @@ type User = Models.User<Models.Preferences>;
 type AuthMode = 'sign-in' | 'register' | 'recovery' | 'otp';
 
 function Authentication({ refresh }: { refresh: () => Promise<void> }) {
-  const [mode, setMode] = useState<AuthMode>('sign-in');
+  const [mode, setMode] = useState<AuthMode>(callbackUrl ? 'sign-in' : 'otp');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -59,7 +59,7 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
     {action.feedback}
     <Button label={labels[mode]} disabled={action.busy} onPress={submit} />
     <View style={styles.row}>
-      {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode).map(item =>
+      {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode && (callbackUrl || item === 'otp' || item === 'sign-in')).map(item =>
         <Button key={item} secondary disabled={action.busy} label={item === 'recovery' ? 'Forgot password' : item === 'otp' ? 'Use email code' : labels[item]} onPress={() => { setMode(item); setOtpId(''); setCode(''); setPassword(''); }} />)}
     </View>
   </Card>;
@@ -69,49 +69,55 @@ function Verification({ refresh, logout }: { refresh: () => Promise<void>; logou
   const action = useAction();
   return <Card>
     <Title>Verify your email</Title>
-    <Copy>Open the verification link from Appwrite, then return to TownTap to refresh your account.</Copy>
-    <Button label="Send verification email" disabled={action.busy} onPress={() => void action.run(async () => {
+    <Copy>{callbackUrl ? 'Open your email verification link, then refresh your account.' : 'Sign out and use an email code to verify this address.'}</Copy>
+    {callbackUrl && <Button label="Send verification email" disabled={action.busy} onPress={() => void action.run(async () => {
       if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email verification.');
       const url = new URL(callbackUrl);
       url.searchParams.set('flow', 'verify');
       await account.createVerification({ url: url.toString() });
-    }, 'Verification email requested.')} />
+    }, 'Verification email requested.')} />}
     <Button label="Refresh account" secondary disabled={action.busy} onPress={() => void action.run(refresh)} />
     <Button label="Sign out" secondary disabled={action.busy} onPress={() => void action.run(logout)} />
     {action.feedback}
   </Card>;
 }
 
-function AccountSession({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
+function AccountSession({ user, logout, refreshAccount }: { user: User; refreshAccount: () => Promise<void>; logout: (all?: boolean) => Promise<void> }) {
   const [query] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10000, retry: 1 } } }));
   useEffect(() => () => query.clear(), [query]);
-  return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
+  return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider refreshAccount={refreshAccount}><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
 }
 
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(configured);
   const [sessionError, setSessionError] = useState(false);
-  const refresh = useCallback(async () => {
+  const sessionRevision = useRef(0);
+  const refresh = useCallback(async (quiet = false) => {
+    const revision = ++sessionRevision.current;
     try {
-      setUser(await account.get());
+      const current = await account.get();
+      if (revision !== sessionRevision.current) return;
+      setUser(current);
       setSessionError(false);
     } catch (cause) {
+      if (revision !== sessionRevision.current) return;
       if ((cause as { code?: number }).code === 401) {
         void stopBackgroundSharing().catch(() => {});
         setUser(null);
         setSessionError(false);
-      } else {
+      } else if (!quiet) {
         setSessionError(true);
         throw cause;
       }
     } finally {
-      setLoading(false);
+      if (revision === sessionRevision.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     if (configured) void refresh().catch(() => {});
   }, [refresh]);
+  const refreshAccount = useCallback(() => refresh(true), [refresh]);
   const logout = async (all = false) => {
     try {
       if (all && user?.emailVerification) await execute('disableAllPush');
@@ -124,6 +130,7 @@ export default function Home() {
     try {
       await stopBackgroundSharing();
     } finally {
+      sessionRevision.current++;
       setUser(null);
     }
   };
@@ -134,11 +141,10 @@ export default function Home() {
         <View style={header.wordmark}><Text style={header.brand}>TownTap</Text>
           <Text style={header.description}>Local shops &amp; services</Text></View>
       </LinearGradient>
-      {!configured ? <Card><Title>Connect TownTap</Title><Copy>Set EXPO_PUBLIC_APPWRITE_ENDPOINT and EXPO_PUBLIC_APPWRITE_PROJECT_ID, then restart Expo.</Copy></Card>
-        : loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
+      {loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
           : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} />
             <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
-            : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} />
+            : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} refreshAccount={refreshAccount} />
               : user ? <Verification refresh={refresh} logout={logout} /> : <>
                 <Authentication refresh={refresh} />
                 <Button secondary label="Explore as a guest" onPress={() => router.push('/explore')} />

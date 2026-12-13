@@ -66,6 +66,19 @@ export function slotId(businessId, time) {
   return stableId('slot', businessId, time);
 }
 
+export function conversationPeer(row, uid) {
+  requireValue(uid === row.customerId || uid === row.ownerId, 'This conversation is private.', 403);
+  return uid === row.customerId ? row.ownerId : row.customerId;
+}
+
+export function canReadMessage(row, message, uid, revision) {
+  const peer = conversationPeer(row, uid);
+  requireValue(message.threadId === row.$id && message.senderId === peer && uid !== peer, 'Only the recipient can acknowledge a message.', 403);
+  if (message.readAt) return false;
+  requireValue(revision === message.$updatedAt, 'The message changed. Refresh before marking it read.', 409);
+  return true;
+}
+
 export function refundAmount(row, uid) {
   requireValue(row.customerId === uid, 'Only the purchaser can request a refund.', 403);
   requireValue(row.cashReceivedAt && row.status === 'completed', 'A confirmed cash receipt is required.', 409);

@@ -2,7 +2,7 @@ import * as GPS from 'expo-location';
 import * as SecureStore from 'expo-secure-store';
 import * as TaskManager from 'expo-task-manager';
 import { Platform } from 'react-native';
-import { configured, execute } from './backend';
+import { configured, execute, restoreCloud } from './backend';
 
 const task = 'towntap-delivery-location';
 const storageKey = 'towntap.activeDelivery';
@@ -46,7 +46,9 @@ export async function startBackgroundSharing(orderId: string) {
 
 if (backgroundSupported) {
   TaskManager.defineTask<{ locations: GPS.LocationObject[] }>(task, async ({ data, error }) => {
-    if (!configured || error || !data?.locations.length) return;
+    if (error || !data?.locations.length) return;
+    await restoreCloud();
+    if (!configured) return;
     const orderId = await activeBackgroundOrder();
     if (!orderId) return;
     const latest = data.locations.at(-1)!;

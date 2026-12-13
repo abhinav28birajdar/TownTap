@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canAcknowledgeCash, canTransition, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+import { canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -195,12 +195,37 @@ export default async function marketplace({ req, res, error }) {
         result = { bookings, orders, completedBookings, completedOrders };
         break;
       }
+      case 'chatActivity': {
+        const row = await get(recordTable(), id(input.recordId));
+        const peer = conversationPeer(row, uid);
+        requireValue(typeof input.typing === 'boolean', 'Invalid typing status.');
+        await db.upsertRow({
+          ...keyFor('chat_activity', stableId('chat', row.$id, uid)),
+          data: { threadId: row.$id, userId: uid, typing: input.typing },
+          permissions: read(uid, peer),
+        });
+        result = true;
+        break;
+      }
+      case 'readMessage': {
+        result = await transaction(async tx => {
+          const row = await get(recordTable(), id(input.recordId), tx);
+          const message = await get('messages', id(input.messageId), tx);
+          if (!canReadMessage(row, message, uid, input.revision)) return message;
+          await guardRecord({ $id: message.$id, version: message.$updatedAt }, tx);
+          return update('messages', message.$id, { readAt: new Date().toISOString() }, tx);
+        });
+        break;
+      }
       case 'editMessage':
       case 'deleteMessage': {
         result = await transaction(async tx => {
           const message = await get('messages', id(input.messageId), tx);
           requireValue(message.senderId === uid, 'Only the sender can change this message.', 403);
-          if (input.action === 'editMessage') return update('messages', message.$id, { body: text(input.body, 'message', 2000) }, tx);
+          await guardRecord({ $id: message.$id, version: message.$updatedAt }, tx);
+          if (input.action === 'editMessage') return update('messages', message.$id, {
+            body: text(input.body, 'message', 2000), readAt: null,
+          }, tx);
           await remove('messages', message.$id, tx);
           return true;
         });
@@ -352,6 +377,9 @@ export default async function marketplace({ req, res, error }) {
           requireValue(service.active, 'This service is unavailable.', 409);
           const business = await get('business_private', service.businessId, tx);
           requireValue(business.status === 'approved', 'This business is unavailable.', 409);
+          requireValue((input.expectedPrice === undefined || input.expectedPrice === service.priceMinor) &&
+            (input.expectedDuration === undefined || input.expectedDuration === service.durationMinutes),
+            'The service changed. Return to the business and review the updated price and duration.', 409);
           await lockSlots(rowId, business.$id, input.startAt, service.durationMinutes, tx);
           const row = await create('bookings', rowId, {
             businessId: business.$id, customerId: uid, ownerId: business.ownerId, serviceId: service.$id,
@@ -560,8 +588,8 @@ export default async function marketplace({ req, res, error }) {
         const table = recordTable();
         result = await once(input.action, 'messages', async (rowId, tx) => {
           const row = await get(table, id(input.recordId), tx);
-          requireValue([row.customerId, row.ownerId].includes(uid), 'This conversation is private.', 403);
-            await notification(uid === row.ownerId ? row.customerId : row.ownerId, row.$id, 'New conversation message.', tx);
+          const peer = conversationPeer(row, uid);
+          await notification(peer, row.$id, 'New conversation message.', tx);
           return create('messages', rowId, { threadId: row.$id, senderId: uid, body: text(input.body, 'Message', 2000) }, read(row.customerId, row.ownerId), tx);
         });
         break;
