@@ -48,3 +48,25 @@ app-example
 # generated native folders
 /ios
 /android
+
+# Local documentation, editor files and build artifacts
+*.[mM][dD]
+.vscode/
+.idea/
+coverage/
+*.log
+*.apk
+*.aab
+*.ipa
+*.apks
+*.xcarchive/
+*.dSYM/
+*.xcuserstate
+*.pfx
+*.cer
+*.provisionprofile
+GoogleService-Info.plist
+credentials.json
+keystore.properties
+/release/
+/artifacts/
