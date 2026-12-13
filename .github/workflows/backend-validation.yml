@@ -2,49 +2,77 @@ name: Appwrite staging validation
 on:
   workflow_dispatch:
     inputs:
-      start_at:
-        description: Unoccupied future 15-minute UTC boundary in the isolated staging service
+      suite:
+        description: Select an isolated staging operation
         required: true
+        type: choice
+        default: realtime
+        options:
+          - realtime
+          - bookings
+          - cash
+          - provision
+      start_at:
+        description: For bookings only, supply a free 15-minute UTC boundary in the future
+        required: false
         type: string
 permissions:
   contents: read
+concurrency:
+  group: towntap-isolated-staging
+  cancel-in-progress: false
 jobs:
-  staging:
+  verify:
     environment: staging
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 30
     env:
-      TOWNTAP_RUN_STAGING: '1'
       TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
       TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
-      TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
-      TOWNTAP_TEST_CUSTOMER_SESSIONS: ${{ secrets.APPWRITE_STAGING_CUSTOMER_SESSIONS }}
-      TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+      TOWNTAP_TEST_PRODUCTION_ID: ${{ vars.APPWRITE_PROJECT_ID }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+      - name: Require an isolated Appwrite Cloud project
+        run: node --input-type=module -e "import { stagingProject } from './scripts/staging-project.mjs'; stagingProject()"
       - run: npm ci --prefix appwrite/functions/marketplace-api
-      - run: node --test tests/marketplace/staging.test.mjs
-  realtime:
-    environment: staging
-    runs-on: ubuntu-latest
-    timeout-minutes: 8
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
+      - name: Provision staging schema, categories and functions
+        if: inputs.suite == 'provision'
+        env:
+          APPWRITE_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
+          APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
+          APPWRITE_SERVER_API_KEY: ${{ secrets.APPWRITE_STAGING_SERVER_API_KEY }}
+        run: |
+          node scripts/setup-appwrite.ts --apply
+          node scripts/seed-categories.ts --apply
+          node scripts/deploy-appwrite.ts
+      - name: Verify booking concurrency
+        if: inputs.suite == 'bookings'
+        env:
+          TOWNTAP_RUN_STAGING: '1'
+          TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
+          TOWNTAP_TEST_CUSTOMER_SESSIONS: ${{ secrets.APPWRITE_STAGING_CUSTOMER_SESSIONS }}
+          TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+        run: node --test tests/marketplace/staging.test.mjs
+      - name: Verify cash receipts and refund decisions
+        if: inputs.suite == 'cash'
+        env:
+          TOWNTAP_RUN_CASH_STAGING: '1'
+          TOWNTAP_CASH_FIXTURE_PROJECT_ID: ${{ vars.APPWRITE_CASH_FIXTURE_PROJECT_ID }}
+          TOWNTAP_TEST_COMPLETED_CASH_ORDER: ${{ vars.APPWRITE_STAGING_CASH_ORDER }}
+          TOWNTAP_TEST_CASH_CUSTOMER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_CUSTOMER_SESSION }}
+          TOWNTAP_TEST_CASH_OUTSIDER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OUTSIDER_SESSION }}
+          TOWNTAP_TEST_CASH_COLLECTOR_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_COLLECTOR_SESSION }}
+          TOWNTAP_TEST_CASH_OWNER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OWNER_SESSION }}
+        run: node --test tests/marketplace/cash-staging.test.mjs
       - run: npm ci
-      - run: npm run appwrite:install
+        if: inputs.suite == 'realtime'
       - name: Verify chat with independent staging sessions
+        if: inputs.suite == 'realtime'
         env:
           TOWNTAP_RUN_CHAT_STAGING: '1'
-          TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
-          TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
-          TOWNTAP_TEST_PRODUCTION_ID: ${{ vars.APPWRITE_PROJECT_ID }}
           TOWNTAP_TEST_CHAT_ORDER: ${{ vars.APPWRITE_STAGING_CHAT_ORDER }}
           TOWNTAP_TEST_CHAT_SESSIONS: ${{ secrets.APPWRITE_STAGING_CHAT_SESSIONS }}
         run: node --test tests/marketplace/chat-staging.test.mjs

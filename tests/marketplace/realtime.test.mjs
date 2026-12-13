@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { cloudSettings } from '../../marketplace/cloud-settings.ts';
+import { stagingProject } from '../../scripts/staging-project.mjs';
 import { canReadMessage, conversationPeer } from '../../appwrite/functions/marketplace-api/domain.mjs';
 
 test('first-run settings require a public Appwrite Cloud endpoint and project ID', () => {
@@ -11,6 +12,14 @@ test('first-run settings require a public Appwrite Cloud endpoint and project ID
     assert.throws(() => cloudSettings(url, 'project1'));
   }
   for (const project of ['', 'invalid id', 'secret'.repeat(30)]) assert.throws(() => cloudSettings(valid, project));
+});
+
+test('staging checks fail closed when the production ID is missing or matches the target', () => {
+  const env = { TOWNTAP_TEST_ENDPOINT: 'https://fra.cloud.appwrite.io/v1', TOWNTAP_TEST_PROJECT_ID: 'town' };
+  assert.throws(() => stagingProject(env), /separate/);
+  assert.throws(() => stagingProject({ ...env, TOWNTAP_TEST_PRODUCTION_ID: ' Town ' }), /separate/);
+  assert.throws(() => stagingProject({ ...env, APPWRITE_PROJECT_ID: 'town' }), /separate/);
+  assert.equal(stagingProject({ ...env, TOWNTAP_TEST_PRODUCTION_ID: 'other' }).project, 'town');
 });
 
 test('only participants can exchange activity, and only the recipient can acknowledge the current revision', () => {

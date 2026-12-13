@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Channel, Client as BrowserClient, Realtime } from 'appwrite';
-import { cloudSettings } from '../../marketplace/cloud-settings.ts';
+import { readSessions, stagingProject } from '../../scripts/staging-project.mjs';
 
 const require = createRequire(new URL('../../appwrite/functions/marketplace-api/package.json', import.meta.url));
 const env = process.env;
@@ -13,13 +13,11 @@ test('private chat across sessions, missed edits, reconnect and read receipts', 
   skip: env.TOWNTAP_RUN_CHAT_STAGING !== '1', timeout: 90000,
 }, async () => {
   const { Account, Client, ExecutionMethod, Functions, Query, TablesDB } = require('node-appwrite');
-  const settings = cloudSettings(env.TOWNTAP_TEST_ENDPOINT, env.TOWNTAP_TEST_PROJECT_ID);
-  assert.ok(env.TOWNTAP_TEST_PRODUCTION_ID && settings.project !== env.TOWNTAP_TEST_PRODUCTION_ID,
-    'Specify a separate permanent staging project.');
+  const settings = stagingProject();
   const databaseId = env.TOWNTAP_TEST_DATABASE_ID || 'marketplace';
   const recordId = env.TOWNTAP_TEST_CHAT_ORDER;
   assert.ok(recordId);
-  const sessions = JSON.parse(env.TOWNTAP_TEST_CHAT_SESSIONS);
+  const sessions = readSessions(env.TOWNTAP_TEST_CHAT_SESSIONS);
   const clients = ['customer', 'owner', 'outsider'].map(role => {
     assert.ok(sessions[role]);
     return new Client().setEndpoint(settings.endpoint).setProject(settings.project).setSession(sessions[role]);

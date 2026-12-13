@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { stagingProject } from '../../scripts/staging-project.mjs';
 
 const enabled = process.env.TOWNTAP_RUN_CASH_STAGING === '1';
 const require = createRequire(new URL('../../appwrite/functions/marketplace-api/package.json', import.meta.url));
@@ -8,21 +9,20 @@ const require = createRequire(new URL('../../appwrite/functions/marketplace-api/
 test('fresh completed cash order accepts one receipt and denies customer and outsider', { skip: !enabled }, async () => {
   const { Client, Functions, TablesDB, ExecutionMethod, Query } = require('node-appwrite');
   const env = process.env;
-  const endpoint = new URL(env.TOWNTAP_TEST_ENDPOINT);
-  const project = env.TOWNTAP_TEST_PROJECT_ID;
-  assert.equal(endpoint.protocol, 'https:');
-  assert.ok(project && env.TOWNTAP_CASH_FIXTURE_PROJECT_ID === project && project !== env.APPWRITE_PROJECT_ID,
+  const { endpoint, project } = stagingProject();
+  assert.ok(env.TOWNTAP_CASH_FIXTURE_PROJECT_ID === project,
     'Use a dedicated staging fixture with its expected project ID.');
   const orderId = env.TOWNTAP_TEST_COMPLETED_CASH_ORDER;
   assert.ok(orderId);
   const databaseId = env.TOWNTAP_TEST_DATABASE_ID || 'marketplace';
   function client(secret) {
     assert.ok(secret);
-    return new Client().setEndpoint(endpoint.href).setProject(project).setSession(secret);
+    return new Client().setEndpoint(endpoint).setProject(project).setSession(secret);
   }
   const customer = client(env.TOWNTAP_TEST_CASH_CUSTOMER_SESSION);
   const outsider = client(env.TOWNTAP_TEST_CASH_OUTSIDER_SESSION);
   const collector = client(env.TOWNTAP_TEST_CASH_COLLECTOR_SESSION);
+  const owner = client(env.TOWNTAP_TEST_CASH_OWNER_SESSION);
   const customerDb = new TablesDB(customer);
   const key = { databaseId, tableId: 'orders', rowId: orderId };
   const order = await customerDb.getRow(key);
@@ -55,7 +55,6 @@ test('fresh completed cash order accepts one receipt and denies customer and out
   assert.equal(JSON.parse((await invoke(customer, request)).responseBody).data.$id, refund.$id);
   const decision = { action: 'decideRefund', refundId: refund.$id, status: 'approved', note: 'Staging decision' };
   assert.equal((await invoke(customer, decision)).responseStatusCode, 403);
-  const owner = client(env.TOWNTAP_TEST_CASH_OWNER_SESSION);
   assert.equal((await invoke(owner, decision)).responseStatusCode, 200);
   assert.equal((await invoke(owner, { ...decision, status: 'declined' })).responseStatusCode, 409);
   const refundKey = { databaseId, tableId: 'refund_requests', rowId: refund.$id };
