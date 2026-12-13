@@ -37,7 +37,7 @@ export function ProjectGate({ children }: PropsWithChildren) {
   return <SafeAreaView style={styles.main}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <Card>
-        <Image source={require('../assets/images/icon.png')} style={{ width: 60, height: 60, borderRadius: 16 }} accessibilityIgnoresInvertColors />
+        <Image source={require('../assets/images/town-icon.png')} style={{ width: 60, height: 60, borderRadius: 16 }} accessibilityIgnoresInvertColors />
         <Title>Connect TownTap</Title>
         <Copy>Use the public settings for your permanent TownTap project. Setup is saved on this device.</Copy>
         <Field label="Appwrite Cloud endpoint" autoCapitalize="none" autoCorrect={false} keyboardType="url"

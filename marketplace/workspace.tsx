@@ -329,7 +329,10 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
   const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') ? ['Approvals' as const] : [])];
   const open: OpenRecord = (row, kind, businessMode = false) => setRecord({ row, kind, businessMode });
   return <>
-    <Copy>{labels[connection]}</Copy>
+    <View style={styles.row} accessibilityLiveRegion="polite">
+      <View style={{ height: 9, width: 9, borderRadius: 5, backgroundColor: connection === 'live' ? '#098660' : '#B7620C' }} />
+      <Text style={styles.muted}>{labels[connection]}</Text>
+    </View>
     <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.navRail}>{tabs.map(item =>
       <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }}
         style={[styles.navItem, section === item && styles.navSelected]} onPress={() => {

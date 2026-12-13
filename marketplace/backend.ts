@@ -1,10 +1,13 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { cloudSettings } from './cloud-settings';
 import type { Models } from 'react-native-appwrite';
-import { Account, defaultAccountCallback, ExecutionMethod, Functions, newClient, Query, TablesDB } from './sdk';
+import { Account, defaultAccountCallback, ExecutionMethod, Functions, nativeProject, newClient, Query, TablesDB } from './sdk';
 
-const endpoint = process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT?.trim().replace(/\/$/, '');
-const project = process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID?.trim();
+const customEndpoint = process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT?.trim().replace(/\/$/, '');
+const customProject = process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID?.trim();
+const defaults = customEndpoint || customProject ? undefined : nativeProject;
+const endpoint = customEndpoint || defaults?.endpoint;
+const project = customProject || defaults?.project;
 export const databaseId = process.env.EXPO_PUBLIC_APPWRITE_DATABASE_ID || 'marketplace';
 const functionId = process.env.EXPO_PUBLIC_APPWRITE_API_FUNCTION_ID || 'marketplace-api';
 export const callbackUrl = process.env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL?.trim() || defaultAccountCallback();

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LinearGradient } from 'expo-linear-gradient';
+import { ActivityIndicator, ScrollView, View } from 'react-native';
+import { TownHeader } from '../town-header';
 import { router } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Models } from 'react-native-appwrite';
@@ -27,6 +27,7 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
   const action = useAction();
   const submit = () => void action.run(async () => {
     const address = email.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address)) throw new Error('Enter a valid email address.');
     if (mode === 'recovery') {
       if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email recovery.');
       try {
@@ -48,19 +49,21 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
       await account.createEmailPasswordSession({ email: address, password });
     }
     await refresh();
-  }, mode === 'recovery' ? 'If the account exists, a recovery link has been requested.' : mode === 'otp' && !otpId ? 'Check your email for a code.' : '');
+  }, mode === 'recovery' ? 'If the account exists, a recovery link has been requested.' : '');
   const labels = { 'sign-in': 'Sign in', register: 'Create account', recovery: 'Send recovery link', otp: otpId ? 'Verify code' : 'Send email code' };
   return <Card>
-    <Title>{mode === 'otp' ? 'Email code' : labels[mode]}</Title>
+    <Title>{mode === 'otp' ? (otpId ? 'Check your inbox' : 'Welcome to TownTap') : labels[mode]}</Title>
+    {mode === 'otp' && <Copy>{otpId ? `Enter the code sent to ${email.trim()}.` : 'Sign in or create an account with your email.'}</Copy>}
     {mode === 'register' && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" />}
-    {!otpId && <Field label="Email" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
+    {!otpId && <Field label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
     {(mode === 'sign-in' || mode === 'register') && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />}
     {mode === 'otp' && otpId && <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />}
     {action.feedback}
-    <Button label={labels[mode]} disabled={action.busy} onPress={submit} />
+    <Button label={action.busy ? 'Please wait…' : labels[mode]} disabled={action.busy || !email.trim() || Boolean(otpId && !code.trim())} onPress={submit} />
+    {otpId && <Button secondary label="Change email or request a new code" disabled={action.busy} onPress={() => { setOtpId(''); setCode(''); }} />}
     <View style={styles.row}>
       {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode && (callbackUrl || item === 'otp' || item === 'sign-in')).map(item =>
-        <Button key={item} secondary disabled={action.busy} label={item === 'recovery' ? 'Forgot password' : item === 'otp' ? 'Use email code' : labels[item]} onPress={() => { setMode(item); setOtpId(''); setCode(''); setPassword(''); }} />)}
+        <Button key={item} secondary disabled={action.busy} label={item === 'recovery' ? 'Forgot password' : item === 'otp' ? 'Use email code' : item === 'sign-in' ? 'Use a password' : labels[item]} onPress={() => { setMode(item); setOtpId(''); setCode(''); setPassword(''); }} />)}
     </View>
   </Card>;
 }
@@ -136,11 +139,7 @@ export default function Home() {
   };
   return <SafeAreaView style={styles.main}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      <LinearGradient colors={['#101E42', '#203F78', '#245F82']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={header.top}>
-        <Image source={require('../../assets/images/icon.png')} style={header.logo} accessibilityIgnoresInvertColors />
-        <View style={header.wordmark}><Text style={header.brand}>TownTap</Text>
-          <Text style={header.description}>Local shops &amp; services</Text></View>
-      </LinearGradient>
+      <TownHeader compact={Boolean(user)} />
       {loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
           : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} />
             <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
@@ -152,11 +151,3 @@ export default function Home() {
     </ScrollView>
   </SafeAreaView>;
 }
-
-const header = StyleSheet.create({
-  top: { backgroundColor: colors.navy, flexDirection: 'row', alignItems: 'center', gap: 12, padding: 16, borderRadius: 20 },
-  logo: { width: 48, height: 48, borderRadius: 12 },
-  brand: { color: colors.white, fontSize: 30, fontWeight: '800', letterSpacing: -1 },
-  wordmark: { flexShrink: 1, gap: 2 },
-  description: { color: '#C6EAF3', fontSize: 14, fontWeight: '500' },
-});
