@@ -71,3 +71,49 @@ credentials.json
 keystore.properties
 /release/
 /artifacts/
+
+# Legacy LocalMart notes
+/API_REFERENCE.tsx
+/ARCHITECTURE.tsx
+/COMPLETION_SUMMARY.tsx
+/DOCUMENTATION_INDEX.tsx
+/FEATURES_DOCUMENTATION.tsx
+/INTEGRATION_GUIDE.tsx
+/README.tsx
+/SERVICE_INTEGRATION_REFERENCE.ts
+/SUMMARY.tsx
+/VISUAL_PROJECT_MAP.tsx
+
+# One-time repair and page generation tools
+/batch-fix-errors.ps1
+/fix-common-errors.ps1
+/fix-errors.ps1
+/fix-layout-files.ps1
+/fix-remaining-errors.ps1
+/quick-fix-remaining.ps1
+/scripts/cleanup-duplicates.ps1
+/scripts/generate-all-pages.ts
+
+# Unused starter and duplicate artwork
+/assets/images/android-icon-background.png
+/assets/images/android-icon-foreground.png
+/assets/images/android-icon-monochrome.png
+/assets/images/icon - Copy (2).png
+/assets/images/partial-react-logo.png
+/assets/images/react-logo.png
+/assets/images/react-logo@2x.png
+/assets/images/react-logo@3x.png
+/assets/images/splash-icon.png
+
+# Local packaging and editor leftovers
+*.aab.zip
+*.apk.zip
+*.ipa.zip
+/TownTap-*.zip
+/SHA256SUMS.txt
+*.bak
+*.orig
+*.rej
+*.swp
+Thumbs.db
+Desktop.ini

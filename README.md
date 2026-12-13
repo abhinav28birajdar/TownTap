@@ -1,11 +1,13 @@
-# TownTap
+<p align="center">
+  <img src="assets/images/town-icon.png" alt="TownTap" width="96" height="96">
+</p>
 
-Find nearby businesses, book services, and order products for pickup or delivery. Business owners can manage listings, appointments, orders, and staff in the same app.
+<h1 align="center">TownTap</h1>
 
-## [Releases](https://github.com/abhinav28birajdar/TownTap/releases)
+<p align="center">Find local shops, book services, and order products for pickup or delivery.</p>
 
-The developer preview includes an unsigned Android APK and AAB, an iOS Simulator build, and SHA-256 checksums. Live features require a rebuild with Appwrite configured.
+Customers can browse nearby businesses, message sellers, and follow orders in real time. Business owners can manage listings, bookings, inventory, and staff in the same app.
 
-## Run locally
+## Mobile preview
 
-Use Node.js 22. Run `npm ci`, copy `.env.example` to `.env`, and enter your Appwrite project settings. Start with `npm run android`, `npm run ios` (macOS), or `npm run web`.
+[View releases](https://github.com/abhinav28birajdar/TownTap/releases) for Android and iOS Simulator builds. Public Android packages are unsigned. The iOS preview runs in Simulator on a Mac.
