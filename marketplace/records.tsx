@@ -1,7 +1,7 @@
 import * as GPS from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { execute, type Location, type MarketRecord, type Message, type RecordKind } from './backend';
+import { execute, type Location, type MarketRecord, type Message, type RecordKind, type Refund } from './backend';
 import { appointmentTime, ScheduleFields } from './discovery';
 import DeliveryMap from './delivery-map';
 import { activeBackgroundOrder, backgroundSupported, startBackgroundSharing, stopBackgroundSharing } from './delivery-task';
@@ -131,6 +131,39 @@ function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolea
   </Card>;
 }
 
+function CashRefund({ row, kind, customer }: { row: MarketRecord; kind: RecordKind; customer: boolean }) {
+  const filter = Query.equal('recordId', row.$id);
+  const query = useRows<Refund>('refund_requests', [filter, Query.equal('kind', kind)], true, filter);
+  const refund = query.data?.pages[0].rows[0];
+  const [note, setNote] = useState('');
+  const action = useAction();
+  if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading refund request" />;
+  if (query.isError) return <Button label="Retry refund lookup" onPress={() => void query.refetch()} />;
+  if (!customer && !refund) return null;
+  return <Card>
+    <Subtitle>Cash refund</Subtitle>
+    {refund && <>
+      <Copy>{price(refund.amountMinor)} ({refund.status})</Copy>
+      <Copy>{refund.reason}</Copy>
+      {refund.decisionNote && <Copy>Business response: {refund.decisionNote}</Copy>}
+      {refund.status === 'approved' && <Copy>Contact the business to arrange cash repayment.</Copy>}
+    </>}
+    {customer && !refund && <>
+      <Field label="Reason for requesting a full refund" value={note} onChangeText={setNote} maxLength={500} multiline />
+      <Button label="Request refund" disabled={action.busy || !note.trim()} onPress={() =>
+        void action.send('requestRefund', { kind, recordId: row.$id, reason: note })} />
+    </>}
+    {!customer && refund?.status === 'requested' && <>
+      <Field label="Response to customer" value={note} onChangeText={setNote} maxLength={500} multiline />
+      {(['approved', 'declined'] as const).map(status => <Button key={status}
+        label={status === 'approved' ? 'Approve refund request' : 'Decline refund request'}
+        disabled={action.busy || !note.trim()} onPress={() =>
+          void action.send('decideRefund', { refundId: refund.$id, status, note })} />)}
+    </>}
+    {action.feedback}
+  </Card>;
+}
+
 function ReviewForm({ row, kind }: { row: MarketRecord; kind: RecordKind }) {
   const query = useRow('reviews', row.$id);
   const [rating, setRating] = useState(0);
@@ -224,6 +257,8 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
     </Card>
     {isDelivery && row.status === 'out_for_delivery' && directlyReadable && <LiveLocation orderId={row.$id} canShare={assigned} />}
     {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind} />}
+    {row.cashReceivedAt && (row.totalMinor ?? row.priceMinor ?? 0) > 0 && (customer || (row.ownerId === uid && uid !== row.customerId)) &&
+      <CashRefund key={row.$id} row={row} kind={kind} customer={customer} />}
     {customer && row.status === 'completed' && <ReviewForm row={row} kind={kind} />}
   </>;
 }

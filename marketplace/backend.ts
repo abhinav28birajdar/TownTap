@@ -63,6 +63,7 @@ export type MarketRecord = Row & {
   deliveryId?: string; deliveryAddress?: string;
   items?: string; quantity?: number;
 };
+export type Refund = Row & { amountMinor: number; reason: string; status: 'requested' | 'approved' | 'declined'; decisionNote?: string };
 export type Message = Row & { threadId: string; senderId: string; body: string };
 export type Location = Row & { latitude: number; longitude: number; recordedAt: string };
 export type Notice = Row & { body: string; read: boolean };

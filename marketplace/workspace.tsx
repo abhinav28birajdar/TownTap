@@ -9,6 +9,7 @@ import { exportAccountData } from './account-export';
 import type { Models } from 'react-native-appwrite';
 import { BusinessDetail, Discover } from './discovery';
 import { useConnection, useInvalidation, useManagedRecords, useRows, useRow } from './realtime';
+import { Support } from './support';
 import { MyRecords, RecordCard, RecordDetail } from './records';
 import { Query } from './sdk';
 import { Button, Card, colors, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
@@ -296,10 +297,10 @@ function Saved({ uid, open }: { uid: string; open: (business: Business) => void 
       </View></Card>} />{action.feedback}</>;
 }
 
-const sections = ['Discover', 'Saved', 'Bookings & orders', 'Business', 'Deliveries', 'Notifications', 'Account'] as const;
+const sections = ['Discover', 'Saved', 'Bookings & orders', 'Business', 'Deliveries', 'Notifications', 'Support', 'Account'] as const;
 type Section = typeof sections[number] | 'Approvals';
 const sectionIcons = { Discover: 'compass-outline', Saved: 'bookmark-outline', 'Bookings & orders': 'receipt-outline', Business: 'storefront-outline',
-  Deliveries: 'bicycle-outline', Notifications: 'notifications-outline', Account: 'person-circle-outline', Approvals: 'shield-checkmark-outline' } as const;
+  Deliveries: 'bicycle-outline', Notifications: 'notifications-outline', Support: 'help-circle-outline', Account: 'person-circle-outline', Approvals: 'shield-checkmark-outline' } as const;
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
 
 export function Marketplace({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
@@ -333,6 +334,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
           : section === 'Deliveries' ? <MyRecords key="deliveries" uid={user.$id} delivery open={open} />
             : section === 'Business' ? <BusinessWorkspace uid={user.$id} open={open} />
               : section === 'Notifications' ? <Notifications uid={user.$id} />
+                : section === 'Support' ? <Support uid={user.$id} admin={user.labels.includes('towntapadmin')} />
                 : section === 'Approvals' ? <Approvals /> : <AccountDetails user={user} logout={logout} />}
   </>;
 }

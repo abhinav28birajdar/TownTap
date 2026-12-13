@@ -28,10 +28,11 @@ test('fresh completed cash order accepts one receipt and denies customer and out
   const order = await customerDb.getRow(key);
   assert.equal(order.status, 'completed');
   assert.ok(!order.cashReceivedAt, 'Provide a fresh isolated staging purchase.');
-  async function acknowledge(actor) {
+  async function invoke(actor, payload) {
     return new Functions(actor).createExecution({ functionId: env.TOWNTAP_TEST_FUNCTION_ID || 'marketplace-api',
-      method: ExecutionMethod.POST, async: false, body: JSON.stringify({ action: 'acknowledgeCash', kind: 'orders', recordId: orderId }) });
+      method: ExecutionMethod.POST, async: false, body: JSON.stringify(payload) });
   }
+  const acknowledge = actor => invoke(actor, { action: 'acknowledgeCash', kind: 'orders', recordId: orderId });
   for (const actor of [customer, outsider]) assert.equal((await acknowledge(actor)).responseStatusCode, 403);
   const attempts = await Promise.all([acknowledge(collector), acknowledge(collector)]);
   assert.ok(attempts.some(result => result.responseStatusCode === 200));
@@ -45,4 +46,19 @@ test('fresh completed cash order accepts one receipt and denies customer and out
     queries: [Query.equal('recordId', orderId), Query.limit(100)] });
   assert.equal(notices.rows.filter(row => row.body === 'Cash payment acknowledged.').length, 1);
   await assert.rejects(new TablesDB(outsider).getRow(key), error => [401, 403, 404].includes(error.code));
+  const request = { action: 'requestRefund', kind: 'orders', recordId: orderId, reason: 'Staging refund verification' };
+  assert.equal((await invoke(outsider, request)).responseStatusCode, 403);
+  const submitted = await invoke(customer, request);
+  assert.equal(submitted.responseStatusCode, 200);
+  const refund = JSON.parse(submitted.responseBody).data;
+  assert.equal(refund.amountMinor, stored.totalMinor);
+  assert.equal(JSON.parse((await invoke(customer, request)).responseBody).data.$id, refund.$id);
+  const decision = { action: 'decideRefund', refundId: refund.$id, status: 'approved', note: 'Staging decision' };
+  assert.equal((await invoke(customer, decision)).responseStatusCode, 403);
+  const owner = client(env.TOWNTAP_TEST_CASH_OWNER_SESSION);
+  assert.equal((await invoke(owner, decision)).responseStatusCode, 200);
+  assert.equal((await invoke(owner, { ...decision, status: 'declined' })).responseStatusCode, 409);
+  const refundKey = { databaseId, tableId: 'refund_requests', rowId: refund.$id };
+  assert.equal((await customerDb.getRow(refundKey)).status, 'approved');
+  await assert.rejects(new TablesDB(outsider).getRow(refundKey), error => [401, 403, 404].includes(error.code));
 });

@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canAcknowledgeCash, canTransition, id, integer, orderLines, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+import { canAcknowledgeCash, canTransition, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -393,6 +393,70 @@ export default async function marketplace({ req, res, error }) {
           await notification(business.ownerId, rowId, 'New product order.', tx);
           await notifyBusiness(business.$id, tx);
           return row;
+        });
+        break;
+      }
+      case 'openSupportTicket': {
+        const subject = text(input.subject, 'subject', 100);
+        const detail = text(input.detail, 'issue details', 1500);
+        result = await once('openSupportTicket', 'support_tickets', (ticketId, tx) =>
+          create('support_tickets', ticketId, { userId: uid, subject, detail, status: 'open' }, permissions(uid), tx));
+        break;
+      }
+      case 'resolveSupportTicket': {
+        requireValue(admin, 'Administrator access required.', 403);
+        const response = text(input.response, 'response', 1500);
+        result = await transaction(async tx => {
+          const ticket = await get('support_tickets', id(input.ticketId), tx);
+          if (ticket.status === 'resolved') {
+            requireValue(ticket.response === response && ticket.resolvedBy === uid, 'Ticket already resolved.', 409);
+            return ticket;
+          }
+          await guardRecord(ticket, tx);
+          await notification(ticket.userId, ticket.$id, 'Support responded to your ticket.', tx);
+          await create('audit_logs', ID.unique(), { actorId: uid, recordId: ticket.$id, action: 'support_resolved' }, permissions(), tx);
+          return update('support_tickets', ticket.$id, { response, status: 'resolved', resolvedBy: uid }, tx);
+        });
+        break;
+      }
+      case 'requestRefund': {
+        const kind = recordTable();
+        const recordId = id(input.recordId);
+        const reason = text(input.reason, 'refund reason', 500);
+        const refundId = stableId('refund', kind, recordId);
+        result = await transaction(async tx => {
+          const row = await get(kind, recordId, tx);
+          const amountMinor = refundAmount(row, uid);
+          const existing = await optional('refund_requests', refundId, tx);
+          if (existing) {
+            requireValue(existing.reason === reason, 'This purchase already has a refund request.', 409);
+            return existing;
+          }
+          const refund = await create('refund_requests', refundId, {
+            recordId, kind, businessId: row.businessId, customerId: uid, amountMinor, reason, status: 'requested',
+          }, permissions(uid, row.ownerId), tx);
+          await notification(row.ownerId, recordId, 'A customer requested a cash refund.', tx);
+          await create('audit_logs', ID.unique(), { actorId: uid, recordId: refundId, action: 'refund_requested' }, permissions(), tx);
+          return refund;
+        });
+        break;
+      }
+      case 'decideRefund': {
+        result = await transaction(async tx => {
+          const refund = await get('refund_requests', id(input.refundId), tx);
+          const { business, role } = await businessAccess(refund.businessId, tx);
+          requireValue(business.status === 'approved' && role === 'owner' && uid !== refund.customerId,
+            'Only the responsible business owner may decide this request.', 403);
+          const status = refundDecision(refund.status, input.status);
+          const decisionNote = text(input.note, 'decision note', 500);
+          if (refund.status === status) {
+            requireValue(refund.decisionNote === decisionNote, 'A decision has already been recorded.', 409);
+            return refund;
+          }
+          await guardRecord(refund, tx);
+          await notification(refund.customerId, refund.recordId, `Your cash refund request was ${status}.`, tx);
+          await create('audit_logs', ID.unique(), { actorId: uid, recordId: refund.$id, action: `refund_${status}` }, permissions(), tx);
+          return update('refund_requests', refund.$id, { status, decisionNote, decidedBy: uid }, tx);
         });
         break;
       }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canAcknowledgeCash, canTransition, id, integer, orderLines, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
+import { canAcknowledgeCash, canTransition, id, integer, orderLines, refundAmount, refundDecision, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
 
 const now = Date.parse('2030-01-02T08:00:00.000Z');
 
@@ -62,4 +62,22 @@ test('server validators reject unsafe IDs and non-integer money and quantity val
   assert.equal(integer(0, 'Price', 0, 1000), 0);
   assert.match(stableId('customer', 'book', 'request'), /^[a-f0-9]{36}$/);
   assert.notEqual(stableId('ab', 'c'), stableId('a', 'bc'));
+});
+
+test('cash refund eligibility uses the stored amount and an acknowledged buyer purchase', () => {
+  const row = { customerId: 'buyer', cashReceivedAt: '2030-01-01', status: 'completed', totalMinor: 780 };
+  assert.equal(refundAmount(row, 'buyer'), 780);
+  assert.equal(refundAmount({ ...row, totalMinor: undefined, priceMinor: 100 }, 'buyer'), 100);
+  assert.throws(() => refundAmount(row, 'other'));
+  assert.throws(() => refundAmount({ ...row, cashReceivedAt: null }, 'buyer'));
+  assert.throws(() => refundAmount({ ...row, totalMinor: 0 }, 'buyer'));
+});
+
+test('refund decisions allow same-state retries and reject reversals and settlement claims', () => {
+  for (const status of ['approved', 'declined']) {
+    assert.equal(refundDecision('requested', status), status);
+    assert.equal(refundDecision(status, status), status);
+  }
+  assert.throws(() => refundDecision('declined', 'approved'));
+  assert.throws(() => refundDecision('approved', 'refunded'));
 });

@@ -47,3 +47,5 @@ Statuses cover entire brief sections. See [verification](VERIFICATION_REPORT.md)
 | TT-40 | Implementation phases | IN_PROGRESS | `docs/ENGINEERING_REPORT.md` |
 | TT-41 | Definition of done | IN_PROGRESS | `docs/ENGINEERING_REPORT.md` |
 | TT-42 | Final instruction to the AI agent | IN_PROGRESS | `docs/ENGINEERING_REPORT.md` |
+
+TT-23 now includes the full cash refund request and business decision in the private refund_requests table. Ticket submission, the administrative support queue and response notifications are implemented for TT-11 and TT-14. Both workflows are IMPLEMENTED_UNVERIFIED pending staging.

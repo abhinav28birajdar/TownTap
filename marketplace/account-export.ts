@@ -5,6 +5,8 @@ import { Query } from './sdk';
 const sections = [
   ['bookings', 'customerId', ['businessId', 'name', 'startAt', 'durationMinutes', 'status', 'priceMinor', 'paymentMethod']],
   ['orders', 'customerId', ['businessId', 'name', 'quantity', 'items', 'totalMinor', 'status', 'deliveryAddress', 'paymentMethod']],
+  ['support_tickets', 'userId', ['subject', 'detail', 'status', 'response']],
+  ['refund_requests', 'customerId', ['recordId', 'kind', 'businessId', 'amountMinor', 'reason', 'status', 'decisionNote']],
   ['favorites', 'userId', ['businessId', 'name']],
   ['notifications', 'userId', ['recordId', 'body', 'read']],
   ['messages', 'senderId', ['threadId', 'body']],

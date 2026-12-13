@@ -89,6 +89,14 @@
     "columns": {"count": "integer", "expiresAt": "datetime"},
     "indexes": {"expires": ["key", "expiresAt"]}
   },
+  "support_tickets": {
+    "columns": {"userId": "string:36", "subject": "string:100", "detail": "string:1500", "status": "string:16", "response": "string:1500?", "resolvedBy": "string:36?"},
+    "indexes": {"requester": ["key", "userId"], "status": ["key", "status"]}
+  },
+  "refund_requests": {
+    "columns": {"recordId": "string:36", "kind": "string:12", "customerId": "string:36", "businessId": "string:36", "amountMinor": "integer", "reason": "string:500", "status": "string:16", "decisionNote": "string:500?", "decidedBy": "string:36?"},
+    "indexes": {"purchase": ["unique", "recordId", "kind"], "customer": ["key", "customerId"]}
+  },
   "audit_logs": {
     "columns": {"actorId": "string:36", "recordId": "string:36", "action": "string:40"},
     "indexes": {"record": ["key", "recordId"]}

@@ -66,6 +66,18 @@ export function slotId(businessId, time) {
   return stableId('slot', businessId, time);
 }
 
+export function refundAmount(row, uid) {
+  requireValue(row.customerId === uid, 'Only the purchaser can request a refund.', 403);
+  requireValue(row.cashReceivedAt && row.status === 'completed', 'A confirmed cash receipt is required.', 409);
+  return integer(row.totalMinor ?? row.priceMinor, 'Refund amount', 1, 2147483647);
+}
+
+export function refundDecision(status, next) {
+  requireValue(['approved', 'declined'].includes(next), 'Choose a refund decision.');
+  requireValue(status === 'requested' || status === next, 'The request already has a decision.', 409);
+  return next;
+}
+
 export function canAcknowledgeCash(row, role, uid) {
   if (row.status !== 'completed' || uid === row.customerId) return false;
   if (!['cash_on_service', 'pay_at_store', 'cash_on_delivery'].includes(row.paymentMethod)) return false;

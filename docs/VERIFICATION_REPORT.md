@@ -12,3 +12,7 @@ On 2026-12-13 the Windows checkout was tested against the source changes followi
 | Migration, signed install/upgrade, physical-device realtime and FCM | NOT_RUN. See [blockers](BLOCKERS.md). |
 
 The cash acceptance test at `tests/marketplace/cash-staging.test.mjs` requires a fresh completed staging cash order and three separate authenticated staging accounts. It checks authorization, concurrent collection, retry behavior, stored state and notification count. Enable it with `TOWNTAP_RUN_CASH_STAGING=1` only in the designated staging project.
+
+## Refund and support update
+
+On 2026-12-13 the Windows marketplace typecheck and marketplace ESLint passed. Eight domain tests passed. Two isolated Appwrite tests skipped, including the cash fixture which now covers refund submission and owner decisions. The provisioning plan lists 25 tables. Repository-wide lint reported 57 errors and 670 warnings. Live ticket delivery, refund notifications, native install, signing and distribution remain unverified.
