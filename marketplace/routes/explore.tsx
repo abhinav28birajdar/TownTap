@@ -13,6 +13,6 @@ export default function Explore() {
     <Button secondary label="Return to sign in" onPress={() => router.replace('/')} />
     {configured ? <RealtimeProvider>{business
       ? <BusinessDetail business={business} back={() => setBusiness(undefined)} signIn={() => router.replace('/')} openRecord={() => router.replace('/')} />
-      : <Discover open={setBusiness} />}</RealtimeProvider> : <Copy>The marketplace connection is unavailable.</Copy>}
+      : <Discover open={setBusiness} guest listBusiness={() => router.replace('/')} />}</RealtimeProvider> : <Copy>The marketplace connection is unavailable.</Copy>}
   </ScrollView></SafeAreaView>;
 }

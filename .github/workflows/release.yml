@@ -38,8 +38,10 @@ jobs:
           version=$(node -p "require('./app.json').expo.version")
           [[ "$TOWNTAP_RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
           [[ "${TOWNTAP_RELEASE_TAG%-rc.*}" == "v$version" ]]
-          [[ "$EXPO_PUBLIC_APPWRITE_ENDPOINT" == https://*/v1 && -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]
-          [[ "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" == https://* ]]
+          if [[ -n "$EXPO_PUBLIC_APPWRITE_ENDPOINT" || -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]; then
+            [[ "$EXPO_PUBLIC_APPWRITE_ENDPOINT" == https://*/v1 && -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]
+          fi
+          [[ -z "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" || "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" == https://* ]]
           [[ "$TOWNTAP_ANDROID_VERSION_CODE" =~ ^[1-9][0-9]*$ ]]
           [[ "$TOWNTAP_ANDROID_APPLICATION_ID" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]
       - run: npm ci
@@ -52,10 +54,14 @@ jobs:
         env:
           FIREBASE_ANDROID_CONFIG: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
         run: |
-          test -n "$EXPO_PUBLIC_EAS_PROJECT_ID"
-          export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
-          printf '%s' "$FIREBASE_ANDROID_CONFIG" | base64 --decode > "$GOOGLE_SERVICES_JSON"
-          test -s "$GOOGLE_SERVICES_JSON"
+          if [[ -n "$EXPO_PUBLIC_EAS_PROJECT_ID" || -n "$FIREBASE_ANDROID_CONFIG" ]]; then
+            test -n "$EXPO_PUBLIC_EAS_PROJECT_ID"
+            export GOOGLE_SERVICES_JSON="$RUNNER_TEMP/google-services.json"
+            printf '%s' "$FIREBASE_ANDROID_CONFIG" | base64 --decode > "$GOOGLE_SERVICES_JSON"
+            test -s "$GOOGLE_SERVICES_JSON"
+          else
+            echo "::notice::Remote push disabled. In-app updates use Appwrite Realtime."
+          fi
           npx expo prebuild --platform android --no-install
       - name: Build signed packages
         working-directory: android
@@ -81,7 +87,7 @@ jobs:
           cp android/app/build/outputs/apk/release/app-release.apk "release/$apk"
           cp android/app/build/outputs/bundle/release/app-release.aab "release/$aab"
           apksigner=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
-          fingerprint=$("$apksigner" verify --print-certs "release/$apk" | awk '/Signer #1 certificate SHA-256 digest:/ {print $NF}')
+          fingerprint=$("$apksigner" verify --print-certs "release/$apk" | awk '/[Ss]igner( #1)?:? certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
           bundle_fingerprint=$(keytool -printcert -jarfile "release/$aab" | awk '/SHA256:/ {gsub(/:/,"",$2); print tolower($2); exit}')
           expected=$(printf '%s' "$TOWNTAP_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
           [[ "$expected" =~ ^[a-f0-9]{64}$ && "$fingerprint" == "$expected" && "$bundle_fingerprint" == "$expected" ]]

@@ -8,7 +8,9 @@ import { useConnection, useRow, useRows } from './realtime';
 import { Query } from './sdk';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction, type Payload } from './ui';
 
-export function Discover({ open }: { open: (business: Business) => void }) {
+export function Discover({ open, listBusiness, guest = false }: {
+  open: (business: Business) => void; listBusiness: () => void; guest?: boolean;
+}) {
   const [name, setName] = useState('');
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState('');
@@ -49,9 +51,13 @@ export function Discover({ open }: { open: (business: Business) => void }) {
         <Button label={item.name} secondary={item.$id !== category} onPress={() => setCategory(item.$id)} />} />
       </ScrollView>
     </Card>
-    <Rows query={results} empty={results.hasNextPage ? 'No matches on this page. Load more businesses to continue.' : 'There are no businesses matching this search.'} render={business =>
+    {businesses.isSuccess && !filters.length && businesses.data.pages[0]?.rows.length === 0 ? <Card>
+      <Subtitle>Be the first business here</Subtitle>
+      <Copy>There are no published listings yet. Add your shop or service to start taking orders and bookings after approval.</Copy>
+      <Button label={guest ? 'Sign in to list a business' : 'List your business'} onPress={listBusiness} />
+    </Card> : <Rows query={results} empty={results.hasNextPage ? 'No matches on this page. Load more businesses to continue.' : 'There are no businesses matching this search.'} render={business =>
       <Card><Subtitle>{business.name}</Subtitle>{center && <Copy>{distance(business).toFixed(1)} km away</Copy>}
-        <Copy>{business.description}</Copy><Button label="View business" onPress={() => open(business)} /></Card>} />
+        <Copy>{business.description}</Copy><Button label="View business" onPress={() => open(business)} /></Card>} />}
   </>;
 }
 

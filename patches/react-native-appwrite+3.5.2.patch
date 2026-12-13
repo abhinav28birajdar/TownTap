@@ -1,0 +1,24 @@
+diff --git a/node_modules/react-native-appwrite/dist/cjs/sdk.js b/node_modules/react-native-appwrite/dist/cjs/sdk.js
+--- a/node_modules/react-native-appwrite/dist/cjs/sdk.js
++++ b/node_modules/react-native-appwrite/dist/cjs/sdk.js
+@@ -17786,7 +17786,7 @@
+         }
+         const messageData = message.data;
+         let session = this.client.config.session;
+-        if (!session) {
++        if (!session && !messageData.user && typeof window !== 'undefined' && window.localStorage) {
+             try {
+                 const cookie = JSONbig.parse((_a = window.localStorage.getItem('cookieFallback')) !== null && _a !== void 0 ? _a : '{}');
+                 // An environment's session is named by its project and environment IDs.
+diff --git a/node_modules/react-native-appwrite/dist/esm/sdk.js b/node_modules/react-native-appwrite/dist/esm/sdk.js
+--- a/node_modules/react-native-appwrite/dist/esm/sdk.js
++++ b/node_modules/react-native-appwrite/dist/esm/sdk.js
+@@ -17784,7 +17784,7 @@
+         }
+         const messageData = message.data;
+         let session = this.client.config.session;
+-        if (!session) {
++        if (!session && !messageData.user && typeof window !== 'undefined' && window.localStorage) {
+             try {
+                 const cookie = JSONbig.parse((_a = window.localStorage.getItem('cookieFallback')) !== null && _a !== void 0 ? _a : '{}');
+                 // An environment's session is named by its project and environment IDs.

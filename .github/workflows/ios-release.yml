@@ -20,8 +20,11 @@ jobs:
           cache: npm
       - name: Validate configuration
         run: |
-          [[ "$EXPO_PUBLIC_APPWRITE_ENDPOINT" == https://*/v1 && -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]
-          [[ "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" == https://* && -n "$APPLE_TEAM_ID" ]]
+          if [[ -n "$EXPO_PUBLIC_APPWRITE_ENDPOINT" || -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]; then
+            [[ "$EXPO_PUBLIC_APPWRITE_ENDPOINT" == https://*/v1 && -n "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" ]]
+          fi
+          [[ -z "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" || "$EXPO_PUBLIC_ACCOUNT_CALLBACK_URL" == https://* ]]
+          test -n "$APPLE_TEAM_ID"
       - run: npm ci
       - run: npm run appwrite:install
       - run: npm run typecheck:marketplace

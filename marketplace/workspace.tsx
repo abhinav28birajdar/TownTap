@@ -341,7 +341,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       <Text style={[styles.label, section === item && styles.navText]}>{item}{item === 'Notifications' && unread.data ? ' (' + unread.data + ')' : ''}</Text></Pressable>)}</ScrollView>
     {record ? <RecordDetail initial={record.row} kind={record.kind} businessMode={record.businessMode} uid={user.$id} back={() => setRecord(undefined)} />
       : business ? <BusinessDetail business={business} back={() => setBusiness(undefined)} openRecord={open} />
-        : section === 'Discover' ? <Discover open={setBusiness} />
+        : section === 'Discover' ? <Discover open={setBusiness} listBusiness={() => setSection('Business')} />
         : section === 'Saved' ? <Saved uid={user.$id} open={setBusiness} />
         : section === 'Bookings & orders' ? <MyRecords uid={user.$id} open={open} />
           : section === 'Deliveries' ? <MyRecords key="deliveries" uid={user.$id} delivery open={open} />
