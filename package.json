@@ -19,7 +19,8 @@
     "test:marketplace": "node --test tests/marketplace/*.test.mjs",
     "appwrite:setup": "node scripts/setup-appwrite.ts",
     "appwrite:seed": "node scripts/seed-categories.ts",
-    "appwrite:install": "npm ci --prefix appwrite/functions/marketplace-api"
+    "appwrite:install": "npm ci --prefix appwrite/functions/marketplace-api",
+    "postinstall": "patch-package --error-on-fail"
   },
   "dependencies": {
     "@expo/vector-icons": "^15.0.3",
@@ -94,7 +95,8 @@
     "react-native-worklets": "0.5.1",
     "yup": "^1.7.1",
     "zod": "^4.1.13",
-    "zustand": "^5.0.9"
+    "zustand": "^5.0.9",
+    "patch-package": "8.0.1"
   },
   "devDependencies": {
     "@babel/preset-env": "^7.28.5",
@@ -122,6 +124,13 @@
       "postcss": "8.5.35"
     },
     "react-native": "$react-native",
-    "react-server-dom-webpack": "~19.0.9"
+    "react-server-dom-webpack": "~19.0.9",
+    "metro": "0.83.8",
+    "@expo/cli": {
+      "tar": "8.1.8"
+    },
+    "query-string": {
+      "decode-uri-component": "0.5.1"
+    }
   }
 }
