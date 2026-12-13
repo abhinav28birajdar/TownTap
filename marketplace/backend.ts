@@ -58,6 +58,7 @@ export type Offering = Row & { businessId: string; name: string; priceMinor: num
 export type RecordKind = 'bookings' | 'orders';
 export type MarketRecord = Row & {
   businessId: string; customerId: string; ownerId: string; name: string; status: string;
+  cashReceivedAt?: string; cashReceivedBy?: string;
   paymentMethod: string; priceMinor?: number; totalMinor?: number; startAt?: string;
   deliveryId?: string; deliveryAddress?: string;
   items?: string; quantity?: number;

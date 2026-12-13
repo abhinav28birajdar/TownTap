@@ -66,6 +66,13 @@ export function slotId(businessId, time) {
   return stableId('slot', businessId, time);
 }
 
+export function canAcknowledgeCash(row, role, uid) {
+  if (row.status !== 'completed' || uid === row.customerId) return false;
+  if (!['cash_on_service', 'pay_at_store', 'cash_on_delivery'].includes(row.paymentMethod)) return false;
+  return ['owner', 'manager', 'staff'].includes(role) ||
+    (role === 'delivery' && row.paymentMethod === 'cash_on_delivery' && row.deliveryId === uid);
+}
+
 export function canTransition(kind, current, next, actor, deliveryRequired = false) {
   if (actor === 'customer') return current === 'pending' && next === 'cancelled';
   if (actor === 'delivery') return kind === 'orders' && current === 'out_for_delivery' && next === 'completed';

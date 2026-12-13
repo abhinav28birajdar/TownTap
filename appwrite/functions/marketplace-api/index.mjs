@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canTransition, id, integer, orderLines, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+import { canAcknowledgeCash, canTransition, id, integer, orderLines, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -393,6 +393,22 @@ export default async function marketplace({ req, res, error }) {
           await notification(business.ownerId, rowId, 'New product order.', tx);
           await notifyBusiness(business.$id, tx);
           return row;
+        });
+        break;
+      }
+      case 'acknowledgeCash': {
+        const table = recordTable();
+        result = await transaction(async tx => {
+          const row = await get(table, id(input.recordId), tx);
+          const { role, business } = await businessAccess(row.businessId, tx);
+          requireValue(business.status === 'approved' && canAcknowledgeCash(row, role, uid),
+            'Cash acknowledgment requires an authorized collector and completed purchase.', 403);
+          if (row.cashReceivedAt) return row;
+          await guardRecord(row, tx);
+          const receipt = { cashReceivedAt: new Date().toISOString(), cashReceivedBy: uid, version: ID.unique() };
+          await notification(row.customerId, row.$id, 'Cash payment acknowledged.', tx);
+          await notifyBusiness(row.businessId, tx);
+          return update(table, row.$id, receipt, tx);
         });
         break;
       }

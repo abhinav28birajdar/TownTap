@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { canTransition, id, integer, orderLines, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
+import { canAcknowledgeCash, canTransition, id, integer, orderLines, segmentTimes, slotId, slotTimes, stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
 
 const now = Date.parse('2030-01-02T08:00:00.000Z');
 
@@ -31,6 +31,18 @@ test('slot boundaries reject invalid dates, off-grid times, unreasonable duratio
   assert.throws(() => slotTimes('2030-01-02T09:00:00.000Z', 721, now));
   assert.throws(() => slotTimes('2030-01-02T09:00:00.000Z', 35, now));
   assert.equal(segmentTimes(now, 720).length, 48);
+});
+
+test('cash receipts require completed offline sales and an authorized collector', () => {
+  const sale = { status: 'completed', paymentMethod: 'cash_on_delivery', deliveryId: 'courier', customerId: 'buyer' };
+  for (const role of ['owner', 'manager', 'staff']) assert.ok(canAcknowledgeCash(sale, role, 'member'));
+  assert.ok(canAcknowledgeCash(sale, 'delivery', 'courier'));
+  assert.equal(canAcknowledgeCash(sale, 'delivery', 'other'), false);
+  assert.equal(canAcknowledgeCash(sale, 'staff', 'buyer'), false);
+  assert.equal(canAcknowledgeCash(sale, undefined, 'outsider'), false);
+  assert.equal(canAcknowledgeCash({ ...sale, status: 'cancelled' }, 'owner', 'member'), false);
+  assert.equal(canAcknowledgeCash({ ...sale, paymentMethod: 'online' }, 'owner', 'member'), false);
+  assert.equal(canAcknowledgeCash({ ...sale, paymentMethod: 'pay_at_store' }, 'delivery', 'courier'), false);
 });
 
 test('account role and prior state constrain fulfillment', () => {

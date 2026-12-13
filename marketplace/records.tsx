@@ -189,6 +189,15 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
               <Copy key={line.productId}>{line.quantity} × {line.name} · {price(line.priceMinor * line.quantity)}</Copy>)
           : <Copy>Quantity {row.quantity}</Copy>)}
       <Copy>{price(row.priceMinor ?? row.totalMinor ?? 0)} · {row.paymentMethod.replaceAll('_', ' ')}</Copy>
+      {row.cashReceivedAt
+        ? <Copy>Cash received · {new Date(row.cashReceivedAt).toLocaleString()}</Copy>
+        : row.status === 'completed' && <Copy>Cash receipt awaiting confirmation</Copy>}
+      {row.status === 'completed' && !row.cashReceivedAt && row.customerId !== uid && (businessMode || assigned) &&
+        <Button label={`Confirm cash received · ${price(row.priceMinor ?? row.totalMinor ?? 0)}`} disabled={action.busy}
+          onPress={() => void action.run(async () => {
+            const updated = await execute<MarketRecord>('acknowledgeCash', { kind, recordId: row.$id });
+            setSnapshot(updated);
+          }, 'Cash receipt recorded.')} />}
       {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
       {row.deliveryAddress && <Copy>{row.deliveryAddress}</Copy>}
       {businessMode && row.status === 'pending' && <Button label="Confirm" disabled={action.busy} onPress={() => void change('confirmed')} />}
