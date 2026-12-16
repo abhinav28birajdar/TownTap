@@ -169,7 +169,7 @@ export default function CustomerBookings() {
             <Ionicons name="calendar-outline" size={64} color={Colors.gray} />
             <Text style={styles.emptyStateTitle}>No Bookings Yet</Text>
             <Text style={styles.emptyStateText}>
-              When you book services, they'll appear here
+              When you book services, they&apos;ll appear here
             </Text>
             <TouchableOpacity
               style={styles.exploreBtn}

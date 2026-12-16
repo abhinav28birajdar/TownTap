@@ -689,7 +689,7 @@ export default function RewardsStoreScreen() {
             <Ionicons name="help-circle" size={50} color={colors.primary} />
             <ThemedText style={styles.confirmTitle}>Confirm Redemption</ThemedText>
             <ThemedText style={[styles.confirmDesc, { color: colors.textSecondary }]}>
-              Redeem "{selectedReward?.name}" for {selectedReward?.points} points?
+              Redeem &quot;{selectedReward?.name}&quot; for {selectedReward?.points} points?
             </ThemedText>
             <View style={styles.confirmButtons}>
               <TouchableOpacity

@@ -82,7 +82,7 @@ export class ErrorBoundary extends Component<Props, State> {
 
             <Text style={styles.title}>Oops! Something went wrong</Text>
             <Text style={styles.subtitle}>
-              We're sorry for the inconvenience. The app encountered an unexpected error.
+              We&apos;re sorry for the inconvenience. The app encountered an unexpected error.
             </Text>
 
             <TouchableOpacity

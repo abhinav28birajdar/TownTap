@@ -366,7 +366,7 @@ export default function ServiceRequestScreen() {
       </View>
 
       <View style={[styles.quoteMessage, { backgroundColor: colors.card }]}>
-        <ThemedText style={styles.quoteMessageText}>"{item.message}"</ThemedText>
+        <ThemedText style={styles.quoteMessageText}>&quot;{item.message}&quot;</ThemedText>
       </View>
 
       <View style={styles.quoteMeta}>
@@ -698,7 +698,7 @@ export default function ServiceRequestScreen() {
               <View style={styles.formInfo}>
                 <Ionicons name="information-circle" size={18} color={colors.info} />
                 <ThemedText style={[styles.formInfoText, { color: colors.textSecondary }]}>
-                  Your request will be visible to service providers in your area. They'll send you
+                  Your request will be visible to service providers in your area. They&apos;ll send you
                   quotes directly.
                 </ThemedText>
               </View>

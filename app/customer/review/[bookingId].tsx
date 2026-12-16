@@ -246,7 +246,7 @@ export default function WriteReviewPage() {
             💡 Tips for writing a helpful review:
           </Text>
           <Text style={[styles.tipText, { color: colors.textSecondary }]}>
-            • Be specific about what you liked or didn't like
+            • Be specific about what you liked or didn&apos;t like
           </Text>
           <Text style={[styles.tipText, { color: colors.textSecondary }]}>
             • Mention if the service matched your expectations

@@ -250,7 +250,7 @@ export default function CancelBookingScreen() {
                 </ThemedText>
               </View>
               <View style={[styles.refundTotalRow, { borderTopColor: colors.border }]}>
-                <ThemedText style={styles.refundTotalLabel}>You'll Receive</ThemedText>
+                <ThemedText style={styles.refundTotalLabel}>You&apos;ll Receive</ThemedText>
                 <ThemedText style={[styles.refundTotalValue, { color: colors.success }]}>
                   ₹{calculateRefund()}
                 </ThemedText>

@@ -144,7 +144,7 @@ export default function PackageDetailScreen() {
 
           {/* Services Included */}
           <View style={styles.section}>
-            <ThemedText style={styles.sectionTitle}>What's Included</ThemedText>
+            <ThemedText style={styles.sectionTitle}>What&apos;s Included</ThemedText>
             {mockPackageDetail.services.map((service, index) => (
               <View key={index} style={[styles.serviceCard, { backgroundColor: colors.card }]}>
                 <View style={styles.serviceHeader}>

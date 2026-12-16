@@ -331,7 +331,7 @@ export default function ReferralProgramScreen() {
                 Terms & Conditions
               </ThemedText>
               <ThemedText style={[styles.termsText, { color: colors.textSecondary }]}>
-                • Referral reward is credited after friend's first booking{'\n'}
+                • Referral reward is credited after friend&apos;s first booking{'\n'}
                 • Both referrer and referee must have verified accounts{'\n'}
                 • Rewards expire 90 days after being credited{'\n'}
                 • Maximum 50 referrals per month

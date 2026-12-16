@@ -245,7 +245,7 @@ export default function NotificationSettingsScreen() {
           <Ionicons name="information-circle" size={20} color={colors.info} />
           <ThemedText style={[styles.infoText, { color: colors.textSecondary }]}>
             Important notifications like booking confirmations and security alerts 
-            cannot be disabled for your account's safety.
+            cannot be disabled for your account&apos;s safety.
           </ThemedText>
         </View>
       </ScrollView>
@@ -267,7 +267,7 @@ export default function NotificationSettingsScreen() {
             </View>
             
             <ThemedText style={[styles.modalDescription, { color: colors.textSecondary }]}>
-              During quiet hours, you won't receive push notifications. 
+              During quiet hours, you won&apos;t receive push notifications.
               Important notifications will still be delivered.
             </ThemedText>
             

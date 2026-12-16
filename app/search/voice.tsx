@@ -248,7 +248,7 @@ export default function VoiceSearchScreen() {
           {transcript && (
             <View style={[styles.transcriptContainer, { backgroundColor: colors.card }]}>
               <Ionicons name="chatbubble-outline" size={20} color={colors.textSecondary} />
-              <ThemedText style={styles.transcriptText}>"{transcript}"</ThemedText>
+              <ThemedText style={styles.transcriptText}>&quot;{transcript}&quot;</ThemedText>
             </View>
           )}
 

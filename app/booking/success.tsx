@@ -195,7 +195,7 @@ export default function BookingSuccessPage() {
         {/* What's Next */}
         <Card style={styles.nextStepsCard}>
           <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            What's Next?
+            What&apos;s Next?
           </Text>
           <View style={styles.stepsList}>
             <View style={styles.stepItem}>
@@ -211,7 +211,7 @@ export default function BookingSuccessPage() {
                 <Text style={styles.stepNumberText}>2</Text>
               </View>
               <Text style={[styles.stepText, { color: colors.textSecondary }]}>
-                You'll receive updates on your booking status
+                You&apos;ll receive updates on your booking status
               </Text>
             </View>
             <View style={styles.stepItem}>

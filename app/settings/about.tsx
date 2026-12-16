@@ -139,7 +139,7 @@ export default function AboutScreen() {
         <View style={styles.description}>
           <ThemedText style={styles.descriptionText}>
             TownTap connects you with trusted local service providers in your area. 
-            From plumbing to electrical work, we've got you covered.
+            From plumbing to electrical work, we&apos;ve got you covered.
           </ThemedText>
         </View>
 

@@ -397,7 +397,7 @@ export default function SearchResultsScreen() {
           <Ionicons name="search-outline" size={64} color={colors.textSecondary} />
           <ThemedText style={styles.emptyTitle}>No Results Found</ThemedText>
           <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
-            Try adjusting your search or filters to find what you're looking for
+            Try adjusting your search or filters to find what you&apos;re looking for
           </ThemedText>
           <TouchableOpacity
             style={[styles.browseButton, { backgroundColor: colors.primary }]}

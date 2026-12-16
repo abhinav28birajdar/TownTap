@@ -105,7 +105,7 @@ export default function PrivacyPolicyScreen() {
         </View>
 
         <View style={[styles.section, { backgroundColor: colors.card }]}>
-          <ThemedText style={styles.sectionTitle}>7. Children's Privacy</ThemedText>
+          <ThemedText style={styles.sectionTitle}>7. Children&apos;s Privacy</ThemedText>
           <ThemedText style={styles.paragraph}>
             Our services are not intended for children under 18 years of age. We do not 
             knowingly collect personal information from children under 18.
@@ -116,7 +116,7 @@ export default function PrivacyPolicyScreen() {
           <ThemedText style={styles.sectionTitle}>8. Changes to This Policy</ThemedText>
           <ThemedText style={styles.paragraph}>
             We may update this privacy policy from time to time. We will notify you of any 
-            changes by posting the new policy on this page and updating the "Last updated" date.
+            changes by posting the new policy on this page and updating the &quot;Last updated&quot; date.
           </ThemedText>
         </View>
 

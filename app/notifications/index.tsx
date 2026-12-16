@@ -304,7 +304,7 @@ export default function NotificationsListScreen() {
             </View>
             <ThemedText style={styles.emptyTitle}>No Notifications</ThemedText>
             <ThemedText style={[styles.emptyText, { color: colors.textSecondary }]}>
-              You're all caught up! Check back later for updates.
+              You&apos;re all caught up! Check back later for updates.
             </ThemedText>
           </View>
         ) : (

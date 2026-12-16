@@ -120,7 +120,7 @@ export default function SearchResultsScreen() {
       {params.query && (
         <View style={[styles.queryCard, { backgroundColor: colors.muted }]}>
           <Ionicons name="search-outline" size={20} color={colors.textSecondary} />
-          <ThemedText style={styles.queryText}>"{params.query}"</ThemedText>
+          <ThemedText style={styles.queryText}>&quot;{params.query}&quot;</ThemedText>
         </View>
       )}
 
@@ -209,7 +209,7 @@ export default function SearchResultsScreen() {
         No Results Found
       </ThemedText>
       <ThemedText style={styles.emptyText}>
-        We couldn't find any businesses matching your search. Try different keywords or filters.
+        We couldn&apos;t find any businesses matching your search. Try different keywords or filters.
       </ThemedText>
     </View>
   );

@@ -169,7 +169,7 @@ export default function ReportIssueScreen() {
         {/* Step 1: Select Category */}
         {step === 1 && (
           <View style={styles.stepContent}>
-            <ThemedText style={styles.stepTitle}>What's the issue about?</ThemedText>
+            <ThemedText style={styles.stepTitle}>What&apos;s the issue about?</ThemedText>
             <ThemedText style={[styles.stepSubtitle, { color: colors.textSecondary }]}>
               Select the category that best describes your issue
             </ThemedText>
@@ -529,7 +529,7 @@ export default function ReportIssueScreen() {
             </View>
             <ThemedText style={styles.successTitle}>Report Submitted!</ThemedText>
             <ThemedText style={[styles.successText, { color: colors.textSecondary }]}>
-              Your report has been submitted successfully. We'll review it and get back to you soon.
+              Your report has been submitted successfully. We&apos;ll review it and get back to you soon.
             </ThemedText>
             <View style={[styles.ticketInfo, { backgroundColor: colors.primary + '10' }]}>
               <ThemedText style={[styles.ticketLabel, { color: colors.primary }]}>

@@ -261,7 +261,7 @@ export default function NotificationsCenterScreen() {
             <Ionicons name="notifications-off-outline" size={64} color={colors.textSecondary} />
             <ThemedText style={styles.emptyTitle}>No Notifications</ThemedText>
             <ThemedText style={[styles.emptyDescription, { color: colors.textSecondary }]}>
-              You're all caught up! New notifications will appear here.
+              You&apos;re all caught up! New notifications will appear here.
             </ThemedText>
           </View>
         }

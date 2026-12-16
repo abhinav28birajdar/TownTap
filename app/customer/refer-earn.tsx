@@ -390,7 +390,7 @@ export default function ReferEarnScreen() {
           </View>
           <View style={styles.termsList}>
             <ThemedText style={[styles.termItem, { color: colors.textSecondary }]}>
-              • Referral reward is credited after friend's first booking is completed
+              • Referral reward is credited after friend&apos;s first booking is completed
             </ThemedText>
             <ThemedText style={[styles.termItem, { color: colors.textSecondary }]}>
               • Friend must sign up within 30 days of receiving the code

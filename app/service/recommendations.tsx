@@ -282,7 +282,7 @@ export default function RecommendationsScreen() {
             <Ionicons name="search-outline" size={60} color={colors.textSecondary} />
             <ThemedText style={styles.emptyTitle}>No recommendations</ThemedText>
             <ThemedText style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-              We'll update recommendations as you use the app more
+              We&apos;ll update recommendations as you use the app more
             </ThemedText>
           </View>
         }

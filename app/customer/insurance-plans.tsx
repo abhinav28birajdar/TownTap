@@ -293,7 +293,7 @@ export default function InsurancePlansScreen() {
               <Ionicons name="shield-checkmark" size={28} color="#fff" />
             </View>
             <View>
-              <ThemedText style={styles.summaryTitle}>You're Protected</ThemedText>
+              <ThemedText style={styles.summaryTitle}>You&apos;re Protected</ThemedText>
               <ThemedText style={styles.summarySubtitle}>
                 {activeCount} active {activeCount === 1 ? 'plan' : 'plans'}
               </ThemedText>
@@ -506,7 +506,7 @@ export default function InsurancePlansScreen() {
                 </View>
 
                 <View style={styles.coveredSection}>
-                  <ThemedText style={styles.coveredTitle}>What's Covered</ThemedText>
+                  <ThemedText style={styles.coveredTitle}>What&apos;s Covered</ThemedText>
                   {selectedInsurance.covered.map((item, index) => (
                     <View key={index} style={styles.coveredItem}>
                       <Ionicons name="checkmark-circle" size={18} color={colors.success} />

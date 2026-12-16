@@ -242,7 +242,7 @@ export default function ScheduleBookingScreen() {
                 {isFlexible && <Ionicons name="checkmark" size={14} color="#FFF" />}
               </View>
               <ThemedText style={[styles.flexibleText, { color: colors.textSecondary }]}>
-                I'm flexible
+                I&apos;m flexible
               </ThemedText>
             </TouchableOpacity>
           </View>

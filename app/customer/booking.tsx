@@ -36,7 +36,7 @@ export default function CustomerBookingScreen() {
           </View>
           <View style={styles.serviceInfo}>
             <Text style={styles.serviceName}>Plumbing Repair</Text>
-            <Text style={styles.providerName}>Mike's Plumbing</Text>
+            <Text style={styles.providerName}>Mike&apos;s Plumbing</Text>
             <View style={styles.ratingRow}>
               <Ionicons name="star" size={16} color="#F59E0B" />
               <Text style={styles.ratingText}>4.8 (120 reviews)</Text>

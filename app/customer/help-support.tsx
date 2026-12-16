@@ -241,7 +241,7 @@ export default function HelpSupportPage() {
             Still Need Help?
           </Text>
           <Text style={[styles.contactDesc, { color: colors.textSecondary }]}>
-            Submit a support ticket and we'll get back to you within 24 hours.
+            Submit a support ticket and we&apos;ll get back to you within 24 hours.
           </Text>
           <TextInput
             style={[

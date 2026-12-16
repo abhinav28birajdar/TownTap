@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Spacing } from '../../constants/spacing';
 import { BorderRadius, Shadows } from '../../constants/theme';
 import { getThemeColors, useTheme } from '../../hooks/use-theme';
-import { Input } from '../ui/Input';
+import { Input } from '../ui/input';
 import { Text } from '../ui/Text';
 
 interface SmartSearchProps {

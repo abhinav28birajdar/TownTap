@@ -365,7 +365,7 @@ export default function ReviewServiceScreen() {
 
           {/* What's Included */}
           <View style={[styles.section, { backgroundColor: colors.card }]}>
-            <ThemedText style={styles.sectionTitle}>What's Included</ThemedText>
+            <ThemedText style={styles.sectionTitle}>What&apos;s Included</ThemedText>
             {service.includes.map((item, index) => (
               <View key={index} style={styles.includeItem}>
                 <Ionicons name="checkmark-circle" size={18} color={colors.success} />

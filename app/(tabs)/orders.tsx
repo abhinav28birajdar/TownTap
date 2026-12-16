@@ -260,7 +260,7 @@ export default function OrdersTabScreen() {
               <Ionicons name="receipt-outline" size={64} color={colors.textSecondary} />
               <ThemedText style={styles.emptyTitle}>No Orders Found</ThemedText>
               <ThemedText style={styles.emptyDescription}>
-                You don't have any {selectedStatus !== 'all' ? selectedStatus : ''} orders yet
+                You don&apos;t have any {selectedStatus !== 'all' ? selectedStatus : ''} orders yet
               </ThemedText>
               <TouchableOpacity
                 style={[styles.exploreButton, { backgroundColor: colors.primary }]}

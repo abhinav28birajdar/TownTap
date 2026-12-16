@@ -50,8 +50,8 @@ export default function OrderTrackingScreen() {
         </View>
         <Text style={styles.title}>Order Tracking</Text>
         <Text style={styles.subtitle}>
-          This feature is coming soon. You'll be able to track your order status
-          and see the provider's location on the map.
+          This feature is coming soon. You&apos;ll be able to track your order status
+          and see the provider&apos;s location on the map.
         </Text>
         {params.id && (
           <Text style={styles.orderIdText}>Order ID: {params.id}</Text>

@@ -332,7 +332,7 @@ export default function ServiceDetailsScreen() {
 
           {/* Includes / Excludes */}
           <View style={styles.section}>
-            <ThemedText style={styles.sectionTitle}>What's Included</ThemedText>
+            <ThemedText style={styles.sectionTitle}>What&apos;s Included</ThemedText>
             <View style={[styles.listCard, { backgroundColor: colors.card }]}>
               {mockServiceDetails.includes.map((item, index) => (
                 <View key={index} style={styles.listItem}>
@@ -344,7 +344,7 @@ export default function ServiceDetailsScreen() {
           </View>
 
           <View style={styles.section}>
-            <ThemedText style={styles.sectionTitle}>What's Not Included</ThemedText>
+            <ThemedText style={styles.sectionTitle}>What&apos;s Not Included</ThemedText>
             <View style={[styles.listCard, { backgroundColor: colors.card }]}>
               {mockServiceDetails.excludes.map((item, index) => (
                 <View key={index} style={styles.listItem}>

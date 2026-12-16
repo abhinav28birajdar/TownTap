@@ -552,7 +552,7 @@ export default function ServiceHistoryScreen() {
                     </View>
                     {selectedService.review && (
                       <ThemedText style={[styles.reviewText, { color: colors.textSecondary }]}>
-                        "{selectedService.review}"
+                        &quot;{selectedService.review}&quot;
                       </ThemedText>
                     )}
                   </View>

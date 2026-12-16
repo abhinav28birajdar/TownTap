@@ -358,7 +358,7 @@ export default function ReviewsManagementPage() {
           <Card style={styles.emptyCard}>
             <Text style={styles.emptyIcon}>📝</Text>
             <Text style={[styles.emptyText, { color: colors.textSecondary }]}>
-              You haven't written any reviews yet
+              You haven&apos;t written any reviews yet
             </Text>
             <Button
               title="Browse Services"

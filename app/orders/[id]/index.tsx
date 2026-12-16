@@ -327,7 +327,7 @@ export default function OrderDetailsScreen() {
             </View>
             
             <ThemedText style={[styles.modalDescription, { color: colors.textSecondary }]}>
-              Describe your issue and we'll get back to you soon.
+              Describe your issue and we&apos;ll get back to you soon.
             </ThemedText>
             
             <TextInput

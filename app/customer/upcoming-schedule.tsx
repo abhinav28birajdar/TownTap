@@ -319,7 +319,7 @@ export default function UpcomingScheduleScreen() {
             <Ionicons name="calendar-outline" size={60} color={colors.textSecondary} />
             <ThemedText style={styles.emptyTitle}>No Scheduled Services</ThemedText>
             <ThemedText style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-              You don't have any scheduled services
+              You don&apos;t have any scheduled services
             </ThemedText>
             <TouchableOpacity
               style={[styles.emptyBtn, { backgroundColor: colors.primary }]}

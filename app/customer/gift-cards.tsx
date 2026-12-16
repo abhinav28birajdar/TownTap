@@ -181,7 +181,7 @@ export default function GiftCardsScreen() {
         <View style={[styles.messageSection, { backgroundColor: colors.background }]}>
           <Ionicons name="chatbubble-outline" size={14} color={colors.textSecondary} />
           <ThemedText style={[styles.messageText, { color: colors.textSecondary }]}>
-            "{item.sender.message}"
+            &quot;{item.sender.message}&quot;
           </ThemedText>
         </View>
       )}
@@ -292,7 +292,7 @@ export default function GiftCardsScreen() {
                   <Ionicons name="gift-outline" size={60} color={colors.textSecondary} />
                   <ThemedText style={styles.emptyTitle}>No Gift Cards</ThemedText>
                   <ThemedText style={[styles.emptyDesc, { color: colors.textSecondary }]}>
-                    You don't have any gift cards yet
+                    You don&apos;t have any gift cards yet
                   </ThemedText>
                 </View>
               )}
