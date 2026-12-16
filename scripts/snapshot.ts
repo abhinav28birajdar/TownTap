@@ -40,7 +40,8 @@ export function validateSnapshot(value: Snapshot) {
   const relations = {
     business_private: { categoryId: 'categories' }, businesses: { categoryId: 'categories' },
     business_members: { businessId: 'business_private' }, services: { businessId: 'businesses' }, products: { businessId: 'businesses' },
-    bookings: { businessId: 'business_private', serviceId: 'services' }, slot_locks: { bookingId: 'bookings' },
+    bookings: { businessId: 'business_private', serviceId: 'services' }, booking_holds: { businessId: 'business_private', serviceId: 'services' },
+    inventory_movements: { businessId: 'business_private', productId: 'products' },
     orders: { businessId: 'business_private', productId: 'products' }, live_locations: { orderId: 'orders' },
     reviews: { businessId: 'businesses' },
   };
@@ -51,6 +52,18 @@ export function validateSnapshot(value: Snapshot) {
         if (typeof id !== 'string' || !records.get(target)?.has(id)) throw new Error(`Missing reference ${table}.${field}.`);
       }
     }
+  }
+  const holds = new Map((value.tables.booking_holds ?? []).map(row => [row.id, row]));
+  const bookings = new Map((value.tables.bookings ?? []).map(row => [row.id, row]));
+  for (const lock of value.tables.slot_locks ?? []) {
+    const bookingId = String(lock.data.bookingId);
+    const held = holds.get(bookingId);
+    const owner = bookings.get(bookingId) ?? (held?.data.status === 'held' ? held : undefined);
+    if (!owner || owner.data.businessId !== lock.data.businessId) throw new Error('Missing or mismatched slot owner.');
+  }
+  for (const entry of value.tables.record_events ?? []) {
+    const kind = String(entry.data.kind);
+    if (!['bookings','orders'].includes(kind) || !records.get(kind)?.has(String(entry.data.recordId))) throw new Error('Missing event parent.');
   }
   return value;
 }

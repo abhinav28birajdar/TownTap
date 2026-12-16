@@ -26,10 +26,13 @@ test('exclusive staging slot: one commit, replay-safe response and private row A
     const execution = await new Functions(client).createExecution({ functionId, body: JSON.stringify(input), method: ExecutionMethod.POST, async: false });
     return { status: execution.responseStatusCode, body: JSON.parse(execution.responseBody) };
   }
+  const service = await new TablesDB(clients[0]).getRow({ databaseId, tableId: 'services', rowId: serviceId });
   const attempts = Array.from({ length: 100 }, (_, i) => ({
-    client: clients[i % clients.length], input: { action: 'book', requestId: randomUUID(), serviceId, startAt },
+    client: clients[i % clients.length], input: { action: 'holdBooking', requestId: randomUUID(), serviceId, startAt, expectedPrice: service.priceMinor, expectedDuration: service.durationMinutes },
   }));
   const results = await Promise.allSettled(attempts.map(({ client, input }) => execute(client, input)));
+  const statuses = results.map(entry => entry.status === 'fulfilled' ? entry.value.status : 'transport');
+  console.log('Reservation outcomes', Object.fromEntries([...new Set(statuses)].map(code => [code, statuses.filter(s => s === code).length])));
   const winners = results.flatMap((entry, index) => entry.status === 'fulfilled' && entry.value.status === 200
     ? [{ ...attempts[index], row: entry.value.body.data }] : []);
   try {
@@ -38,12 +41,21 @@ test('exclusive staging slot: one commit, replay-safe response and private row A
     const [winner] = winners;
     const replay = await execute(winner.client, winner.input);
     assert.equal(replay.body.data.$id, winner.row.$id);
+    const confirm = { ...winner.input, action: 'book', holdId: winner.row.$id, requestId: randomUUID() };
+    const confirmed = await execute(winner.client, confirm);
+    assert.equal(confirmed.status, 200);
+    assert.equal(confirmed.body.data.$id, winner.row.$id);
+    assert.equal((await execute(winner.client, confirm)).body.data.$id, winner.row.$id);
     const outsider = clients.find(client => client !== winner.client);
     const key = { databaseId, tableId: 'bookings', rowId: winner.row.$id };
     await assert.rejects(() => new TablesDB(outsider).getRow(key), error => [401, 403, 404].includes(error.code));
     const denied = await execute(outsider, { action: 'message', kind: 'bookings', recordId: winner.row.$id, requestId: randomUUID(), body: 'ACL verification' });
     assert.equal(denied.status, 403);
   } finally {
-    await Promise.all(winners.map(({ client, row }) => execute(client, { action: 'changeStatus', kind: 'bookings', recordId: row.$id, status: 'cancelled' })));
+    await Promise.all(winners.map(async ({ client, row }) => {
+      const released = await execute(client, { action: 'changeStatus', kind: 'bookings', recordId: row.$id, status: 'cancelled' });
+      if (released.status === 404) assert.equal((await execute(client, { action: 'releaseHold', holdId: row.$id })).status, 200);
+      else assert.equal(released.status, 200);
+    }));
   }
 });

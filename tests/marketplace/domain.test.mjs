@@ -49,7 +49,8 @@ test('account role and prior state constrain fulfillment', () => {
   assert.equal(canTransition('orders', 'pending', 'confirmed', 'customer'), false);
   assert.equal(canTransition('orders', 'pending', 'cancelled', 'customer'), true);
   assert.equal(canTransition('orders', 'confirmed', 'completed', 'business', true), false);
-  assert.equal(canTransition('orders', 'confirmed', 'out_for_delivery', 'business', true), true);
+  assert.equal(canTransition('orders', 'confirmed', 'out_for_delivery', 'business', true), false);
+  assert.equal(canTransition('orders', 'ready', 'out_for_delivery', 'business', true), true);
   assert.equal(canTransition('orders', 'out_for_delivery', 'completed', 'delivery', true), true);
   assert.equal(canTransition('bookings', 'confirmed', 'completed', 'delivery'), false);
   assert.equal(canTransition('bookings', 'completed', 'cancelled', 'business'), false);

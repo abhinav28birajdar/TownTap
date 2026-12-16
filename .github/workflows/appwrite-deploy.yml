@@ -7,9 +7,11 @@ concurrency:
   cancel-in-progress: false
 jobs:
   deploy:
+    if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     environment: production-backend
     env:
+      TOWNTAP_ENVIRONMENT: production
       APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
       APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
       APPWRITE_SERVER_API_KEY: ${{ secrets.APPWRITE_SERVER_API_KEY }}

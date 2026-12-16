@@ -99,10 +99,17 @@ export function canAcknowledgeCash(row, role, uid) {
 }
 
 export function canTransition(kind, current, next, actor, deliveryRequired = false) {
-  if (actor === 'customer') return current === 'pending' && next === 'cancelled';
-  if (actor === 'delivery') return kind === 'orders' && current === 'out_for_delivery' && next === 'completed';
+  if (actor === 'customer') return next === 'cancelled' && (current === 'pending' || (kind === 'bookings' && current === 'confirmed'));
+  if (actor === 'delivery') return kind === 'orders' && current === 'out_for_delivery' && ['completed', 'delivery_failed'].includes(next);
   if (actor !== 'business') return false;
-  if (current === 'pending') return ['confirmed', 'cancelled'].includes(next);
-  if (current !== 'confirmed') return false;
-  return ['cancelled', deliveryRequired ? 'out_for_delivery' : 'completed'].includes(next);
+  if (current === 'pending') return ['confirmed', 'rejected', 'cancelled'].includes(next);
+  if (kind === 'bookings') {
+    if (current === 'confirmed') return ['in_progress', 'no_show', 'cancelled'].includes(next);
+    return current === 'in_progress' && next === 'completed';
+  }
+  if (kind !== 'orders') return false;
+  if (current === 'confirmed') return ['preparing', 'cancelled'].includes(next);
+  if (current === 'preparing') return next === 'ready';
+  if (current === 'delivery_failed') return next === 'returned';
+  return current === 'ready' && next === (deliveryRequired ? 'out_for_delivery' : 'completed');
 }

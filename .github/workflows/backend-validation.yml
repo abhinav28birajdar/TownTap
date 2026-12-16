@@ -8,6 +8,7 @@ on:
         type: choice
         default: realtime
         options:
+          - journeys
           - realtime
           - bookings
           - cash
@@ -27,6 +28,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
+      TOWNTAP_ENVIRONMENT: staging
       TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
       TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
       TOWNTAP_TEST_PRODUCTION_ID: ${{ vars.APPWRITE_PROJECT_ID }}
@@ -45,6 +47,7 @@ jobs:
           APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
           APPWRITE_SERVER_API_KEY: ${{ secrets.APPWRITE_STAGING_SERVER_API_KEY }}
         run: |
+          node scripts/setup-appwrite.ts --apply
           node scripts/setup-appwrite.ts --apply
           node scripts/seed-categories.ts --apply
           node scripts/deploy-appwrite.ts
@@ -68,7 +71,17 @@ jobs:
           TOWNTAP_TEST_CASH_OWNER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OWNER_SESSION }}
         run: node --test tests/marketplace/cash-staging.test.mjs
       - run: npm ci
-        if: inputs.suite == 'realtime'
+        if: inputs.suite == 'realtime' || inputs.suite == 'journeys'
+      - name: Verify reservation and last-unit delivery journeys
+        if: inputs.suite == 'journeys'
+        env:
+          TOWNTAP_RUN_JOURNEYS: '1'
+          TOWNTAP_TEST_JOURNEY_FIXTURE: ${{ vars.APPWRITE_STAGING_JOURNEY_FIXTURE }}
+          TOWNTAP_TEST_JOURNEY_SESSIONS: ${{ secrets.APPWRITE_STAGING_JOURNEY_SESSIONS }}
+          TOWNTAP_TEST_PRODUCT_ID: ${{ vars.APPWRITE_STAGING_PRODUCT_ID }}
+          TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
+          TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+        run: node --test tests/marketplace/journeys-staging.test.mjs
       - name: Verify chat with independent staging sessions
         if: inputs.suite == 'realtime'
         env:

@@ -16,6 +16,14 @@ export function adminConnection() {
   if (!url || url.protocol !== 'https:' || url.username || url.password || url.search || url.hash || !/^\/v1\/?$/.test(url.pathname) || !project || !key) {
     throw new Error('Set APPWRITE_ENDPOINT, APPWRITE_PROJECT_ID, and APPWRITE_SERVER_API_KEY using a server-only environment.');
   }
+  const target = process.env.TOWNTAP_ENVIRONMENT;
+  if (!['staging', 'production'].includes(target ?? '')) throw new Error('Choose TOWNTAP_ENVIRONMENT=staging or production.');
+  const production = '6b1eabf7001cde0a175d';
+  if ((target === 'production') !== (project.trim().toLowerCase() === production)) {
+    throw new Error('The selected project does not match the TownTap environment.');
+  }
+  if (target === 'production' && url.hostname !== 'sgp.cloud.appwrite.io') throw new Error('Production endpoint mismatch.');
+  if (target === 'staging' && project !== process.env.TOWNTAP_TEST_PROJECT_ID) throw new Error('Confirm the isolated staging project.');
   const client = new sdk.Client().setEndpoint(endpoint!).setProject(project).setKey(key);
   return { databaseId, client, db: new sdk.TablesDB(client) };
 }

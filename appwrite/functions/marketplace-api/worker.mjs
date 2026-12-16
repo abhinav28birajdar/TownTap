@@ -1,3 +1,4 @@
+import { expireHolds } from './reservations.mjs';
 import { Client, Query, TablesDB } from 'node-appwrite';
 import { deliverPush, drainPush } from './push.mjs';
 
@@ -20,6 +21,7 @@ export default async function worker({ req, res, error }) {
       return res.json({ received: true });
     }
     await drainPush(db, databaseId);
+    await expireHolds(db, databaseId);
     const now = Date.now();
     // Filter on the current server timestamp so a resumed conversation survives cleanup.
     const expired = await db.deleteRows({ databaseId, tableId: 'chat_activity', queries: [

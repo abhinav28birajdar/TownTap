@@ -1,6 +1,7 @@
+import { assertHold, budget, changes, closeHold, expireHolds, holdLife, interval, occupied, policy, timeZone, weeklyHours } from './reservations.mjs';
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, segmentTimes, slotId, slotTimes, stableId, text } from './domain.mjs';
+import { canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, slotId, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -29,7 +30,7 @@ export default async function marketplace({ req, res, error }) {
     requireValue(input && typeof input === 'object' && !Array.isArray(input), 'Invalid request.');
 
     const uid = user.$id;
-    const admin = user.labels.includes('towntapadmin');
+    const admin = user.labels.includes('towntapadmin') && user.mfa === true;
     const read = (...ids) => [...new Set(ids.filter(Boolean))].map(userId => Permission.read(Role.user(userId)));
     const permissions = (...ids) => [...read(...ids), Permission.read(Role.label('towntapadmin'))];
     const keyFor = (tableId, rowId, transactionId) => ({ databaseId, tableId, rowId, transactionId });
@@ -99,14 +100,22 @@ export default async function marketplace({ req, res, error }) {
       requireValue(['bookings', 'orders'].includes(input.kind), 'Invalid record type.');
       return input.kind;
     }
-    async function lockSlots(bookingId, businessId, startAt, duration, tx) {
-      const times = slotTimes(startAt, duration);
+    async function history(kind, row, event, tx, note) {
+      await create('record_events', ID.unique(), { recordId: row.$id, kind, actorId: uid, event, note },
+        read(row.ownerId, row.customerId), tx);
+    }
+    async function movement(product, delta, reference, reason, tx) {
+      await create('inventory_movements', ID.unique(), { productId: product.$id, businessId: product.businessId,
+        actorId: uid, delta, reference, reason }, read((await get('business_private', product.businessId, tx)).ownerId), tx);
+    }
+    async function lockSlots(bookingId, businessId, times, tx) {
+      budget(times.length + 20);
       for (const start of times) {
         await create('slot_locks', slotId(businessId, start), { bookingId, businessId, startAt: start }, [], tx);
       }
     }
     async function unlockSlots(booking, tx) {
-      for (const time of segmentTimes(Date.parse(booking.startAt), booking.durationMinutes)) {
+      for (const time of interval(booking)) {
         const lock = await optional('slot_locks', slotId(booking.businessId, time), tx);
         if (lock?.bookingId === booking.$id) await remove('slot_locks', lock.$id, tx);
       }
@@ -149,6 +158,9 @@ export default async function marketplace({ req, res, error }) {
     await limitRequests();
     let result;
     switch (input.action) {
+      case 'capabilities':
+        result = { contract: 2, addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
+        break;
       case 'setFavorite': {
         const businessId = id(input.businessId);
         requireValue(typeof input.saved === 'boolean', 'Choose a saved state.');
@@ -260,18 +272,35 @@ export default async function marketplace({ req, res, error }) {
         });
         break;
       }
+      case 'saveBusinessDraft': {
+        const draft = { ownerId: uid, name: text(input.name, 'name', 120, 0),
+          description: text(input.description, 'description', 1200, 0), categoryId: input.categoryId ? id(input.categoryId) : null,
+          hours: input.hours ? JSON.stringify(weeklyHours(input.hours)) : null };
+        result = await db.upsertRow({ ...keyFor('business_drafts', stableId('draft', uid)), data: draft, permissions: read(uid) });
+        break;
+      }
       case 'submitBusiness': {
         const categoryId = id(input.categoryId);
         await get('categories', categoryId);
         const businessId = stableId('business', uid);
-        result = await create('business_private', businessId, {
-          ownerId: uid, categoryId, name: text(input.name, 'Name', 120),
-          description: text(input.description, 'Description', 1200), status: 'pending',
-        }, permissions(uid));
+        const data = { ownerId: uid, categoryId, name: text(input.name, 'Name', 120),
+          description: text(input.description, 'Description', 1200), status: 'pending', decisionReason: null,
+          hours: JSON.stringify(weeklyHours(input.hours)), timeZone };
+        result = await transaction(async tx => {
+          const existing = await optional('business_private', businessId, tx);
+          if (existing) {
+            requireValue(existing.ownerId === uid && existing.status === 'rejected', 'Application already submitted.', 409);
+            await guardRecord({ $id: businessId, version: existing.$updatedAt }, tx);
+          }
+          const draft = await optional('business_drafts', stableId('draft', uid), tx);
+          if (draft) await remove('business_drafts', draft.$id, tx);
+          return existing ? update('business_private', businessId, data, tx) : create('business_private', businessId, data, permissions(uid), tx);
+        });
         break;
       }
       case 'decideBusiness': {
         requireValue(admin, 'Administrator access required.', 403);
+        const decisionReason = text(input.reason, 'decision reason', 500, 5);
         requireValue(['approved', 'rejected'].includes(input.status), 'Invalid application decision.');
         result = await transaction(async tx => {
           const row = await get('business_private', id(input.businessId), tx);
@@ -279,11 +308,11 @@ export default async function marketplace({ req, res, error }) {
           await create('state_transitions', stableId(row.$id, row.$updatedAt), { recordId: row.$id }, [], tx);
           if (input.status === 'approved') {
             const { name, description, categoryId } = row;
-            await create('businesses', row.$id, { name, description, categoryId }, [], tx);
+            await create('businesses', row.$id, { name, description, categoryId, hours: row.hours, timeZone: row.timeZone ?? timeZone }, [], tx);
           }
           await notification(row.ownerId, row.$id, `Business application ${input.status}.`, tx);
-          await create('audit_logs', ID.unique(), { actorId: uid, recordId: row.$id, action: `business_${input.status}` }, [Permission.read(Role.label('towntapadmin'))], tx);
-          return update('business_private', row.$id, { status: input.status }, tx);
+          await create('audit_logs', ID.unique(), { actorId: uid, recordId: row.$id, reason: decisionReason, action: `business_${input.status}` }, [Permission.read(Role.label('towntapadmin'))], tx);
+          return update('business_private', row.$id, { status: input.status, decisionReason }, tx);
         });
         break;
       }
@@ -297,7 +326,7 @@ export default async function marketplace({ req, res, error }) {
         requireValue(member.emailVerification && member.status, 'The member must have an active verified account.');
         requireValue(!await optional('business_members', stableId(access.business.$id, userId)), 'This account is already a member.', 409);
         result = await create('business_invites', stableId(access.business.$id, userId), {
-          businessId: access.business.$id, userId, role: input.role, businessName: access.business.name,
+          businessId: access.business.$id, userId, role: input.role, businessName: access.business.name, expiresAt: new Date(Date.now() + 7 * 86400000).toISOString(),
         }, permissions(uid, userId));
         break;
       }
@@ -309,6 +338,7 @@ export default async function marketplace({ req, res, error }) {
           const business = await get('business_private', invite.businessId, tx);
           requireValue(business.status === 'approved', 'Business unavailable.', 409);
           if (input.accept) {
+            requireValue(Date.parse(invite.expiresAt ?? invite.$createdAt) > Date.now(), 'Invitation expired. Decline it and request a new one.', 409);
             await create('business_members', invite.$id, { businessId: invite.businessId, userId: uid, role: invite.role }, permissions(uid, business.ownerId), tx);
           }
           await remove('business_invites', invite.$id, tx);
@@ -339,12 +369,18 @@ export default async function marketplace({ req, res, error }) {
           priceMinor: integer(input.priceMinor, 'Price in paise', 0, 10000000), active: true,
         };
         if (input.kind === 'services') {
+          data.beforeMinutes = integer(input.beforeMinutes ?? 0, 'Preparation', 0, 90);
+          data.afterMinutes = integer(input.afterMinutes ?? 0, 'Cleanup', 0, 90);
           data.durationMinutes = integer(input.durationMinutes, 'Duration', 15, 720);
           requireValue(data.durationMinutes % 15 === 0, 'Duration must be in 15-minute increments.');
         } else {
           data.stock = integer(input.stock, 'Stock', 0, 1000000);
         }
-        result = await once(input.action, input.kind, (rowId, tx) => create(input.kind, rowId, data, [], tx));
+        result = await once(input.action, input.kind, async (rowId, tx) => {
+          const item = await create(input.kind, rowId, data, [], tx);
+          if (input.kind === 'products') await movement(item, data.stock, rowId, 'Opening stock', tx);
+          return item;
+        });
         break;
       }
       case 'setOfferingActive':
@@ -354,42 +390,77 @@ export default async function marketplace({ req, res, error }) {
         const item = await get(table, id(input.offeringId));
         manage(await businessAccess(item.businessId));
         if (input.action === 'restock') {
-          result = await once(input.action, table, (rowId, tx) => db.incrementRowColumn({
-            ...keyFor(table, rowId, tx), column: 'stock', value: integer(input.quantity, 'Quantity', 1, 1000000), max: 1000000,
-          }), item.$id);
+          const quantity = integer(input.quantity, 'Quantity', 1, 1000000);
+          const reason = text(input.reason, 'stock reason', 160);
+          result = await once(input.action, table, async (rowId, tx) => {
+            await movement(item, quantity, input.requestId, reason, tx);
+            return db.incrementRowColumn({ ...keyFor(table, rowId, tx), column: 'stock', value: quantity, max: 1000000 });
+          }, item.$id);
         } else {
           requireValue(typeof input.active === 'boolean', 'Invalid listing status.');
           result = await update(table, item.$id, { active: input.active });
         }
         break;
       }
-      case 'availability': {
-        const service = await get('services', id(input.serviceId));
-        requireValue(service.active, 'This service is unavailable.', 409);
-        const times = slotTimes(input.startAt, service.durationMinutes);
-        const locks = await Promise.all(times.map(time => optional('slot_locks', slotId(service.businessId, time))));
-        result = { available: !locks.some(Boolean) };
-        break;
-      }
+      case 'availability':
+      case 'holdBooking':
       case 'book': {
-        result = await once(input.action, 'bookings', async (rowId, tx) => {
-          const service = await get('services', id(input.serviceId), tx);
-          requireValue(service.active, 'This service is unavailable.', 409);
-          const business = await get('business_private', service.businessId, tx);
-          requireValue(business.status === 'approved', 'This business is unavailable.', 409);
-          requireValue((input.expectedPrice === undefined || input.expectedPrice === service.priceMinor) &&
-            (input.expectedDuration === undefined || input.expectedDuration === service.durationMinutes),
-            'The service changed. Return to the business and review the updated price and duration.', 409);
-          await lockSlots(rowId, business.$id, input.startAt, service.durationMinutes, tx);
-          const row = await create('bookings', rowId, {
-            businessId: business.$id, customerId: uid, ownerId: business.ownerId, serviceId: service.$id,
-            name: service.name, startAt: input.startAt, durationMinutes: service.durationMinutes,
-            priceMinor: service.priceMinor, status: 'pending', paymentMethod: 'cash_on_service',
+        const serviceId = id(input.serviceId);
+        const listed = await get('services', serviceId);
+        const businessId = listed.businessId;
+        const businessFilter = Query.equal('businessId', businessId);
+        await expireHolds(db, databaseId, [businessFilter], 2);
+        if (input.action === 'availability') {
+          const business = await get('business_private', businessId);
+          requireValue(listed.active && business.status === 'approved', 'This service is unavailable.', 409);
+          const times = occupied(listed, business, input.startAt);
+          const keys = times.map(time => slotId(businessId, time));
+          const page = await db.listRows({ databaseId, tableId: 'slot_locks', total: false,
+            queries: [Query.equal('$id', keys), Query.limit(1), Query.select(['$id'])] });
+          result = { available: page.rows.length === 0 };
+          break;
+        }
+        const reserve = input.action === 'holdBooking';
+        const holdId = reserve ? undefined : id(input.holdId);
+        result = await once(input.action, reserve ? 'booking_holds' : 'bookings', async (rowId, tx) => {
+          const service = await get('services', serviceId, tx);
+          const business = await get('business_private', businessId, tx);
+          requireValue(service.active && service.businessId === businessId && business.status === 'approved',
+            'This business or service is unavailable.', 409);
+          requireValue(business.ownerId !== uid, 'You cannot book your own listing.', 403);
+          requireValue(input.expectedPrice === service.priceMinor && input.expectedDuration === service.durationMinutes,
+            'The service changed. Check the price and duration.', 409);
+          const times = occupied(service, business, input.startAt);
+          const terms = { businessId, customerId: uid, serviceId, startAt: input.startAt, durationMinutes: service.durationMinutes,
+            priceMinor: service.priceMinor, beforeMinutes: service.beforeMinutes ?? 0, afterMinutes: service.afterMinutes ?? 0 };
+          if (holdId) {
+            const held = await get('booking_holds', holdId, tx);
+            assertHold(held, uid);
+            requireValue(Object.entries(terms).every(([field, value]) => field === 'startAt'
+              ? Date.parse(held.startAt) === Date.parse(value) : held[field] === value), 'Reservation terms changed.', 409);
+            await closeHold(db, databaseId, held, 'confirmed', tx);
+          } else await lockSlots(rowId, businessId, times, tx);
+          await touchAvailability(businessId, tx);
+          if (reserve) {
+            const expiresAt = new Date(Math.min(Date.now() + holdLife, Date.parse(times[0]))).toISOString();
+            return create('booking_holds', rowId, { ...terms, expiresAt, status: 'held' }, read(uid), tx);
+          }
+          const row = await create('bookings', rowId, { ...terms, ownerId: business.ownerId,
+            name: service.name, timeZone: business.timeZone ?? timeZone, policy, status: 'pending', paymentMethod: 'cash_on_service',
           }, permissions(uid, business.ownerId), tx);
-          await touchAvailability(business.$id, tx);
-          await notifyBusiness(business.$id, tx);
+          await history('bookings', row, 'requested', tx, input.startAt);
+          await notifyBusiness(businessId, tx);
           await notification(business.ownerId, rowId, 'New booking request.', tx);
           return row;
+        }, holdId);
+        break;
+      }
+      case 'releaseHold': {
+        result = await transaction(async tx => {
+          const hold = await get('booking_holds', id(input.holdId), tx);
+          requireValue(hold.customerId === uid, 'Hold access denied.', 403);
+          if (hold.status === 'held') await closeHold(db, databaseId, hold, 'released', tx);
+          return true;
         });
         break;
       }
@@ -403,21 +474,26 @@ export default async function marketplace({ req, res, error }) {
             requireValue(product.businessId === businessId, 'Check out one business at a time.');
             requireValue(product.active && product.stock >= quantity, 'Stock is unavailable.', 409);
             await db.decrementRowColumn({ ...keyFor('products', productId, tx), column: 'stock', value: quantity, min: 0 });
+            await movement(product, -quantity, rowId, 'Order placed', tx);
             lines.push({ productId, quantity, name: product.name, priceMinor: product.priceMinor });
           }
           const business = await get('business_private', businessId, tx);
           requireValue(business.status === 'approved', 'This business is unavailable.', 409);
+          requireValue(business.ownerId !== uid, 'You cannot order your own products.', 403);
           requireValue(['pay_at_store', 'cash_on_delivery'].includes(input.paymentMethod), 'Invalid payment method.');
           const deliveryAddress = input.paymentMethod === 'cash_on_delivery' ? text(input.deliveryAddress, 'Delivery address', 500) : null;
           const totalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
           requireValue(totalMinor <= 2147483647, 'Order exceeds the supported total.');
-          requireValue(input.expectedTotal === undefined || input.expectedTotal === totalMinor, 'Prices changed. Refresh the cart before ordering.', 409);
+          requireValue(input.expectedTotal === totalMinor, 'Prices changed. Refresh the cart before ordering.', 409);
           const row = await create('orders', rowId, {
             businessId: business.$id, customerId: uid, ownerId: business.ownerId,
             productId: lines[0].productId, name: lines.length === 1 ? lines[0].name : business.name,
             quantity: lines.reduce((sum, line) => sum + line.quantity, 0), items: JSON.stringify(lines), totalMinor,
             status: 'pending', paymentMethod: input.paymentMethod, deliveryAddress,
+            policy: 'Cancel for no charge before acceptance. Contact the business after acceptance.',
+            instructions: text(input.instructions ?? '', 'order instructions', 320, 0),
           }, permissions(uid, business.ownerId), tx);
+          await history('orders', row, 'placed', tx);
           await notification(business.ownerId, rowId, 'New product order.', tx);
           await notifyBusiness(business.$id, tx);
           return row;
@@ -493,14 +569,33 @@ export default async function marketplace({ req, res, error }) {
         result = await transaction(async tx => {
           const row = await get(table, id(input.recordId), tx);
           const { role, business } = await businessAccess(row.businessId, tx);
-          requireValue(business.status === 'approved' && canAcknowledgeCash(row, role, uid),
+          requireValue(business.status === 'approved' && (role !== 'staff' || row.staffId === uid) && canAcknowledgeCash(row, role, uid),
             'Cash acknowledgment requires an authorized collector and completed purchase.', 403);
           if (row.cashReceivedAt) return row;
           await guardRecord(row, tx);
           const receipt = { cashReceivedAt: new Date().toISOString(), cashReceivedBy: uid, version: ID.unique() };
+          await history(table, row, 'cash_received', tx, String(row.totalMinor ?? row.priceMinor) + ' paise');
           await notification(row.customerId, row.$id, 'Cash payment acknowledged.', tx);
           await notifyBusiness(row.businessId, tx);
           return update(table, row.$id, receipt, tx);
+        });
+        break;
+      }
+      case 'assignStaff': {
+        const table = recordTable();
+        result = await transaction(async tx => {
+          const row = await get(table, id(input.recordId), tx);
+          manage(await businessAccess(row.businessId, tx));
+          requireValue(row.status === 'confirmed', 'Assign work after acceptance, before preparation.', 409);
+          const staffId = id(input.staffId);
+          const member = await get('business_members', stableId(row.businessId, staffId), tx);
+          requireValue(staffId !== row.customerId && member.role === 'staff', 'Choose a team member in this business.', 403);
+          if (row.staffId === staffId) return row;
+          await guardRecord(row, tx);
+          await history(table, row, 'staff_assigned', tx);
+          await notifyBusiness(row.businessId, tx);
+          await notification(staffId, row.$id, 'New work assigned.', tx);
+          return update(table, row.$id, { staffId, version: ID.unique() }, tx);
         });
         break;
       }
@@ -508,30 +603,42 @@ export default async function marketplace({ req, res, error }) {
         const table = recordTable();
         result = await transaction(async tx => {
           const row = await get(table, id(input.recordId), tx);
-          const { role } = await businessAccess(row.businessId, tx);
-          const actor = ['owner', 'manager', 'staff'].includes(role) ? 'business'
+          const { role, business } = await businessAccess(row.businessId, tx);
+          requireValue(business.status === 'approved', 'Business unavailable.', 409);
+          const staff = role === 'staff' && row.staffId === uid;
+          const actor = uid === row.customerId ? 'customer' : ['owner', 'manager'].includes(role) || staff ? 'business'
             : uid === row.deliveryId && role === 'delivery' && row.status === 'out_for_delivery' ? 'delivery'
-            : uid === row.customerId ? 'customer' : undefined;
+            : undefined;
+          if (staff) requireValue(['in_progress', 'completed', 'preparing', 'ready'].includes(input.status), 'Manager action required.', 403);
+          if (['no_show', 'in_progress'].includes(input.status)) {
+            requireValue(Date.parse(row.startAt) <= Date.now(), 'The appointment has not started.', 409);
+          }
           const needsDelivery = table === 'orders' && row.paymentMethod === 'cash_on_delivery';
           requireValue(canTransition(table, row.status, input.status, actor, needsDelivery), 'This status change is unavailable.', 403);
+          if (actor === 'customer' && row.status === 'confirmed') {
+            requireValue(Date.parse(row.startAt) > Date.now(), 'Visit has already started.', 409);
+          }
           const deliveryId = input.status === 'out_for_delivery' ? id(input.deliveryId) : row.deliveryId;
           if (input.status === 'out_for_delivery') {
             const assignment = await optional('business_members', stableId(row.businessId, deliveryId), tx);
-            requireValue(assignment?.role === 'delivery', 'Choose a delivery member for this business.');
+            requireValue(deliveryId !== row.customerId && assignment?.role === 'delivery', 'Choose a delivery member for this business.');
           }
           await guardRecord(row, tx);
-          if (input.status === 'cancelled') {
+          const note = ['rejected', 'delivery_failed', 'no_show'].includes(input.status) ? text(input.reason, 'reason', 500) : undefined;
+          await history(table, row, input.status, tx, note);
+          if (['cancelled', 'rejected', 'returned'].includes(input.status)) {
             if (table === 'bookings') {
               await unlockSlots(row, tx);
               await touchAvailability(row.businessId, tx);
             }
             else {
               for (const line of orderLines(row)) {
+                await movement({ $id: line.productId, businessId: row.businessId }, line.quantity, row.$id, input.status, tx);
                 await db.incrementRowColumn({ ...keyFor('products', line.productId, tx), column: 'stock', value: line.quantity });
               }
             }
           }
-          if (input.status === 'completed' && needsDelivery && await optional('live_locations', row.$id, tx)) {
+          if (['completed', 'delivery_failed'].includes(input.status) && needsDelivery && await optional('live_locations', row.$id, tx)) {
             await remove('live_locations', row.$id, tx);
           }
           const next = { status: input.status, version: ID.unique() };
@@ -539,48 +646,66 @@ export default async function marketplace({ req, res, error }) {
           await notification(actor === 'customer' ? row.ownerId : row.customerId, row.$id, `Status updated to ${input.status.replaceAll('_', ' ')}.`, tx);
           if (input.status === 'out_for_delivery') await notification(deliveryId, row.$id, 'New delivery assignment.', tx);
           await notifyBusiness(row.businessId, tx);
-          return update(table, row.$id, data, tx, permissions(row.ownerId, row.customerId, deliveryId));
+          return update(table, row.$id, data, tx, permissions(row.ownerId, row.customerId, input.status === 'out_for_delivery' ? deliveryId : undefined));
         });
         break;
       }
+      case 'declineReschedule':
       case 'reschedule': {
         result = await transaction(async tx => {
           const row = await get('bookings', id(input.recordId), tx);
           const { role } = await businessAccess(row.businessId, tx);
-          const isBusiness = ['owner', 'manager', 'staff'].includes(role);
+          const isBusiness = row.customerId !== uid && ['owner', 'manager'].includes(role);
           requireValue(isBusiness || row.customerId === uid, 'Booking access required.', 403);
           requireValue(['pending', 'confirmed'].includes(row.status) && Date.parse(row.startAt) > Date.now(), 'This appointment can no longer be rescheduled.', 409);
-          const oldSlots = new Set(segmentTimes(Date.parse(row.startAt), row.durationMinutes));
-          const newSlots = new Set(slotTimes(input.startAt, row.durationMinutes));
-          if (row.startAt === input.startAt) return row;
-          const stagedSlots = [...oldSlots].filter(slot => !newSlots.has(slot)).length + [...newSlots].filter(slot => !oldSlots.has(slot)).length;
-          requireValue(stagedSlots <= 95, 'This long appointment cannot be moved to an entirely separate time in one step.', 409);
+          if (input.action === 'declineReschedule') {
+            requireValue(row.customerId === uid && row.proposedAt, 'No proposed change to decline.', 409);
+            await guardRecord(row, tx);
+            await history('bookings', row, 'proposal_declined', tx);
+            await notification(row.ownerId, row.$id, 'Time change declined. Original appointment retained.', tx);
+            return update('bookings', row.$id, { proposedAt: null, version: ID.unique() }, tx);
+          }
+          const business = await get('business_private', row.businessId, tx);
+          const newSlots = occupied(row, business, input.startAt);
+          const diff = changes(interval(row), newSlots);
+          if (!diff.add.length && !diff.remove.length) return row;
           await guardRecord(row, tx);
-          for (const startAt of oldSlots) {
-            if (!newSlots.has(startAt)) await remove('slot_locks', slotId(row.businessId, startAt), tx);
+          if (isBusiness) {
+            await history('bookings', row, 'time_proposed', tx, input.startAt);
+            await notification(row.customerId, row.$id, 'New time proposed. Review the appointment.', tx);
+            return update('bookings', row.$id, { proposedAt: input.startAt, version: ID.unique() }, tx);
           }
-          for (const startAt of newSlots) {
-            if (!oldSlots.has(startAt)) await create('slot_locks', slotId(row.businessId, startAt), { bookingId: row.$id, businessId: row.businessId, startAt }, [], tx);
+          const accepted = Date.parse(row.proposedAt) === Date.parse(input.startAt);
+          const status = accepted ? row.status : 'pending';
+          for (const startAt of diff.remove) {
+            const lock = await get('slot_locks', slotId(row.businessId, startAt), tx);
+            requireValue(lock.bookingId === row.$id, 'Appointment ownership changed.', 409);
+            await remove('slot_locks', lock.$id, tx);
           }
-          await notification(isBusiness ? row.customerId : row.ownerId, row.$id, 'Appointment rescheduled.', tx);
+          await lockSlots(row.$id, row.businessId, diff.add, tx);
+          await history('bookings', row, 'rescheduled', tx, input.startAt);
+          await notification(row.ownerId, row.$id, 'Appointment rescheduled.', tx);
           await touchAvailability(row.businessId, tx);
           await notifyBusiness(row.businessId, tx);
-          return update('bookings', row.$id, { startAt: input.startAt, version: ID.unique() }, tx);
+          return update('bookings', row.$id, { startAt: input.startAt, status, proposedAt: null, version: ID.unique() }, tx);
         });
         break;
       }
       case 'listBusinessRecords': {
         const { business, role } = await businessAccess(input.businessId);
-        requireValue(['owner', 'manager', 'staff'].includes(role), 'Business staff access required.', 403);
+        requireValue(business.status === 'approved' && ['owner', 'manager', 'staff'].includes(role), 'Business access required.', 403);
         const queries = [Query.equal('businessId', business.$id), Query.limit(25), Query.orderDesc('$createdAt')];
+        if (role === 'staff') queries.push(Query.equal('staffId', uid), Query.equal('status', ['confirmed', 'preparing', 'ready', 'in_progress']));
         if (input.cursor) queries.push(Query.cursorAfter(id(input.cursor)));
         result = await db.listRows({ databaseId, tableId: recordTable(), queries, total: false });
         break;
       }
       case 'getBusinessRecord': {
         const row = await get(recordTable(), id(input.recordId));
-        const { role } = await businessAccess(row.businessId);
-        requireValue(['owner', 'manager', 'staff'].includes(role), 'Business staff access required.', 403);
+        const { role, business } = await businessAccess(row.businessId);
+        requireValue(business.status === 'approved' && (['owner', 'manager'].includes(role) ||
+          (role === 'staff' && row.staffId === uid && ['confirmed', 'preparing', 'ready', 'in_progress'].includes(row.status))),
+          'This assignment is unavailable.', 403);
         result = row;
         break;
       }
@@ -594,14 +719,32 @@ export default async function marketplace({ req, res, error }) {
         });
         break;
       }
+      case 'stopLocation':
       case 'sendLocation': {
+        if (input.action === 'stopLocation') {
+          result = await transaction(async tx => {
+            const row = await get('orders', id(input.recordId), tx);
+            requireValue(row.deliveryId === uid && row.status === 'out_for_delivery', 'Active assignment required.', 403);
+            await guardRecord(row, tx);
+            await update('orders', row.$id, { version: ID.unique(), stoppedAt: new Date().toISOString() }, tx);
+            if (await optional('live_locations', row.$id, tx)) await remove('live_locations', row.$id, tx);
+            return true;
+          });
+          break;
+        }
+        const captured = integer(Math.floor(input.capturedAt), 'GPS timestamp', Date.now() - 90000, Date.now() + 5000);
         requireValue(typeof input.latitude === 'number' && Math.abs(input.latitude) <= 90 && typeof input.longitude === 'number' && Math.abs(input.longitude) <= 180, 'Invalid coordinates.');
         result = await transaction(async tx => {
           const row = await get('orders', id(input.recordId), tx);
           requireValue(row.status === 'out_for_delivery' && row.deliveryId === uid, 'Active delivery assignment required.', 403);
+          const { role } = await businessAccess(row.businessId, tx);
+          requireValue(role === 'delivery', 'Delivery access required.', 403);
           const last = await optional('live_locations', row.$id, tx);
+          requireValue((!row.stoppedAt || captured > Date.parse(row.stoppedAt)) &&
+            (!last?.capturedAt || captured > Date.parse(last.capturedAt)), 'Stale position.', 409);
           requireValue(!last || Date.now() - Date.parse(last.recordedAt) >= 10000, 'Wait before sending another location.', 429);
-          const data = { orderId: row.$id, latitude: input.latitude, longitude: input.longitude, recordedAt: new Date().toISOString() };
+          const data = { orderId: row.$id, capturedAt: new Date(captured).toISOString(),
+            accuracy: Number.isFinite(input.accuracy) && input.accuracy >= 0 ? input.accuracy : null, latitude: input.latitude, longitude: input.longitude, recordedAt: new Date().toISOString() };
           await guardRecord(row, tx);
           await update('orders', row.$id, { version: ID.unique() }, tx);
           return db.upsertRow({ ...keyFor('live_locations', row.$id, tx), data, permissions: read(row.customerId, row.ownerId, uid) });
@@ -617,7 +760,7 @@ export default async function marketplace({ req, res, error }) {
       case 'review': {
         const table = recordTable();
         const row = await get(table, id(input.recordId));
-        requireValue(row.customerId === uid && row.status === 'completed', 'Complete a purchase to leave a review.', 403);
+        requireValue(row.customerId === uid && row.ownerId !== uid && row.status === 'completed', 'Complete a purchase to leave a review.', 403);
         result = await create('reviews', row.$id, { businessId: row.businessId, rating: integer(input.rating, 'Rating', 1, 5), body: text(input.body, 'Review', 1000) }, []);
         break;
       }
