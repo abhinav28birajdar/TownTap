@@ -54,7 +54,7 @@ if (backgroundSupported) {
     const latest = data.locations.at(-1)!;
     if (Date.now() - latest.timestamp > 2 * 60 * 1000) return;
     try {
-      await execute('sendLocation', { recordId: orderId, latitude: latest.coords.latitude, longitude: latest.coords.longitude });
+      await execute('sendLocation', { recordId: orderId, capturedAt: latest.timestamp, accuracy: latest.coords.accuracy ?? -1, latitude: latest.coords.latitude, longitude: latest.coords.longitude });
     } catch (cause) {
       if ([401, 403, 404].includes((cause as { code?: number }).code ?? 0)) await stopBackgroundSharing();
     }

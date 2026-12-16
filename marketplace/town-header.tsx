@@ -1,3 +1,4 @@
+import { usePreferences } from './preferences';
 import { Image, StyleSheet, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import Svg, { Circle, G, Path, Rect } from 'react-native-svg';
@@ -24,7 +25,7 @@ function HighStreet() {
     <Path d="M153 96l18-18m-11 21 18-18" stroke="#86B5FC" strokeWidth="3"/>
     <Rect x="209" y="73" width="25" height="40" rx="2" fill="#173E84"/>
     <Circle cx="215" cy="94" r="2" fill="#FFD085"/>
-    {Array.from({length: 7}, (_,i) => <Path key={i} fill={i%2 ? '#FFF7E8' : '#48E4BB'}
+    {Array.from({length: 7}, (_,i) => <Path key={i} fill={i%2 ? '#FFF7E8' : '#FF6B35'}
       d={`M${142+i*14} 38h14l${4*i-10} 20a9 9 0 0 1-18 0Z`}/>)}
     {[47,257,315].map(x=><G key={x}>
       <Circle cx={x} cy={x===315?84:78} r={x===315?14:18} fill="#39CFAA"/>
@@ -36,13 +37,14 @@ function HighStreet() {
 }
 
 export function TownHeader({ compact }: { compact: boolean }) {
-  return <LinearGradient colors={['#172E92','#255DE0','#3883F1']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
+  const { t } = usePreferences();
+  return <LinearGradient colors={['#1A1A2E','#46273A','#B04118']} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={s.hero}>
     <View style={s.row}>
       <Image source={require('../assets/images/town-splash.png')} style={s.logo} accessible={false} />
       <Text style={s.brand}>TownTap</Text>
     </View>
     {!compact && <>
-      <Text style={s.tagline}>Local shops and services, close to home.</Text>
+      <Text style={s.tagline}>{t('Local shops and services, close to home.')}</Text>
       <HighStreet />
     </>}
   </LinearGradient>;

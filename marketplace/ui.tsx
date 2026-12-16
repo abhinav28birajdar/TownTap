@@ -1,3 +1,4 @@
+import { usePreferences } from './preferences';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { useRef, useState, type PropsWithChildren } from 'react';
@@ -5,10 +6,31 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type T
 import { execute, type Row } from './backend';
 import { useConnection } from './realtime';
 
-export const colors = { blue: '#2254DA', navy: '#14244A', ink: '#14213D', gray: '#51617A', background: '#F4F7FC', border: '#D9E3F4', white: '#FFFFFF', danger: '#A62032' };
+export const colors = { primary: '#FF6B35', pressed: '#E55A24', light: '#FF8C5A', accent: '#00D4AA', blue: '#AE3811', navy: '#1A1A2E', ink: '#1A1A2E', gray: '#525261', background: '#F8F9FA', border: '#DFDFE7', white: '#FFFFFF', danger: '#A62032', success: '#22C55E', warning: '#F59E0B', error: '#EF4444', info: '#3B82F6' };
+const night = { backgroundColor: '#141421' };
+const darkText = { color: '#FAFAFD' };
+const darkCard = { backgroundColor: '#202034', borderColor: '#41415A' };
+export function useCanvas() {
+  const { dark } = usePreferences();
+  return [styles.main, dark && night];
+}
+export function DisplaySettings() {
+  const { theme, language, save } = usePreferences();
+  const [open, setOpen] = useState(false);
+  return <>
+    <Button secondary label={open ? 'Back' : 'Language and theme'} onPress={() => setOpen(!open)} />
+    {open && <Card>
+      <View style={styles.row}>{(['en', 'hi', 'mr'] as const).map((lang, i) =>
+        <Button key={lang} label={['English', 'हिन्दी', 'मराठी'][i]} secondary={lang !== language} onPress={() => save({ language: lang, theme })} />)}</View>
+      <View style={styles.row}>{(['System','Light','Dark'] as const).map(item =>
+        <Button key={item} label={item} secondary={theme !== item} onPress={() => save({ language, theme: item })} />)}</View>
+    </Card>}
+  </>;
+}
 export type Payload = Record<string, string | number | boolean>;
 
 export function useAction() {
+  const { dark, t } = usePreferences();
   const query = useQueryClient();
   const connection = useConnection();
   const last = useRef<{ signature: string; requestId: string } | null>(null);
@@ -50,30 +72,39 @@ export function useAction() {
       return result;
     }, success);
   }
-  return { busy, run, send, feedback: message ? <Text accessibilityLiveRegion="polite" style={failed ? styles.error : styles.muted}>{message}</Text> : null };
+  return { busy, run, send, feedback: message ? <Text accessibilityLiveRegion="polite" style={[failed ? styles.error : styles.muted, dark && { color: failed ? '#FFADAB' : '#D3D4E7' }]}>{t(message)}</Text> : null };
 }
 
 export function Button({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
+  const { dark, t } = usePreferences();
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, secondary && styles.secondary, disabled && styles.disabled, pressed && { opacity: 0.78 }]}>
-    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel]}>{label}</Text>
+    style={({ pressed }) => [styles.button, secondary && styles.secondary, secondary && dark && darkCard, disabled && styles.disabled, pressed && { opacity: 0.85 }]}>
+    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel, secondary && dark && { color: '#FFC7B2' }]}>{t(label)}</Text>
   </Pressable>;
 }
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
+  const { dark, t } = usePreferences();
   return <View style={styles.field}>
-    <Text style={styles.label}>{label}</Text>
-    <TextInput accessibilityLabel={label} placeholderTextColor={colors.gray} style={styles.input} {...props} />
+    <Text style={[styles.label, dark && darkText]}>{t(label)}</Text>
+    <TextInput accessibilityLabel={t(label)} placeholderTextColor={dark ? '#B6B7C8' : colors.gray} style={[styles.input, dark && night, dark && darkText]} {...props} />
   </View>;
 }
 
 export function Card({ children }: PropsWithChildren) {
-  return <View style={styles.card}>{children}</View>;
+  const { dark } = usePreferences();
+  return <View style={[styles.card, dark && darkCard]}>{children}</View>;
 }
 
-export const Title = ({ children }: PropsWithChildren) => <Text accessibilityRole="header" style={styles.title}>{children}</Text>;
-export const Subtitle = ({ children }: PropsWithChildren) => <Text style={styles.subtitle}>{children}</Text>;
-export const Copy = ({ children }: PropsWithChildren) => <Text style={styles.copy}>{children}</Text>;
+function Label({ children, variant }: PropsWithChildren<{ variant: 'title' | 'subtitle' | 'copy' }>) {
+  const { t, dark } = usePreferences();
+  return <Text accessibilityRole={variant === 'title' ? 'header' : undefined} style={[styles[variant], dark && darkText]}>
+    {typeof children === 'string' ? t(children) : children}
+  </Text>;
+}
+export const Title = ({ children }: PropsWithChildren) => <Label variant="title">{children}</Label>;
+export const Subtitle = ({ children }: PropsWithChildren) => <Label variant="subtitle">{children}</Label>;
+export const Copy = ({ children }: PropsWithChildren) => <Label variant="copy">{children}</Label>;
 
 type RowQuery<T> = {
   data?: { pages: { rows: T[] }[] };
@@ -109,7 +140,7 @@ export const styles = StyleSheet.create({
   navSelected: { backgroundColor: colors.navy, borderColor: colors.navy },
   navText: { color: colors.white },
   main: { flex: 1, backgroundColor: colors.background },
-  wrap: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 20, gap: 14, paddingBottom: 48 },
+  wrap: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 16, paddingBottom: 48 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   stack: { gap: 10 },
   title: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.8 },
@@ -120,10 +151,10 @@ export const styles = StyleSheet.create({
   label: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   field: { gap: 5 },
   input: { minHeight: 50, fontSize: 16, backgroundColor: '#F8FAFE', borderWidth: 1, borderColor: colors.border, borderRadius: 14, color: colors.ink, paddingHorizontal: 12, paddingVertical: 10 },
-  card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 22, padding: 18, gap: 14, shadowColor: colors.navy, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
-  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.blue, borderRadius: 14 },
-  buttonLabel: { color: colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  secondary: { backgroundColor: '#E9F0FF' },
-  secondaryLabel: { color: '#1844A4' },
+  card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 14, shadowColor: colors.navy, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.primary, borderRadius: 14 },
+  buttonLabel: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  secondary: { backgroundColor: '#FFF0E9' },
+  secondaryLabel: { color: '#8C300F' },
   disabled: { opacity: 0.5 },
 });

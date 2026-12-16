@@ -1,7 +1,7 @@
 import * as GPS from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
-import { execute, type Location, type MarketRecord, type Message, type RecordKind, type Refund } from './backend';
+import { execute, type Location, type MarketRecord, type Message, type Row, type RecordKind, type Refund } from './backend';
 import { appointmentTime, ScheduleFields } from './discovery';
 import DeliveryMap from './delivery-map';
 import { activeBackgroundOrder, backgroundSupported, startBackgroundSharing, stopBackgroundSharing } from './delivery-task';
@@ -108,11 +108,11 @@ function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolea
       const permission = await GPS.requestForegroundPermissionsAsync();
       if (!active) return;
       if (!permission.granted) throw new Error('Allow location access to share delivery updates.');
-      subscription = await GPS.watchPositionAsync({ accuracy: GPS.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 20 }, ({ coords }) => {
+      subscription = await GPS.watchPositionAsync({ accuracy: GPS.Accuracy.Balanced, timeInterval: 15000, distanceInterval: 20 }, ({ coords, timestamp }) => {
         const now = Date.now();
         if (!active || now - last.current < 15000) return;
         last.current = now;
-        void execute('sendLocation', { recordId: orderId, latitude: coords.latitude, longitude: coords.longitude })
+        void execute('sendLocation', { recordId: orderId, latitude: coords.latitude, longitude: coords.longitude, capturedAt: timestamp, accuracy: coords.accuracy ?? -1 })
           .then(() => { if (active) setStatus('Location shared.'); })
           .catch(() => { if (active) setStatus('Could not share the latest location.'); });
       });
@@ -131,10 +131,17 @@ function LiveLocation({ orderId, canShare }: { orderId: string; canShare: boolea
       <Copy>Updated {new Date(position.data.recordedAt).toLocaleString()}</Copy>
     </> : <Copy>{position.error ? 'Could not load the delivery location.' : 'Location has not been shared yet.'}</Copy>}
     {canShare && <>
-      <Button label={sharing ? 'Stop sharing' : 'Share GPS while on this screen'} disabled={background || shareAction.busy} secondary={sharing} onPress={() => setSharing(!sharing)} />
+      <Button label={sharing ? 'Stop sharing' : 'Share GPS while on this screen'} disabled={background || shareAction.busy} secondary={sharing} onPress={() => {
+        setSharing(!sharing);
+        if (sharing) void shareAction.send('stopLocation', { recordId: orderId }, 'Location removed.');
+      }} />
       {backgroundSupported && <Button label={background ? 'Stop background sharing' : 'Share GPS in background'} secondary disabled={shareAction.busy}
         onPress={() => void shareAction.run(async () => {
-          if (background) await stopBackgroundSharing();
+          if (background) {
+            await stopBackgroundSharing();
+            setBackground(false);
+            await execute('stopLocation', { recordId: orderId });
+          }
           else {
             setSharing(false);
             await startBackgroundSharing(orderId);
@@ -209,16 +216,23 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
   const [snapshot, setSnapshot] = useState(initial);
   const current = live.data ?? managed.data;
   const row = current && Date.parse(current.$updatedAt) >= Date.parse(snapshot.$updatedAt) ? current : snapshot;
+  const [reason, setReason] = useState('');
+  const [confirming, setConfirming] = useState('');
+  const eventFilter = Query.equal('recordId', row.$id);
+  const timeline = useRows<Row & { event: string; note?: string }>('record_events',
+    [eventFilter, Query.equal('kind', kind)], customer || initial.ownerId === uid, eventFilter);
+  const [staffId, setStaffId] = useState('');
   const [deliveryId, setDeliveryId] = useState('');
   const [moving, setMoving] = useState(false);
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const action = useAction();
   const change = async (status: string) => {
-    const updated = await action.send<MarketRecord>('changeStatus', { kind, recordId: row.$id, status, deliveryId: deliveryId.trim() });
+    const updated = await action.send<MarketRecord>('changeStatus', { kind, recordId: row.$id, status, reason, deliveryId: deliveryId.trim() });
     if (updated) {
       setSnapshot(updated);
-      if (assigned && status === 'completed') {
+      setConfirming('');
+      if (assigned && ['completed', 'delivery_failed'].includes(status)) {
         const activeOrder = await activeBackgroundOrder().catch(() => null);
         if (activeOrder === row.$id) void stopBackgroundSharing().catch(() => {});
       }
@@ -227,6 +241,7 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
   if (live.data === null || (managed.error && [401, 403, 404].includes((managed.error as { code?: number }).code ?? 0))) {
     return <Card><Title>Record unavailable</Title><Button label="Back" onPress={back} /></Card>;
   }
+  const assignedStaff = businessMode && row.staffId === uid;
   const isDelivery = row.paymentMethod === 'cash_on_delivery';
   return <>
     <Button label="Back" secondary onPress={back} />
@@ -249,28 +264,68 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
           }, 'Cash receipt recorded.')} />}
       {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
       {row.deliveryAddress && <Copy>{row.deliveryAddress}</Copy>}
+      {row.instructions && <Copy>Instructions · {row.instructions}</Copy>}
+      {row.policy && <Copy>{row.policy}</Copy>}
+      {row.proposedAt && row.startAt && ['pending','confirmed'].includes(row.status) && <>
+        <Copy>Proposed time · {new Date(row.proposedAt).toLocaleString()} · Your original time stays reserved until you agree.</Copy>
+        {customer && <>
+          <Button label="Accept new time" disabled={action.busy} onPress={() => void action.send('reschedule',
+            { recordId: row.$id, startAt: new Date(row.proposedAt!).toISOString() })} />
+          <Button secondary label="Keep original time" disabled={action.busy} onPress={() => void action.send('declineReschedule', { recordId: row.$id })} />
+        </>}
+      </>}
       {businessMode && row.status === 'pending' && <Button label="Confirm" disabled={action.busy} onPress={() => void change('confirmed')} />}
-      {((row.status === 'pending' && (customer || businessMode)) || (row.status === 'confirmed' && businessMode)) &&
-        <Button label="Cancel request" secondary disabled={action.busy} onPress={() => void change('cancelled')} />}
-      {kind === 'bookings' && (customer || businessMode) && ['pending', 'confirmed'].includes(row.status) && <>
+      {businessMode && row.status === 'pending' &&
+        <Button label="Reject request" secondary onPress={() => setConfirming('rejected')} />}
+      {((row.status === 'pending' && customer) || (row.status === 'confirmed' && !assignedStaff && (businessMode || (customer && kind === 'bookings')))) &&
+        <Button label="Cancel request" secondary disabled={action.busy} onPress={() => setConfirming('cancelled')} />}
+      {kind === 'bookings' && !assignedStaff && (customer || businessMode) && ['pending', 'confirmed'].includes(row.status) && <>
         <Button label={moving ? 'Close rescheduling' : 'Reschedule'} secondary onPress={() => setMoving(!moving)} disabled={action.busy} />
         {moving && <>
           <ScheduleFields date={date} time={time} setDate={setDate} setTime={setTime} />
-          <Button label="Save appointment time" disabled={action.busy} onPress={() => void action.run(async () => {
+          <Button label={businessMode ? 'Propose time to customer' : 'Request new appointment time'} disabled={action.busy} onPress={() => void action.run(async () => {
             const updated = await execute<MarketRecord>('reschedule', { recordId: row.$id, startAt: appointmentTime(date, time) });
             setSnapshot(updated);
             setMoving(false);
-          }, 'Appointment time updated.')} />
+          }, businessMode ? 'Proposal sent. Current time remains reserved.' : 'New time requested.')} />
         </>}
       </>}
-      {businessMode && row.status === 'confirmed' && (isDelivery ? <>
+      {businessMode && row.status === 'confirmed' && row.staffId !== uid && <>
+        <Field label="Team member ID" value={staffId} onChangeText={setStaffId} autoCapitalize="none" />
+        <Button label={row.staffId ? 'Reassign staff' : 'Assign staff'} secondary disabled={!staffId.trim() || action.busy}
+          onPress={() => void action.send('assignStaff', { kind, recordId: row.$id, staffId: staffId.trim() })} />
+      </>}
+      {businessMode && row.status === 'confirmed' && kind === 'bookings' && <>
+        <Button label="Start service" disabled={action.busy} onPress={() => void change('in_progress')} />
+        {!assignedStaff && <Button label="Report no-show" secondary onPress={() => setConfirming('no_show')} />}
+      </>}
+      {businessMode && row.status === 'in_progress' && <Button label="Complete service" disabled={action.busy} onPress={() => setConfirming('completed')} />}
+      {businessMode && row.status === 'confirmed' && kind === 'orders' &&
+        <Button label="Start preparing" disabled={action.busy} onPress={() => void change('preparing')} />}
+      {businessMode && row.status === 'preparing' && <Button label="Ready for handoff" disabled={action.busy} onPress={() => void change('ready')} />}
+      {businessMode && row.status === 'ready' && !assignedStaff && (isDelivery ? <>
         <Field label="Delivery member account ID" value={deliveryId} onChangeText={setDeliveryId} autoCapitalize="none" />
         <Button label="Assign and dispatch" disabled={action.busy || !deliveryId.trim()} onPress={() => void change('out_for_delivery')} />
-      </> : <Button label="Complete" disabled={action.busy} onPress={() => void change('completed')} />)}
+      </> : <Button label="Confirm pickup" disabled={action.busy} onPress={() => setConfirming('completed')} />)}
       {assigned && row.status === 'out_for_delivery' &&
-        <Button label="Complete delivery" disabled={action.busy} onPress={() => void change('completed')} />}
+        <>
+          <Button label="Complete delivery" disabled={action.busy} onPress={() => setConfirming('completed')} />
+          <Button label="Report failed delivery" secondary onPress={() => setConfirming('delivery_failed')} />
+        </>}
+      {businessMode && row.status === 'delivery_failed' &&
+        <Button label="Goods returned to stock" secondary onPress={() => setConfirming('returned')} />}
+      {confirming && <>
+        <Copy>Confirm status · {confirming.replaceAll('_', ' ')}. {confirming === 'returned' ? 'All units must be back and ready for resale.' : 'The other party will be notified.'}</Copy>
+        {['rejected','no_show','delivery_failed'].includes(confirming) &&
+          <Field label="Reason" value={reason} onChangeText={setReason} maxLength={500} />}
+        <Button label="Confirm change" disabled={action.busy || (['rejected','no_show','delivery_failed'].includes(confirming) && !reason.trim())} onPress={() => void change(confirming)} />
+        <Button label="Go back" secondary onPress={() => setConfirming('')} />
+      </>}
       {action.feedback}
     </Card>
+    {(customer || initial.ownerId === uid) && <Card><Subtitle>Activity · latest first</Subtitle>
+      <Rows query={timeline} empty="No recorded events yet." render={entry => <Copy>{new Date(entry.$createdAt).toLocaleString()} · {entry.event.replaceAll('_', ' ')}{entry.note ? ' · ' + entry.note : ''}</Copy>} />
+    </Card>}
     {isDelivery && row.status === 'out_for_delivery' && directlyReadable && <LiveLocation orderId={row.$id} canShare={assigned} />}
     {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind} />}
     {row.cashReceivedAt && (row.totalMinor ?? row.priceMinor ?? 0) > 0 && (customer || (row.ownerId === uid && uid !== row.customerId)) &&

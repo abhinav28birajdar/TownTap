@@ -11,7 +11,9 @@ const sections = [
   ['notifications', 'userId', ['recordId', 'body', 'read']],
   ['messages', 'senderId', ['threadId', 'body']],
   ['business_members', 'userId', ['businessId', 'role']],
-  ['business_private', 'ownerId', ['name', 'description', 'categoryId', 'status']],
+  ['business_private', 'ownerId', ['name', 'description', 'categoryId', 'status', 'decisionReason', 'hours']],
+  ['business_drafts', 'ownerId', ['name', 'description', 'categoryId', 'hours']],
+  ['booking_holds', 'customerId', ['businessId', 'serviceId', 'status', 'startAt', 'expiresAt']],
 ] as const;
 
 export async function exportAccountData() {

@@ -1,3 +1,4 @@
+import { usePreferences } from './preferences';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
@@ -12,16 +13,25 @@ import { useConnection, useInvalidation, useManagedRecords, useRows, useRow } fr
 import { Support } from './support';
 import { MyRecords, RecordCard, RecordDetail } from './records';
 import { Query } from './sdk';
-import { Button, Card, colors, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
+import { Button, Card, colors, Copy, DisplaySettings, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
 
 type User = Models.User<Models.Preferences>;
 type OpenRecord = (row: MarketRecord, kind: RecordKind, businessMode?: boolean) => void;
 
-function ApplicationForm() {
+type Draft = Row & { name?: string; description?: string; categoryId?: string; hours?: string };
+const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+function ApplicationForm({ initial }: { initial?: Draft }) {
   const categories = useRows<Category>('categories');
-  const [name, setName] = useState('');
-  const [description, setDescription] = useState('');
-  const [categoryId, setCategory] = useState('');
+  const [name, setName] = useState(initial?.name ?? '');
+  const [hours, setHours] = useState<(number[] | null)[]>(() => initial?.hours ? JSON.parse(initial.hours) : days.map(() => null));
+  const [opens, setOpens] = useState('');
+  const [closes, setCloses] = useState('');
+  const [description, setDescription] = useState(initial?.description ?? '');
+  const [categoryId, setCategory] = useState(initial?.categoryId ?? '');
+  const range = [opens, closes].map(value => /^([01]?[0-9]|2[0-3]):(00|15|30|45)$/.test(value)
+    ? Number(value.split(':')[0]) * 60 + Number(value.split(':')[1]) : -1);
+  const valid = range.every(v => v >= 0) && range[0] !== range[1];
+  const details = { name, description, categoryId, hours: hours.some(Boolean) ? JSON.stringify(hours) : '' };
   const action = useAction();
   return <Card>
     <Subtitle>Apply to list a business</Subtitle>
@@ -30,8 +40,17 @@ function ApplicationForm() {
     <Copy>Category</Copy>
     <Rows query={categories} empty="Categories are unavailable." render={item =>
       <Button label={item.name} secondary={categoryId !== item.$id} onPress={() => setCategory(item.$id)} />} />
-    <Button label="Submit application" disabled={action.busy || !categoryId || !name.trim() || !description.trim()}
-      onPress={() => void action.send('submitBusiness', { name, description, categoryId }, 'Application submitted.')} />
+    <Subtitle>Hours · Asia/Kolkata</Subtitle>
+    <Copy>Set a time range and tap each working day. Tap an open day to close it. Earlier closing times mean overnight.</Copy>
+    <Field label="Open from (HH:MM)" value={opens} onChangeText={setOpens} placeholder="09:00" />
+    <Field label="Close at (HH:MM)" value={closes} onChangeText={setCloses} placeholder="18:00" />
+    <View style={styles.row}>{days.map((day, i) => <Button key={day} secondary={!hours[i]}
+      label={day + ' · ' + (hours[i]?.map(m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2,'0')).join('–') ?? 'Closed')}
+      disabled={!valid && !hours[i]} onPress={() => setHours(hours.map((h, j) => j !== i ? h : h ? null : range))} />)}</View>
+    {(!valid && (opens || closes)) ? <Copy>Use two different times in 15-minute steps.</Copy> : null}
+    <Button secondary label="Save private draft" disabled={action.busy} onPress={() => void action.send('saveBusinessDraft', details, 'Draft saved.')} />
+    <Button label="Submit application" disabled={action.busy || !categoryId || !details.hours || !name.trim() || !description.trim()}
+      onPress={() => void action.send('submitBusiness', details, 'Application submitted.')} />
     {action.feedback}
   </Card>;
 }
@@ -41,6 +60,8 @@ function OfferingManager({ businessId }: { businessId: string }) {
   const [name, setName] = useState('');
   const [amount, setAmount] = useState('');
   const [capacity, setCapacity] = useState('');
+  const [before, setBefore] = useState('0');
+  const [after, setAfter] = useState('0');
   const action = useAction();
   const filter = Query.equal('businessId', businessId);
   const rows = useRows<Offering>(kind, [filter], true, filter);
@@ -54,9 +75,13 @@ function OfferingManager({ businessId }: { businessId: string }) {
       <Field label="Listing name" value={name} onChangeText={setName} maxLength={120} />
       <Field label="Price in paise" value={amount} onChangeText={setAmount} keyboardType="number-pad" />
       <Field label={kind === 'services' ? 'Duration in minutes' : 'Starting stock'} value={capacity} onChangeText={setCapacity} keyboardType="number-pad" />
+      {kind === 'services' && <>
+        <Field label="Preparation minutes" value={before} onChangeText={setBefore} keyboardType="number-pad" />
+        <Field label="Cleanup minutes" value={after} onChangeText={setAfter} keyboardType="number-pad" />
+      </>}
       <Button label="Create listing" disabled={action.busy || !name.trim() || !/^\d+$/.test(amount) || !/^\d+$/.test(capacity)} onPress={() => void (async () => {
         const field = kind === 'services' ? 'durationMinutes' : 'stock';
-        if (await action.send('createOffering', { kind, businessId, name, priceMinor: Number(amount), [field]: Number(capacity) })) {
+        if (await action.send('createOffering', { kind, businessId, name, priceMinor: Number(amount), [field]: Number(capacity), ...(kind === 'services' ? { beforeMinutes: Number(before), afterMinutes: Number(after) } : {}) })) {
           setName(''); setAmount(''); setCapacity('');
         }
       })()} />
@@ -68,6 +93,10 @@ function OfferingManager({ businessId }: { businessId: string }) {
 
 function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: Offering }) {
   const [quantity, setQuantity] = useState('');
+  const [reason, setReason] = useState('');
+  const [history, setHistory] = useState(false);
+  const filter = Query.equal('productId', offering.$id);
+  const ledger = useRows<Row & { reason: string; delta: number }>('inventory_movements', [filter], history, filter);
   const action = useAction();
   return <Card>
     <Subtitle>{offering.name}</Subtitle>
@@ -76,9 +105,13 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
       onPress={() => void action.send('setOfferingActive', { kind, offeringId: offering.$id, active: !offering.active })} />
     {kind === 'products' && <>
       <Field label="Quantity to add" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />
-      <Button label="Add stock" disabled={action.busy || !/^\d+$/.test(quantity)} onPress={() => void (async () => {
-        if (await action.send('restock', { offeringId: offering.$id, quantity: Number(quantity) })) setQuantity('');
+      <Field label="Stock adjustment reason" value={reason} onChangeText={setReason} maxLength={160} />
+      <Button label="Add stock" disabled={!reason.trim() || action.busy || !/^\d+$/.test(quantity)} onPress={() => void (async () => {
+        if (await action.send('restock', { offeringId: offering.$id, quantity: Number(quantity), reason })) setQuantity('');
       })()} />
+      <Button secondary label={history ? 'Hide movements' : 'Stock movements'} onPress={() => setHistory(!history)} />
+      {history && <Rows query={ledger} empty="No movements visible to this account." render={m =>
+        <Copy>{new Date(m.$createdAt).toLocaleString()} · {m.delta > 0 ? '+' : ''}{m.delta} · {m.reason}</Copy>} />}
     </>}
     {action.feedback}
   </Card>;
@@ -172,6 +205,7 @@ function BusinessProfile({ business }: { business: Business }) {
 function BusinessWorkspace({ uid, open }: { uid: string; open: OpenRecord }) {
   const ownerFilter = Query.equal('ownerId', uid);
   const memberFilter = Query.equal('userId', uid);
+  const drafts = useRows<Draft>('business_drafts', [ownerFilter], true, ownerFilter);
   const applications = useRows<Application>('business_private', [ownerFilter], true, ownerFilter);
   const memberships = useRows<Membership>('business_members', [memberFilter], true, memberFilter);
   const invites = useRows<Invitation>('business_invites', [memberFilter], true, memberFilter);
@@ -184,9 +218,12 @@ function BusinessWorkspace({ uid, open }: { uid: string; open: OpenRecord }) {
     <Title>Business workspace</Title>
     <Rows query={applications} empty="You have no business applications." render={entry => <Card>
       <Subtitle>{entry.name}</Subtitle><Copy>Application {entry.status}</Copy>
+      {entry.decisionReason && <Copy>{entry.decisionReason}</Copy>}
+      {entry.status === 'rejected' && drafts.isSuccess && <ApplicationForm initial={drafts.data.pages[0].rows[0] ?? entry} />}
       {entry.status === 'approved' && <Button label="Manage business" onPress={() => setSelected({ businessId: entry.$id, role: 'owner' })} />}
     </Card>} />
-    {applications.data?.pages.every(page => !page.rows.length) && <ApplicationForm />}
+    {applications.data?.pages.every(page => !page.rows.length) && drafts.isSuccess && <ApplicationForm initial={drafts.data.pages[0].rows[0]} />}
+    {drafts.isError && <Button label="Retry loading drafts" onPress={() => void drafts.refetch()} />}
     <Subtitle>Team invitations</Subtitle>
     <Rows query={invites} empty="No pending invitations." render={invite => <Invite invite={invite} />} />
     <Subtitle>Business memberships</Subtitle>
@@ -211,13 +248,21 @@ function Invite({ invite }: { invite: Invitation }) {
 }
 
 function AdminDecision({ item }: { item: Application }) {
+  const [reason, setReason] = useState('');
+  const [decision, setDecision] = useState('');
   const action = useAction();
   return <Card>
     <Subtitle>{item.name}</Subtitle><Copy>{item.description}</Copy>
     <View style={styles.row}>
-      <Button label="Approve" disabled={action.busy} onPress={() => void action.send('decideBusiness', { businessId: item.$id, status: 'approved' })} />
-      <Button label="Reject" secondary disabled={action.busy} onPress={() => void action.send('decideBusiness', { businessId: item.$id, status: 'rejected' })} />
+      <Button label="Approve" secondary={decision !== 'approved'} onPress={() => setDecision('approved')} />
+      <Button label="Reject" secondary={decision !== 'rejected'} onPress={() => setDecision('rejected')} />
     </View>
+    {decision && <>
+      <Copy>{decision === 'approved' ? 'This will publish the business in search.' : 'The owner can correct the application and resubmit.'}</Copy>
+      <Field label="Reason visible to owner" value={reason} onChangeText={setReason} maxLength={500} />
+      <Button label="Confirm decision" disabled={action.busy || reason.trim().length < 5} onPress={() =>
+        void action.send('decideBusiness', { businessId: item.$id, status: decision, reason })} />
+    </>}
     {action.feedback}
   </Card>;
 }
@@ -307,6 +352,7 @@ const sectionIcons = { Discover: 'compass-outline', Saved: 'bookmark-outline', '
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
 
 export function Marketplace({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
+  const { t, dark } = usePreferences();
   const [section, setSection] = useState<Section>('Discover');
   const [business, setBusiness] = useState<Business>();
   const [record, setRecord] = useState<{ row: MarketRecord; kind: RecordKind; businessMode: boolean }>();
@@ -326,28 +372,28 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     queryFn: async () => (await tables.listRows({ databaseId, tableId: 'notifications', total: true,
       queries: [recipient, Query.equal('read', false), Query.select(['$id']), Query.limit(1)] })).total,
   });
-  const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') ? ['Approvals' as const] : [])];
+  const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') && user.mfa ? ['Approvals' as const] : [])];
   const open: OpenRecord = (row, kind, businessMode = false) => setRecord({ row, kind, businessMode });
   return <>
     <View style={styles.row} accessibilityLiveRegion="polite">
       <View style={{ height: 9, width: 9, borderRadius: 5, backgroundColor: connection === 'live' ? '#098660' : '#B7620C' }} />
-      <Text style={styles.muted}>{labels[connection]}</Text>
+      <Text style={[styles.muted, dark && { color: colors.white }]}>{labels[connection]}</Text>
     </View>
     <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.navRail}>{tabs.map(item =>
       <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }}
         style={[styles.navItem, section === item && styles.navSelected]} onPress={() => {
       setSection(item); setRecord(undefined); setBusiness(undefined);
     }}><Ionicons name={sectionIcons[item]} size={22} color={section === item ? colors.white : colors.navy} />
-      <Text style={[styles.label, section === item && styles.navText]}>{item}{item === 'Notifications' && unread.data ? ' (' + unread.data + ')' : ''}</Text></Pressable>)}</ScrollView>
+      <Text style={[styles.label, section === item && styles.navText]}>{t(item)}{item === 'Notifications' && unread.data ? ' (' + unread.data + ')' : ''}</Text></Pressable>)}</ScrollView>
     {record ? <RecordDetail initial={record.row} kind={record.kind} businessMode={record.businessMode} uid={user.$id} back={() => setRecord(undefined)} />
-      : business ? <BusinessDetail business={business} back={() => setBusiness(undefined)} openRecord={open} />
+      : business ? <BusinessDetail key={business.$id} business={business} userId={user.$id} back={() => setBusiness(undefined)} openRecord={open} />
         : section === 'Discover' ? <Discover open={setBusiness} listBusiness={() => setSection('Business')} />
         : section === 'Saved' ? <Saved uid={user.$id} open={setBusiness} />
         : section === 'Bookings & orders' ? <MyRecords uid={user.$id} open={open} />
           : section === 'Deliveries' ? <MyRecords key="deliveries" uid={user.$id} delivery open={open} />
             : section === 'Business' ? <BusinessWorkspace uid={user.$id} open={open} />
               : section === 'Notifications' ? <Notifications uid={user.$id} />
-                : section === 'Support' ? <Support uid={user.$id} admin={user.labels.includes('towntapadmin')} />
-                : section === 'Approvals' ? <Approvals /> : <AccountDetails user={user} logout={logout} />}
+                : section === 'Support' ? <Support uid={user.$id} admin={user.labels.includes('towntapadmin') && user.mfa} />
+                : section === 'Approvals' ? <Approvals /> : <><DisplaySettings /><AccountDetails user={user} logout={logout} /></>}
   </>;
 }

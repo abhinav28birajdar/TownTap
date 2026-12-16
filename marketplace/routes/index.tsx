@@ -12,7 +12,7 @@ import { CatalogCache } from '../catalog-cache';
 import { ID } from '../sdk';
 import { Marketplace } from '../workspace';
 import { RealtimeProvider } from '../realtime';
-import { Button, Card, colors, Copy, Field, styles, Title, useAction } from '../ui';
+import { Button, Card, colors, Copy, DisplaySettings, Field, useCanvas, styles, Title, useAction } from '../ui';
 
 type User = Models.User<Models.Preferences>;
 type AuthMode = 'sign-in' | 'register' | 'recovery' | 'otp';
@@ -22,6 +22,16 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
+  const [retryAt, setRetryAt] = useState(0);
+  const [clock, setClock] = useState(Date.now);
+  useEffect(() => {
+    if (!retryAt) return;
+    const timer = setInterval(() => {
+      setClock(Date.now());
+      if (Date.now() >= retryAt) setRetryAt(0);
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [retryAt]);
   const [otpId, setOtpId] = useState('');
   const [code, setCode] = useState('');
   const action = useAction();
@@ -40,6 +50,8 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
     if (mode === 'otp') {
       if (!otpId) {
         const token = await account.createEmailToken({ userId: ID.unique(), email: address });
+        setClock(Date.now());
+        setRetryAt(Date.now() + 60000);
         setOtpId(token.userId);
         return;
       }
@@ -59,7 +71,8 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
     {(mode === 'sign-in' || mode === 'register') && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />}
     {mode === 'otp' && otpId && <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />}
     {action.feedback}
-    <Button label={action.busy ? 'Please wait…' : labels[mode]} disabled={action.busy || !email.trim() || Boolean(otpId && !code.trim())} onPress={submit} />
+    <Button label={action.busy ? 'Please wait…' : labels[mode]} disabled={action.busy || (mode === 'otp' && !otpId && retryAt > clock) || !email.trim() || Boolean(otpId && !code.trim())} onPress={submit} />
+    {mode === 'otp' && !otpId && retryAt > clock && <Copy>Resend available in {Math.ceil((retryAt - clock) / 1000)} s</Copy>}
     {otpId && <Button secondary label="Change email or request a new code" disabled={action.busy} onPress={() => { setOtpId(''); setCode(''); }} />}
     <View style={styles.row}>
       {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode && (callbackUrl || item === 'otp' || item === 'sign-in')).map(item =>
@@ -137,7 +150,8 @@ export default function Home() {
       setUser(null);
     }
   };
-  return <SafeAreaView style={styles.main}>
+  const canvas = useCanvas();
+  return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <TownHeader compact={Boolean(user)} />
       {loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
@@ -147,6 +161,7 @@ export default function Home() {
               : user ? <Verification refresh={refresh} logout={logout} /> : <>
                 <Authentication refresh={refresh} />
                 <Button secondary label="Explore as a guest" onPress={() => router.push('/explore')} />
+                <DisplaySettings />
               </>}
     </ScrollView>
   </SafeAreaView>;

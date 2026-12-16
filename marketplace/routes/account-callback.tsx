@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { account, configured } from '../backend';
-import { Button, Card, Copy, Field, styles, Title, useAction } from '../ui';
+import { Button, Card, Copy, Field, styles, useCanvas, Title, useAction } from '../ui';
 
 export default function AccountCallback() {
   const { userId, secret, flow } = useLocalSearchParams<{ userId: string; secret: string; flow?: string }>();
@@ -13,7 +13,8 @@ export default function AccountCallback() {
   const action = useAction();
   const verify = flow === 'verify';
   const valid = configured && typeof userId === 'string' && typeof secret === 'string';
-  return <SafeAreaView style={styles.main}>
+  const canvas = useCanvas();
+  return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <Card>
         <Title>{verify ? 'Verify email' : 'Reset password'}</Title>
