@@ -10,6 +10,7 @@ permissions:
   contents: read
 jobs:
   sign:
+    if: github.ref == 'refs/heads/master'
     environment: release-signing
     runs-on: ubuntu-latest
     timeout-minutes: 55
@@ -118,4 +119,4 @@ jobs:
           TAG: ${{ inputs.tag }}
         run: |
           sha256sum --check SHA256SUMS.txt
-          gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --generate-notes --title "TownTap $TAG for Android" ./*.apk ./*.aab SHA256SUMS.txt
+          gh release create "$TAG" --draft --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --generate-notes --title "TownTap $TAG for Android" ./*.apk ./*.aab SHA256SUMS.txt

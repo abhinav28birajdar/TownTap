@@ -20,8 +20,10 @@ jobs:
       - run: npm ci
       - run: npm run appwrite:install
       - run: npm run typecheck:marketplace
+      - run: node scripts/setup-appwrite.ts && node scripts/seed-categories.ts
+      - run: node --check appwrite/functions/marketplace-api/index.mjs && node --check appwrite/functions/marketplace-api/worker.mjs
       - run: npx tsc -p tsconfig.appwrite-scripts.json
       - run: npx eslint marketplace --max-warnings 0
       - run: npm run test:marketplace
       - run: npm test -- --runInBand --watchAll=false
-      - run: npx expo export --platform android --platform web --max-workers 2
+      - run: npx expo export --platform android --platform ios --max-workers 2
