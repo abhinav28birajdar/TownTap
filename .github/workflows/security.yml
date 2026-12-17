@@ -2,15 +2,27 @@ name: TownTap security checks
 on:
   pull_request:
   push:
-    branches: [main, master, towntap-marketplace]
+    branches: [main, master]
 permissions:
   contents: read
 jobs:
+  osv:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Verify OSV-Scanner and scan both npm lockfiles
+        run: |
+          tool="$RUNNER_TEMP/osv-scanner"
+          curl --fail --silent --show-error --location --retry 2 https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64 --output "$tool"
+          echo "8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494  $tool" | sha256sum --check -
+          chmod 700 "$tool"
+          "$tool" scan source --lockfile=package-lock.json --lockfile=appwrite/functions/marketplace-api/package-lock.json
   dependency-audit:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
       - run: npm audit --omit=dev --audit-level=high
@@ -18,7 +30,7 @@ jobs:
   secret-scan:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           fetch-depth: 0
       - name: Scan workspace for secrets

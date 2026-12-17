@@ -2,18 +2,35 @@ name: TownTap CI
 on:
   pull_request:
   push:
-    branches: [main, master, towntap-marketplace]
+    branches: [main, master]
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
+  compatibility:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EXPO_NO_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx --yes prettier@3.10.3 --check ".github/workflows/*.yml" .github/dependabot.yml
+      - run: npx --yes expo-doctor@1.21.9
   marketplace:
     runs-on: ubuntu-latest
     env:
-      EXPO_NO_TELEMETRY: '1'
-      EXPO_OFFLINE: '1'
+      EXPO_NO_TELEMETRY: "1"
+      EXPO_OFFLINE: "1"
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 22
           cache: npm
@@ -23,6 +40,7 @@ jobs:
       - run: node scripts/setup-appwrite.ts && node scripts/seed-categories.ts
       - run: node --check appwrite/functions/marketplace-api/index.mjs && node --check appwrite/functions/marketplace-api/worker.mjs
       - run: npx tsc -p tsconfig.appwrite-scripts.json
+      - run: npm run lint
       - run: npx eslint marketplace --max-warnings 0
       - run: npm run test:marketplace
       - run: npm test -- --runInBand --watchAll=false
