@@ -9,7 +9,7 @@ import { account, callbackUrl, configured, execute } from '../backend';
 import { stopBackgroundSharing } from '../delivery-task';
 import { disablePush } from '../push';
 import { CatalogCache } from '../catalog-cache';
-import { ID } from '../sdk';
+import { AuthenticationFactor, ID } from '../sdk';
 import { Marketplace } from '../workspace';
 import { RealtimeProvider } from '../realtime';
 import { Button, Card, colors, Copy, DisplaySettings, Field, useCanvas, styles, Title, useAction } from '../ui';
@@ -104,10 +104,41 @@ function AccountSession({ user, logout, refreshAccount }: { user: User; refreshA
   return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider refreshAccount={refreshAccount}><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
 }
 
+function SecondFactor({ refresh, cancel }: { refresh: () => Promise<void>; cancel: () => Promise<void> }) {
+  const action = useAction();
+  const [challenge, setChallenge] = useState('');
+  const [otp, setOtp] = useState('');
+  return <Card>
+    <Title>Verify your identity</Title>
+    <Copy>Use a second factor already enrolled on this account.</Copy>
+    {!challenge ? <>
+      {([AuthenticationFactor.Totp, AuthenticationFactor.Email] as const).map(factor =>
+        <Button key={factor} label={factor === AuthenticationFactor.Totp ? 'Authenticator app' : 'Send email code'}
+          disabled={action.busy} onPress={() => void action.run(async () => {
+            const options = await account.listMFAFactors();
+            if (!options[factor]) throw new Error('This factor is unavailable. Choose another option.');
+            const challenge = await account.createMFAChallenge({ factor });
+            setChallenge(challenge.$id);
+          })} />)}
+    </> : <>
+      <Field label="Verification code" value={otp} onChangeText={setOtp} autoComplete="one-time-code" keyboardType="number-pad" maxLength={10} />
+      <Button label="Verify code" disabled={action.busy || !otp.trim()} onPress={() => void action.run(async () => {
+        await account.updateMFAChallenge({ challengeId: challenge, otp: otp.trim() });
+        setOtp('');
+        await refresh();
+      })} />
+      <Button label="Choose another method" secondary onPress={() => { setOtp(''); setChallenge(''); }} />
+    </>}
+    <Button label="Sign out" secondary disabled={action.busy} onPress={() => void action.run(cancel)} />
+    {action.feedback}
+  </Card>;
+}
+
 export default function Home() {
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(configured);
   const [sessionError, setSessionError] = useState(false);
+  const [challenge, setChallenge] = useState(false);
   const sessionRevision = useRef(0);
   const refresh = useCallback(async (quiet = false) => {
     const revision = ++sessionRevision.current;
@@ -115,10 +146,16 @@ export default function Home() {
       const current = await account.get();
       if (revision !== sessionRevision.current) return;
       setUser(current);
+      setChallenge(false);
       setSessionError(false);
     } catch (cause) {
       if (revision !== sessionRevision.current) return;
-      if ((cause as { code?: number }).code === 401) {
+      if ((cause as { type?: string }).type === 'user_more_factors_required') {
+        setUser(null);
+        setChallenge(true);
+        setSessionError(false);
+      } else if ((cause as { code?: number }).code === 401) {
+        setChallenge(false);
         void stopBackgroundSharing().catch(() => {});
         setUser(null);
         setSessionError(false);
@@ -147,6 +184,7 @@ export default function Home() {
       await stopBackgroundSharing();
     } finally {
       sessionRevision.current++;
+      setChallenge(false);
       setUser(null);
     }
   };
@@ -155,6 +193,7 @@ export default function Home() {
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <TownHeader compact={Boolean(user)} />
       {loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
+          : challenge ? <SecondFactor refresh={refresh} cancel={logout} />
           : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} />
             <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
             : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} refreshAccount={refreshAccount} />

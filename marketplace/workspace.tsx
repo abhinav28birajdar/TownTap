@@ -303,6 +303,16 @@ function Notifications({ uid }: { uid: string }) {
 
 function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
   const action = useAction();
+  const [editing, setEditing] = useState(false);
+  const [oldPassword, setOld] = useState('');
+  const [password, setPassword] = useState('');
+  const [repeat, setRepeat] = useState('');
+  function reset() {
+    setEditing(false);
+    setOld('');
+    setPassword('');
+    setRepeat('');
+  }
   const [confirm, setConfirm] = useState(false);
   const [name, setName] = useState(user.name);
   const profile = useQuery({ queryKey: ['profile', user.$id], queryFn: () => account.get(), initialData: user });
@@ -318,6 +328,18 @@ function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) 
     <Button label="Save name" disabled={action.busy || !name.trim() || name.trim() === profile.data.name}
       onPress={() => void action.run(() => account.updateName({ name: name.trim() }), 'Your name was updated.')} />
     <Button label="Sign out" disabled={action.busy} onPress={() => void action.run(() => logout())} />
+    {!editing ? <Button label="Change password" secondary onPress={() => setEditing(true)} /> : <>
+      <Field label="Current password" value={oldPassword} onChangeText={setOld} secureTextEntry autoComplete="current-password" />
+      <Field label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+      <Field label="Confirm password" value={repeat} onChangeText={setRepeat} secureTextEntry autoComplete="new-password" />
+      <Copy>Use at least eight characters. Review other sessions after changing your password.</Copy>
+      <Button label="Update password" disabled={action.busy || !oldPassword || password.length < 8 || password !== repeat}
+        onPress={() => void action.run(async () => {
+          await account.updatePassword({ password, oldPassword });
+          reset();
+        }, 'Password changed.')} />
+      <Button label="Cancel" secondary disabled={action.busy} onPress={reset} />
+    </>}
     <Button label="Manage sessions" secondary disabled={action.busy} onPress={() => setConfirm(!confirm)} />
     {confirm && sessions.isLoading && <Copy>Loading devices…</Copy>}
     {confirm && sessions.isError && <Button label="Retry loading devices" secondary onPress={() => void sessions.refetch()} />}

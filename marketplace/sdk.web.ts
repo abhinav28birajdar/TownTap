@@ -1,5 +1,5 @@
 import { Client } from 'appwrite';
-export { Account, Channel, Client, ExecutionMethod, Functions, ID, Query, Realtime, TablesDB } from 'appwrite';
+export { Account, AuthenticationFactor, Channel, Client, ExecutionMethod, Functions, ID, Query, Realtime, TablesDB } from 'appwrite';
 
 export const newClient = () => new Client();
 export const nativeProject: { endpoint: string; project: string } | undefined = undefined;
