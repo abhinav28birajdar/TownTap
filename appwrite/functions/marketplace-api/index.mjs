@@ -1,7 +1,8 @@
+import { pushEnabled } from './push.mjs';
 import { assertHold, budget, changes, closeHold, expireHolds, holdLife, interval, occupied, policy, timeZone, weeklyHours } from './reservations.mjs';
 import { createHash } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, TablesDB, Users } from 'node-appwrite';
-import { canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, slotId, stableId, text } from './domain.mjs';
+import { assignmentSummary, canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, slotId, stableId, text } from './domain.mjs';
 
 export default async function marketplace({ req, res, error }) {
   try {
@@ -88,6 +89,7 @@ export default async function marketplace({ req, res, error }) {
     }
     async function notification(userId, recordId, body, tx) {
       const notice = await create('notifications', ID.unique(), { userId, recordId, body, read: false }, read(userId), tx);
+      if (!pushEnabled()) return notice;
       const devices = await db.listRows({ databaseId, tableId: 'push_devices', transactionId: tx,
         queries: [Query.equal('userId', userId), Query.limit(10)], total: false });
       for (const device of devices.rows) {
@@ -159,7 +161,7 @@ export default async function marketplace({ req, res, error }) {
     let result;
     switch (input.action) {
       case 'capabilities':
-        result = { contract: 2, addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
+        result = { contract: 2, push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
         break;
       case 'setFavorite': {
         const businessId = id(input.businessId);
@@ -245,6 +247,7 @@ export default async function marketplace({ req, res, error }) {
       }
       case 'registerPush':
       case 'removePush': {
+        requireValue(input.action === 'removePush' || pushEnabled(), 'Push delivery is disabled. Your inbox is still available.', 503);
         const token = text(input.token, 'push token', 256);
         requireValue(/^(?:Exponent|Expo)PushToken\[[a-zA-Z0-9_-]+\]$/.test(token), 'Invalid push token.');
         const deviceId = stableId('push', token);
@@ -571,13 +574,13 @@ export default async function marketplace({ req, res, error }) {
           const { role, business } = await businessAccess(row.businessId, tx);
           requireValue(business.status === 'approved' && (role !== 'staff' || row.staffId === uid) && canAcknowledgeCash(row, role, uid),
             'Cash acknowledgment requires an authorized collector and completed purchase.', 403);
-          if (row.cashReceivedAt) return row;
+          if (row.cashReceivedAt) return assignmentSummary(row, role);
           await guardRecord(row, tx);
           const receipt = { cashReceivedAt: new Date().toISOString(), cashReceivedBy: uid, version: ID.unique() };
           await history(table, row, 'cash_received', tx, String(row.totalMinor ?? row.priceMinor) + ' paise');
           await notification(row.customerId, row.$id, 'Cash payment acknowledged.', tx);
           await notifyBusiness(row.businessId, tx);
-          return update(table, row.$id, receipt, tx);
+          return assignmentSummary(await update(table, row.$id, receipt, tx), role);
         });
         break;
       }
@@ -646,7 +649,9 @@ export default async function marketplace({ req, res, error }) {
           await notification(actor === 'customer' ? row.ownerId : row.customerId, row.$id, `Status updated to ${input.status.replaceAll('_', ' ')}.`, tx);
           if (input.status === 'out_for_delivery') await notification(deliveryId, row.$id, 'New delivery assignment.', tx);
           await notifyBusiness(row.businessId, tx);
-          return update(table, row.$id, data, tx, permissions(row.ownerId, row.customerId, input.status === 'out_for_delivery' ? deliveryId : undefined));
+          const changed = await update(table, row.$id, data, tx, permissions(row.ownerId, row.customerId,
+            input.status === 'out_for_delivery' ? deliveryId : undefined));
+          return staff || actor === 'delivery' ? assignmentSummary(changed, role) : changed;
         });
         break;
       }
@@ -697,7 +702,8 @@ export default async function marketplace({ req, res, error }) {
         const queries = [Query.equal('businessId', business.$id), Query.limit(25), Query.orderDesc('$createdAt')];
         if (role === 'staff') queries.push(Query.equal('staffId', uid), Query.equal('status', ['confirmed', 'preparing', 'ready', 'in_progress']));
         if (input.cursor) queries.push(Query.cursorAfter(id(input.cursor)));
-        result = await db.listRows({ databaseId, tableId: recordTable(), queries, total: false });
+        const page = await db.listRows({ databaseId, tableId: recordTable(), queries, total: false });
+        result = { ...page, rows: page.rows.map(row => assignmentSummary(row, role)) };
         break;
       }
       case 'getBusinessRecord': {
@@ -706,7 +712,7 @@ export default async function marketplace({ req, res, error }) {
         requireValue(business.status === 'approved' && (['owner', 'manager'].includes(role) ||
           (role === 'staff' && row.staffId === uid && ['confirmed', 'preparing', 'ready', 'in_progress'].includes(row.status))),
           'This assignment is unavailable.', 403);
-        result = row;
+        result = assignmentSummary(row, role);
         break;
       }
       case 'message': {

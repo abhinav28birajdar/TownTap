@@ -113,3 +113,13 @@ export function canTransition(kind, current, next, actor, deliveryRequired = fal
   if (current === 'delivery_failed') return next === 'returned';
   return current === 'ready' && next === (deliveryRequired ? 'out_for_delivery' : 'completed');
 }
+
+// Least-privilege responses for workers without continuing row-level access.
+// Never echo the Appwrite ACL, buyer identity, contact details or address after handoff.
+export function assignmentSummary(record, role) {
+  if (role !== 'staff' && role !== 'delivery') return record;
+  const fields = ['$id', '$createdAt', '$updatedAt', 'businessId', 'status', 'name', 'version',
+    'paymentMethod', 'quantity', 'priceMinor', 'totalMinor', 'startAt', 'cashReceivedAt'];
+  if (role === 'staff') fields.push('staffId', 'durationMinutes', 'items', 'timeZone');
+  return Object.fromEntries(fields.filter(key => Object.hasOwn(record, key)).map(key => [key, record[key]]));
+}

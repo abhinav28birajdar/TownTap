@@ -1,5 +1,16 @@
 import { Query } from 'node-appwrite';
 
+export function pushEnabled(env = process.env) {
+  const project = env.APPWRITE_FUNCTION_PROJECT_ID;
+  return Boolean(project && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(project) &&
+    env.TOWNTAP_PUSH_PROJECT_ID === project);
+}
+
+export function retryAt(attempt, now = Date.now(), jitter = Math.random()) {
+  const delay = Math.min(3600000, 300000 * (2 ** Math.min(attempt, 4)));
+  return new Date(now + delay + Math.floor(jitter * 30000)).toISOString();
+}
+
 async function expo(path, body) {
   const headers = { 'Content-Type': 'application/json' };
   if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
@@ -11,17 +22,18 @@ async function expo(path, body) {
 }
 
 export async function deliverPush(db, databaseId, rowId) {
+  if (!pushEnabled()) return;
   const key = { databaseId, tableId: 'push_queue', rowId };
   const { $id: transactionId } = await db.createTransaction({ ttl: 60 });
   let job;
   try {
     job = await db.getRow({ ...key, transactionId });
-    if (Date.parse(job.nextAt) > Date.now()) {
+    if (job.state === 'failed' || Date.parse(job.nextAt) > Date.now()) {
       await db.updateTransaction({ transactionId, rollback: true });
       return;
     }
     await db.updateRow({ ...key, transactionId, data: {
-      nextAt: new Date(Date.now() + 300000).toISOString(), attempts: job.attempts + 1,
+      nextAt: retryAt(job.attempts), attempts: job.attempts + 1,
     } });
     await db.updateTransaction({ transactionId, commit: true });
   } catch (err) {
@@ -30,11 +42,18 @@ export async function deliverPush(db, databaseId, rowId) {
     throw err;
   }
   const drop = () => db.deleteRow(key);
+  // Keep failed work out of the due queue. Never save a provider payload or token here.
+  const fail = failure => db.updateRow({ ...key, data: {
+    state: 'failed', failure, ticket: null,
+  } });
+  if (!['send', 'receipt'].includes(job.state) || (job.state === 'receipt' && !job.ticket)) return fail('invalid_state');
+  if (job.attempts >= 8) return fail('retry_limit');
+  if (Date.now() - Date.parse(job.$createdAt) > 86400000) return fail('expired');
   const deviceKey = { databaseId, tableId: 'push_devices', rowId: job.deviceId };
   let device;
   try { device = await db.getRow(deviceKey); }
   catch (err) { if (err.code === 404) return drop(); throw err; }
-  if (job.userId !== device.userId || job.attempts >= 8 || Date.now() - Date.parse(job.$createdAt) > 86400000) return drop();
+  if (job.userId !== device.userId) return drop();
   const receipt = job.state === 'receipt';
   const status = receipt ? (await expo('getReceipts', { ids: [job.ticket] }))?.[job.ticket]
     : (await expo('send', [{ to: device.token, title: 'TownTap', body: 'You have a marketplace update.',
@@ -46,13 +65,19 @@ export async function deliverPush(db, databaseId, rowId) {
   } else if (status?.details?.error === 'DeviceNotRegistered') {
     await db.deleteRow(deviceKey);
     await drop();
+  } else if (status?.details?.error === 'MessageTooBig') {
+    await fail('payload_too_large');
   }
 }
 
 export async function drainPush(db, databaseId) {
+  if (!pushEnabled()) return;
   const { rows } = await db.listRows({ databaseId, tableId: 'push_queue', total: false,
-    queries: [Query.lessThanEqual('nextAt', new Date().toISOString()), Query.orderAsc('nextAt'), Query.limit(12)] });
+    queries: [Query.equal('state', ['send', 'receipt']), Query.lessThanEqual('nextAt', new Date().toISOString()), Query.orderAsc('nextAt'), Query.limit(12)] });
+  let deferred = 0;
   for (let i = 0; i < rows.length; i += 4) {
-    await Promise.all(rows.slice(i, i + 4).map(row => deliverPush(db, databaseId, row.$id)));
+    const batch = await Promise.allSettled(rows.slice(i, i + 4).map(row => deliverPush(db, databaseId, row.$id)));
+    deferred += batch.filter(result => result.status === 'rejected').length;
   }
+  return deferred;
 }

@@ -1,9 +1,13 @@
 import { adminConnection, rows } from './appwrite-admin.ts';
-import { compareRow, readSnapshot } from './snapshot.ts';
+import { compareRow, readSnapshot, stagingSnapshot, excludedDeliveryTables } from './snapshot.ts';
 
 const input = process.argv[2];
 if (!input) throw new Error('Usage: node scripts/validate-migration.ts <snapshot.json> [--exact-counts]');
-const snapshot = await readSnapshot(input);
+const source = await readSnapshot(input);
+const snapshot = process.env.TOWNTAP_ENVIRONMENT === 'staging' ? stagingSnapshot(source) : source;
+if (snapshot !== source) {
+  for (const name of excludedDeliveryTables) console.log(name + ' excluded from staging reconciliation.');
+}
 const connection = adminConnection();
 for (const [table, expected] of Object.entries(snapshot.tables)) {
   let matched = 0;

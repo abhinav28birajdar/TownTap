@@ -76,8 +76,8 @@
     "indexes": {"owner": ["key", "userId"]}
   },
   "push_queue": {
-    "columns": {"userId": "string:36", "deviceId": "string:36", "state": "string:16", "nextAt": "datetime", "ticket": "string:100?", "attempts": "integer"},
-    "indexes": {"due": ["key", "nextAt"]}
+    "columns": {"userId": "string:36", "deviceId": "string:36", "state": "string:16", "nextAt": "datetime", "ticket": "string:100?", "attempts": "integer", "failure": "string:48?"},
+    "indexes": {"due": ["key", "nextAt"], "delivery_state": ["key", "state", "nextAt"]}
   },
   "reviews": {
     "public": true,

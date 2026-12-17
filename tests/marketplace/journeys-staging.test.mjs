@@ -124,7 +124,11 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const transition = status => sellerClient.invoke('changeStatus', { ...ref, status, deliveryId: courier.$id });
   await observe(role, 'orders', order.$id, 'confirmed', () => transition('confirmed'));
   for (const status of ['preparing', 'ready', 'out_for_delivery']) await transition(status);
-  await observe(role, 'orders', order.$id, 'completed', () => actor('driver').invoke('changeStatus', { ...ref, status: 'completed' }));
+  await observe(role, 'orders', order.$id, 'completed', async () => {
+    const { row } = await actor('driver').invoke('changeStatus', { ...ref, status: 'completed' });
+    assert.equal(row.status, 'completed');
+    for (const key of ['customerId', 'deliveryAddress', 'instructions', '$permissions']) assert.ok(!(key in row));
+  });
   assert.ok(!(await buyer.get('orders', order.$id)).cashReceivedAt);
   await assert.rejects(actor('driver').get('orders', order.$id), error => [401,403,404].includes(error.code));
   const receipt = (await sellerClient.invoke('acknowledgeCash', ref)).row;

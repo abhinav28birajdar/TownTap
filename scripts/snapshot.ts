@@ -5,6 +5,13 @@ export type SnapshotRow = { id: string; data: Record<string, unknown>; permissio
 export type Snapshot = { version: 1; source: string; tables: Record<string, SnapshotRow[]> };
 type Connection = ReturnType<typeof adminConnection>;
 
+// Delivery credentials and in-flight provider jobs must never follow a snapshot to another project.
+export const excludedDeliveryTables = new Set(['push_devices', 'push_queue']);
+export function stagingSnapshot(snapshot: Snapshot): Snapshot {
+  const tables = Object.fromEntries(Object.entries(snapshot.tables).filter(([table]) => !excludedDeliveryTables.has(table)));
+  return { ...snapshot, tables };
+}
+
 export function validateSnapshot(value: Snapshot) {
   if (value?.version !== 1 || !value.tables || typeof value.source !== 'string') throw new Error('Unsupported TownTap snapshot.');
   const records = new Map<string, Set<string>>();
@@ -82,7 +89,7 @@ export async function compareRow({ db, databaseId }: Connection, tableId: string
   if (!actual) return 'missing';
   const sameValue = (key: string, expected: unknown) => {
     const input = (actual as Record<string, unknown>)[key];
-    if (typeof expected === 'string' && typeof input === 'string' && (key === '$createdAt' || key === '$updatedAt' || schema[tableId].columns[key] === 'datetime')) {
+    if (typeof expected === 'string' && typeof input === 'string' && (key === '$createdAt' || key === '$updatedAt' || schema[tableId].columns[key]?.replace(/\?$/, '') === 'datetime')) {
       return Date.parse(expected) === Date.parse(input);
     }
     return input === expected;
@@ -92,7 +99,9 @@ export async function compareRow({ db, databaseId }: Connection, tableId: string
   return same ? 'matched' : 'different';
 }
 
-export async function restoreSnapshot(connection: Connection, snapshot: Snapshot) {
+export async function restoreSnapshot(connection: Connection, input: Snapshot) {
+  if (process.env.TOWNTAP_ENVIRONMENT !== 'staging') throw new Error('Restore is restricted to isolated staging.');
+  const snapshot = stagingSnapshot(validateSnapshot(input));
   for (const tableId of Object.keys(schema)) {
     for (const row of snapshot.tables[tableId] ?? []) {
       if (await compareRow(connection, tableId, row) === 'different') throw new Error(`Conflicting existing data in ${tableId}. Restore stopped before writes.`);

@@ -20,7 +20,8 @@ export default async function worker({ req, res, error }) {
       if (row?.$tableId === 'push_queue' && row.$databaseId === databaseId) await deliverPush(db, databaseId, row.$id);
       return res.json({ received: true });
     }
-    await drainPush(db, databaseId);
+    const deferred = await drainPush(db, databaseId);
+    if (deferred) error(`Push jobs deferred for retry: ${deferred}`);
     await expireHolds(db, databaseId);
     const now = Date.now();
     // Filter on the current server timestamp so a resumed conversation survives cleanup.
