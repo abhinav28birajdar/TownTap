@@ -90,7 +90,7 @@ jobs:
           set -euo pipefail
           test -n "$ARCHIVE_PASSWORD"
           tar -cf - -C release . | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:ARCHIVE_PASSWORD -out candidate.tar.enc
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: TownTap-iOS-ad-hoc
           path: candidate.tar.enc
