@@ -131,7 +131,7 @@
     "query-string": {
       "decode-uri-component": "0.5.1"
     },
-    "css-select@^5": "7.0.0",
+    "css-select": "7.0.0",
     "parse5@^7": "8.1.1",
     "glob@^13": "14.0.6",
     "minimatch@>=9": "11.0.28",
