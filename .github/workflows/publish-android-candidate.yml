@@ -78,10 +78,18 @@ jobs:
             jarsigner -verify "$base.aab"
           }
           verify .
-          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "TownTap $TAG Android" --notes-file ../notes.txt *.apk *.aab SHA256SUMS.txt
+          # Creating the tag is atomic. A concurrent release must fail here.
+          gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          verify_tag() {
+            test "$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$TAG" --jq .object.sha)" = "$GITHUB_SHA"
+          }
+          verify_tag
+          gh release create "$TAG" --draft --verify-tag --target "$GITHUB_SHA" --title "TownTap $TAG Android" --notes-file ../notes.txt *.apk *.aab SHA256SUMS.txt
           gh release download "$TAG" -D ../review
           cmp SHA256SUMS.txt ../review/SHA256SUMS.txt
           (cd ../review && sha256sum --check SHA256SUMS.txt)
+          verify ../review
+          verify_tag
           gh release edit "$TAG" --draft=false --latest
           trap 'echo "::error::Stop distribution: published verification failed"; gh release edit "$TAG" --title "DO NOT INSTALL - verification failed $TAG" --latest=false || true' ERR
           test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"

@@ -23,6 +23,11 @@ test('promotion checks provenance, reviewed hashes and draft downloads', () => {
   }
   assert.ok(candidate.includes('bundletool') && candidate.includes('validate --bundle'));
   assert.ok(draftWorkflow.indexOf('sha256sum --check') < draftWorkflow.indexOf('gh release create'));
+  const createTag = draftWorkflow.indexOf('gh api --method POST "repos/$GITHUB_REPOSITORY/git/refs"');
+  assert.ok(createTag > draftWorkflow.indexOf('sha256sum --check'));
+  assert.ok(createTag < draftWorkflow.indexOf('gh release create'));
+  assert.ok(draftWorkflow.includes('--verify-tag'));
+  assert.match(draftWorkflow, /verify \.\.\/review\s+verify_tag\s+gh release edit/);
   assert.ok(draftWorkflow.indexOf('gh release download') < draftWorkflow.indexOf('--latest'));
 });
 
