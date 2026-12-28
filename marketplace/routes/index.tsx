@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, ScrollView, View } from 'react-native';
-import { TownHeader } from '../town-header';
-import { router } from 'expo-router';
+import { ScrollView, View } from 'react-native';
+import { Launch, Welcome } from '../welcome';
+import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Models } from 'react-native-appwrite';
 import { account, callbackUrl, configured, execute } from '../backend';
@@ -12,13 +12,13 @@ import { CatalogCache } from '../catalog-cache';
 import { AuthenticationFactor, ID } from '../sdk';
 import { Marketplace } from '../workspace';
 import { RealtimeProvider } from '../realtime';
-import { Button, Card, colors, Copy, DisplaySettings, Field, useCanvas, styles, Title, useAction } from '../ui';
+import { Button, Card, Copy, Field, useCanvas, styles, Title, useAction } from '../ui';
 
 type User = Models.User<Models.Preferences>;
 type AuthMode = 'sign-in' | 'register' | 'recovery' | 'otp';
 
 function Authentication({ refresh }: { refresh: () => Promise<void> }) {
-  const [mode, setMode] = useState<AuthMode>(callbackUrl ? 'sign-in' : 'otp');
+  const [mode, setMode] = useState<AuthMode>('otp');
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -41,7 +41,9 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
     if (mode === 'recovery') {
       if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email recovery.');
       try {
-        await account.createRecovery({ email: address, url: callbackUrl });
+        const recovery = new URL(callbackUrl);
+        recovery.searchParams.set('flow', 'recover');
+        await account.createRecovery({ email: address, url: recovery.toString() });
       } catch (error) {
         if ((error as { code?: number }).code !== 404) throw error;
       }
@@ -139,13 +141,18 @@ export default function Home() {
   const [loading, setLoading] = useState(configured);
   const [sessionError, setSessionError] = useState(false);
   const [challenge, setChallenge] = useState(false);
+  const { signin } = useLocalSearchParams<{ signin?: string }>();
+  const [ended, setEnded] = useState<'expired' | 'suspended'>();
+  const hadSession = useRef(false);
   const sessionRevision = useRef(0);
   const refresh = useCallback(async (quiet = false) => {
     const revision = ++sessionRevision.current;
     try {
       const current = await account.get();
       if (revision !== sessionRevision.current) return;
-      setUser(current);
+      setEnded(current.status ? undefined : 'suspended');
+      hadSession.current = current.status;
+      setUser(current.status ? current : null);
       setChallenge(false);
       setSessionError(false);
     } catch (cause) {
@@ -154,7 +161,10 @@ export default function Home() {
         setUser(null);
         setChallenge(true);
         setSessionError(false);
-      } else if ((cause as { code?: number }).code === 401) {
+      } else if ((cause as { code?: number }).code === 401 || (cause as { type?: string }).type === 'user_blocked') {
+        if ((cause as { type?: string }).type === 'user_blocked') setEnded('suspended');
+        else if (hadSession.current) setEnded('expired');
+        hadSession.current = false;
         setChallenge(false);
         void stopBackgroundSharing().catch(() => {});
         setUser(null);
@@ -184,24 +194,27 @@ export default function Home() {
       await stopBackgroundSharing();
     } finally {
       sessionRevision.current++;
+      hadSession.current = false;
+      setEnded(undefined);
       setChallenge(false);
       setUser(null);
     }
   };
   const canvas = useCanvas();
+  if (!loading && !challenge && !sessionError && user?.emailVerification) {
+    return <SafeAreaView style={canvas}><AccountSession key={user.$id} user={user} logout={logout} refreshAccount={refreshAccount} /></SafeAreaView>;
+  }
   return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
-      <TownHeader compact={Boolean(user)} />
-      {loading ? <ActivityIndicator color={colors.blue} accessibilityLabel="Restoring session" />
-          : challenge ? <SecondFactor refresh={refresh} cancel={logout} />
-          : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy><Button label="Retry" onPress={() => void refresh().catch(() => {})} />
-            <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
-            : user?.emailVerification ? <AccountSession key={user.$id} user={user} logout={logout} refreshAccount={refreshAccount} />
-              : user ? <Verification refresh={refresh} logout={logout} /> : <>
-                <Authentication refresh={refresh} />
-                <Button secondary label="Explore as a guest" onPress={() => router.push('/explore')} />
-                <DisplaySettings />
-              </>}
+      {loading ? <Launch /> : challenge ? <SecondFactor refresh={refresh} cancel={logout} />
+        : sessionError ? <Card><Title>Connection unavailable</Title><Copy>TownTap could not check your account.</Copy>
+          <Button label="Retry" onPress={() => void refresh().catch(() => {})} />
+          <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
+        : ended ? <Card><Title>{ended === 'expired' ? 'Session expired' : 'Account suspended'}</Title>
+          <Copy>{ended === 'expired' ? 'Sign in again to open your private records.' : 'Access to this account is restricted. Contact the operator to request a review.'}</Copy>
+          <Button label="Return to sign in" onPress={() => { setEnded(undefined); router.setParams({ signin: '1' }); }} /></Card>
+        : user ? <Verification refresh={refresh} logout={logout} />
+        : <Welcome initialLogin={signin === '1'} auth={<Authentication refresh={refresh} />} guest={() => router.push('/explore')} />}
     </ScrollView>
   </SafeAreaView>;
 }

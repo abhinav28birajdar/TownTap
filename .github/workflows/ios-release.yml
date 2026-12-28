@@ -9,6 +9,10 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 90
     env:
+      TOWNTAP_RELEASE: "1"
+      APPWRITE_ENDPOINT: ${{ vars.TOWNTAP_PRODUCTION_ENDPOINT }}
+      APPWRITE_PROJECT_ID: ${{ vars.TOWNTAP_PRODUCTION_PROJECT_ID }}
+      EXPO_PUBLIC_EAS_PROJECT_ID: ${{ vars.EXPO_PROJECT_ID }}
       EXPO_PUBLIC_APPWRITE_ENDPOINT: ${{ vars.APPWRITE_ENDPOINT }}
       EXPO_PUBLIC_APPWRITE_PROJECT_ID: ${{ vars.APPWRITE_PROJECT_ID }}
       EXPO_PUBLIC_ACCOUNT_CALLBACK_URL: ${{ vars.TOWNTAP_ACCOUNT_CALLBACK_URL }}
@@ -21,9 +25,7 @@ jobs:
           cache: npm
       - name: Validate configuration
         run: |
-          [[ "$EXPO_PUBLIC_APPWRITE_ENDPOINT" == "https://sgp.cloud.appwrite.io/v1" ]]
-          [[ "$EXPO_PUBLIC_APPWRITE_PROJECT_ID" == "6b1eabf7001cde0a175d" ]]
-          node -e 'const url = new URL(process.env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL); if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/account-callback") process.exit(1)'
+          node scripts/mobile-release.cjs
           test -n "$APPLE_TEAM_ID"
       - run: npm ci
       - run: npm run appwrite:install
@@ -74,13 +76,23 @@ jobs:
           xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/TownTap.xcarchive" -exportOptionsPlist "$RUNNER_TEMP/export.plist" -exportPath release
           ditto -x -k release/TownTap.ipa "$RUNNER_TEMP/verify"
           codesign --verify --deep --strict "$RUNNER_TEMP/verify/Payload/TownTap.app"
+          app="$RUNNER_TEMP/verify/Payload/TownTap.app"
+          test "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' "$app/Info.plist")" = "$BUNDLE_ID"
+          codesign -d --entitlements :- "$app" > "$RUNNER_TEMP/signed.plist"
+          test "$(/usr/libexec/PlistBuddy -c 'Print aps-environment' "$RUNNER_TEMP/signed.plist")" = production
+          test "$(/usr/libexec/PlistBuddy -c 'Print com.apple.developer.team-identifier' "$RUNNER_TEMP/signed.plist")" = "$APPLE_TEAM_ID"
           cd release
           shasum -a 256 TownTap.ipa > SHA256SUMS.txt
+      - name: Protect unpromoted binaries
+        env:
+          ARCHIVE_PASSWORD: ${{ secrets.TOWNTAP_ARTIFACT_PASSWORD }}
+        run: |
+          set -euo pipefail
+          test -n "$ARCHIVE_PASSWORD"
+          tar -cf - -C release . | openssl enc -aes-256-cbc -salt -pbkdf2 -iter 600000 -pass env:ARCHIVE_PASSWORD -out candidate.tar.enc
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: TownTap-iOS-ad-hoc
-          path: |
-            release/TownTap.ipa
-            release/SHA256SUMS.txt
+          path: candidate.tar.enc
           if-no-files-found: error
           retention-days: 7

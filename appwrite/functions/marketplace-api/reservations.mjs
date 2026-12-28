@@ -25,10 +25,11 @@ export function weeklyHours(input) {
   }
   return days;
 }
+const istClock = new Intl.DateTimeFormat('en-US', { timeZone, weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle:'h23' });
 export function isOpen(hours, iso, zone = timeZone) {
   if (!hours) return true; // Legacy businesses have no published schedule.
-  const parts = new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: '2-digit',
-    minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(iso));
+  const parts = (zone===timeZone?istClock:new Intl.DateTimeFormat('en-US', { timeZone: zone, weekday: 'short', hour: '2-digit',
+    minute: '2-digit', hourCycle: 'h23' })).formatToParts(new Date(iso));
   const local = Object.fromEntries(parts.map(({ type, value }) => [type, value]));
   const day = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(local.weekday);
   const minute = Number(local.hour) * 60 + Number(local.minute);
@@ -39,6 +40,13 @@ export function isOpen(hours, iso, zone = timeZone) {
 export function occupied(service, business, startAt, now = Date.now()) {
   slotTimes(startAt, service.durationMinutes, now);
   const times = interval(service, startAt);
+  const holidays = new Set(business.holidays ? JSON.parse(business.holidays) : []);
+  requireValue(business.accepting !== false && times.every(time => {
+    const local = new Date(Date.parse(time) + 330 * 60000);
+    const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
+    return !holidays.has(local.toISOString().slice(0,10)) &&
+      (business.breakStart == null || minutes < business.breakStart || minutes >= business.breakEnd);
+  }), 'This time is outside the provider’s availability.', 409);
   const hours = business.hours ? weeklyHours(business.hours) : null;
   requireValue(Date.parse(times[0]) > now && times.every(t => isOpen(hours, t, business.timeZone)),
     'Choose a time within business hours, including preparation and cleanup.', 409);

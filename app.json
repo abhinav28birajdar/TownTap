@@ -34,6 +34,8 @@
     },
     "plugins": [
       ["expo-router", { "root": "./marketplace/routes" }],
+      "expo-notifications",
+      ["expo-image-picker", {"photosPermission":"Choose a profile photo or share a photo in a private TownTap conversation.","cameraPermission":"Take a profile photo or attach a photo to a TownTap conversation.","microphonePermission":false}],
       "@maplibre/maplibre-react-native",
       ["expo-location", {
         "locationWhenInUsePermission": "TownTap uses your location to find nearby businesses and share delivery progress when you choose.",

@@ -6,10 +6,10 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type T
 import { execute, type Row } from './backend';
 import { useConnection } from './realtime';
 
-export const colors = { primary: '#FF6B35', pressed: '#E55A24', light: '#FF8C5A', accent: '#00D4AA', blue: '#AE3811', navy: '#1A1A2E', ink: '#1A1A2E', gray: '#525261', background: '#F8F9FA', border: '#DFDFE7', white: '#FFFFFF', danger: '#A62032', success: '#22C55E', warning: '#F59E0B', error: '#EF4444', info: '#3B82F6' };
-const night = { backgroundColor: '#141421' };
-const darkText = { color: '#FAFAFD' };
-const darkCard = { backgroundColor: '#202034', borderColor: '#41415A' };
+export const colors = { primary: '#265DC5', pressed: '#1447AA', light: '#76A3F1', accent: '#18A78D', blue: '#275CB5', navy: '#162845', ink: '#121B30', gray: '#53617A', background: '#F0F2FF', border: '#DFE6F6', white: '#FFFFFF', danger: '#A62032', success: '#178363', warning: '#B7620C', error: '#B52236', info: '#3B82F6' };
+const night = { backgroundColor: '#161A23' };
+const darkText = { color: '#F9FAFF' };
+const darkCard = { backgroundColor: '#282D38', borderColor: '#404B60' };
 export function useCanvas() {
   const { dark } = usePreferences();
   return [styles.main, dark && night];
@@ -79,7 +79,7 @@ export function Button({ label, onPress, disabled = false, secondary = false }: 
   const { dark, t } = usePreferences();
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
     style={({ pressed }) => [styles.button, secondary && styles.secondary, secondary && dark && darkCard, disabled && styles.disabled, pressed && { opacity: 0.85 }]}>
-    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel, secondary && dark && { color: '#FFC7B2' }]}>{t(label)}</Text>
+    <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel, secondary && dark && { color: '#A2C8FF' }]}>{t(label)}</Text>
   </Pressable>;
 }
 
@@ -121,7 +121,7 @@ export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<
   const entries = query.data?.pages.flatMap(page => page.rows) ?? [];
   const rows = [...new Map(entries.map(entry => [entry.$id, entry])).values()];
   if (query.isPending && query.fetchStatus === 'paused') return <Copy>Reconnect to load this list for the first time.</Copy>;
-  if (query.isPending) return <ActivityIndicator color={colors.blue} accessibilityLabel="Loading" />;
+  if (query.isPending) return <View accessibilityLabel="Loading" style={{ gap: 10 }}><ActivityIndicator color="#5288E4" />{[1,2].map(i => <View key={i} style={{ height: 64, backgroundColor: '#8DA9DF24', borderRadius: 19 }} />)}</View>;
   return <>
     {query.error ? <View style={styles.field}>
       <Text style={styles.error}>Could not refresh this list.</Text>
@@ -143,7 +143,7 @@ export const styles = StyleSheet.create({
   wrap: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 16, paddingBottom: 48 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   stack: { gap: 10 },
-  title: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.8 },
+  title: { fontSize: 29, fontWeight: '700', color: colors.ink, letterSpacing: -0.8 },
   subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
   copy: { color: colors.gray, fontSize: 15, lineHeight: 22 },
   muted: { color: colors.gray, fontSize: 14 },
@@ -151,10 +151,10 @@ export const styles = StyleSheet.create({
   label: { color: colors.ink, fontSize: 14, fontWeight: '600' },
   field: { gap: 5 },
   input: { minHeight: 50, fontSize: 16, backgroundColor: '#F8FAFE', borderWidth: 1, borderColor: colors.border, borderRadius: 14, color: colors.ink, paddingHorizontal: 12, paddingVertical: 10 },
-  card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 16, padding: 16, gap: 14, shadowColor: colors.navy, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
-  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.primary, borderRadius: 14 },
-  buttonLabel: { color: colors.ink, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  secondary: { backgroundColor: '#FFF0E9' },
-  secondaryLabel: { color: '#8C300F' },
+  card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 24, padding: 18, gap: 14, shadowColor: colors.navy, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
+  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 13, backgroundColor: colors.primary, borderRadius: 28 },
+  buttonLabel: { color: colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' },
+  secondary: { backgroundColor: '#E4EEFF' },
+  secondaryLabel: { color: '#225ABA' },
   disabled: { opacity: 0.5 },
 });

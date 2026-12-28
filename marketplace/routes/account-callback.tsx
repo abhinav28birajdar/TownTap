@@ -12,7 +12,7 @@ export default function AccountCallback() {
   const [done, setDone] = useState(false);
   const action = useAction();
   const verify = flow === 'verify';
-  const valid = configured && typeof userId === 'string' && typeof secret === 'string';
+  const valid = configured && (verify || flow === 'recover') && typeof userId === 'string' && !!userId.trim() && typeof secret === 'string' && !!secret.trim();
   const canvas = useCanvas();
   return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">

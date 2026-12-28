@@ -31,6 +31,7 @@ export default async function worker({ req, res, error }) {
     removed += expired.total;
     for (const [tableId, cutoffColumn, cutoff] of [
       ['rate_windows', 'expiresAt', now],
+      ['media_grants', 'expiresAt', now],
       ['slot_locks', 'startAt', now - 24 * 60 * 60 * 1000],
       ['business_updates', '$createdAt', now - 24 * 60 * 60 * 1000],
     ]) {

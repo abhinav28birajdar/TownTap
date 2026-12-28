@@ -1,11 +1,23 @@
 import { usePreferences } from './preferences';
-import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { useEffect, useRef, useState } from 'react';
+import { BackHandler, ScrollView, Text, View } from 'react-native';
+import { Avatar } from './media';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { intentKey } from './welcome';
+import { Addresses, Blocked, CloseAccount, Inbox, PurchaseLink, SavedListings, TwoFactor } from './personal';
+import { Coupons, EditListing, Quotes, Reputation } from './commerce';
+import { Badge, Choice, Dock, Line, Round, Strip } from './elements';
+import { Interests } from './finder';
+import { AdminPanel, PlatformNotice } from './admin';
+import { Availability, BusinessReport, Shift } from './operations';
+import { Library } from './library';
+import { matches } from './activity';
+import DeliveryMap from './delivery-map';
 import { useQuery } from '@tanstack/react-query';
 import { account, databaseId, execute, tables, type Row, type Application, type Business, type Category, type Invitation,
-  type MarketRecord, type Membership, type Notice, type Offering, type RecordKind } from './backend';
-import { disablePush, enablePush, observePush, supportsPush } from './push';
+  type MarketRecord, type Membership, type Message, type Notice, type Offering, type RecordKind } from './backend';
+import { disablePush, enablePush, observePush, supportsPush, type PushDestination } from './push';
+import { createPushNavigation, loadPushRecord, resolvePushRecord } from './push-navigation';
 import { exportAccountData } from './account-export';
 import type { Models } from 'react-native-appwrite';
 import { BusinessDetail, Discover } from './discovery';
@@ -18,9 +30,12 @@ import { Button, Card, colors, Copy, DisplaySettings, Field, price, Rows, styles
 type User = Models.User<Models.Preferences>;
 type OpenRecord = (row: MarketRecord, kind: RecordKind, businessMode?: boolean) => void;
 
-type Draft = Row & { name?: string; description?: string; categoryId?: string; hours?: string };
+type Draft = Row & { contact?:string;name?: string; description?: string; categoryId?: string; hours?: string };
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function ApplicationForm({ initial }: { initial?: Draft }) {
+  const [review,preview]=useState(false);
+  const [contact,setContact]=useState(initial?.contact??'');
+  const [accepted,agree]=useState(false);
   const categories = useRows<Category>('categories');
   const [name, setName] = useState(initial?.name ?? '');
   const [hours, setHours] = useState<(number[] | null)[]>(() => initial?.hours ? JSON.parse(initial.hours) : days.map(() => null));
@@ -31,11 +46,21 @@ function ApplicationForm({ initial }: { initial?: Draft }) {
   const range = [opens, closes].map(value => /^([01]?[0-9]|2[0-3]):(00|15|30|45)$/.test(value)
     ? Number(value.split(':')[0]) * 60 + Number(value.split(':')[1]) : -1);
   const valid = range.every(v => v >= 0) && range[0] !== range[1];
-  const details = { name, description, categoryId, hours: hours.some(Boolean) ? JSON.stringify(hours) : '' };
+  const details = { name, description, categoryId, contact, hours: hours.some(Boolean) ? JSON.stringify(hours) : '' };
   const action = useAction();
+  if(review)return <Card>
+    <Title>Review application</Title><Subtitle>{name.trim()}</Subtitle><Copy>{description.trim()}</Copy>
+    <Copy>{categories.data?.pages.flatMap(p=>p.rows).find(c=>c.$id===categoryId)?.name}</Copy>
+    {hours.map((h,i)=>h?<Copy key={i}>{days[i]} · {h.map(m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')).join(' – ')} IST</Copy>:null)}
+    <Copy>Once approved, these details will become public. Only submit details you have permission to publish.</Copy>
+    <Copy>Private contact · {contact}</Copy><Choice label="I confirm my authority to list this business and accept responsibility for the published information." selected={accepted} choose={()=>agree(!accepted)}/><Button secondary label="Edit application" disabled={action.busy} onPress={()=>preview(false)}/>
+    <Button label="Submit application" disabled={action.busy||!accepted} onPress={()=>void action.send('submitBusiness', {...details,accepted}, 'Application submitted.')}/>
+    {action.feedback}
+  </Card>;
   return <Card>
     <Subtitle>Apply to list a business</Subtitle>
     <Field label="Business name" value={name} onChangeText={setName} maxLength={120} />
+    <Field label="Private contact for application review" value={contact} maxLength={120} onChangeText={setContact}/>
     <Field label="Business description" value={description} onChangeText={setDescription} maxLength={1200} multiline />
     <Copy>Category</Copy>
     <Rows query={categories} empty="Categories are unavailable." render={item =>
@@ -49,8 +74,8 @@ function ApplicationForm({ initial }: { initial?: Draft }) {
       disabled={!valid && !hours[i]} onPress={() => setHours(hours.map((h, j) => j !== i ? h : h ? null : range))} />)}</View>
     {(!valid && (opens || closes)) ? <Copy>Use two different times in 15-minute steps.</Copy> : null}
     <Button secondary label="Save private draft" disabled={action.busy} onPress={() => void action.send('saveBusinessDraft', details, 'Draft saved.')} />
-    <Button label="Submit application" disabled={action.busy || !categoryId || !details.hours || !name.trim() || !description.trim()}
-      onPress={() => void action.send('submitBusiness', details, 'Application submitted.')} />
+    <Button label="Review application" disabled={action.busy || !contact.trim() || !categoryId || !details.hours || !name.trim() || !description.trim()}
+      onPress={()=>preview(true)} />
     {action.feedback}
   </Card>;
 }
@@ -100,6 +125,8 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
   const action = useAction();
   return <Card>
     <Subtitle>{offering.name}</Subtitle>
+    {kind==='products'&&(offering.stock??0)<=5&&<Copy>{offering.stock?'Low stock':'Out of stock'}</Copy>}
+    <EditListing kind={kind} item={offering} key={offering.$updatedAt}/>
     <Copy>{price(offering.priceMinor)} · {offering.active ? 'Listed' : 'Paused'}{kind === 'products' ? ` · ${offering.stock} in stock` : ''}</Copy>
     <Button secondary label={offering.active ? 'Pause listing' : 'Publish listing'} disabled={action.busy}
       onPress={() => void action.send('setOfferingActive', { kind, offeringId: offering.$id, active: !offering.active })} />
@@ -114,6 +141,27 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
         <Copy>{new Date(m.$createdAt).toLocaleString()} · {m.delta > 0 ? '+' : ''}{m.delta} · {m.reason}</Copy>} />}
     </>}
     {action.feedback}
+  </Card>;
+}
+
+function MemberAccess({member,invite=false}:{member:Membership;invite?:boolean}){
+  const action=useAction();
+  const [choice,pick]=useState('');
+  const [expand,toggle]=useState(false);
+  return <Card>
+    <Line icon="person-outline" label={member.userId} hint={(invite?'Invited · ':'')+member.role} onPress={()=>toggle(!expand)}/>
+    {expand&&<>
+      <Copy>{invite?'Invitation sent':'Joined'} · {new Date(member.$createdAt).toLocaleDateString()}</Copy>
+      {invite?<Button secondary label="Withdraw invitation" onPress={()=>pick('withdraw')}/>:<Strip>
+      {['staff','delivery','manager','remove'].filter(k=>k!==member.role).map(k=>
+        <Choice key={k} label={k==='remove'?'Remove member':k} selected={choice===k} choose={()=>pick(k)}/>)}</Strip>}
+      {!!choice&&<>
+        <Copy>{invite?'The invitation will no longer work.':choice==='remove'?'This member will lose business access.':'This replaces the existing role with '+choice+'.'}</Copy>
+        <Button label="Confirm change" disabled={action.busy} onPress={()=>void action.send(invite?'withdrawInvite':'changeMembership',
+          {recordId:member.$id,revision:member.$updatedAt,role:choice}).then(ok=>{if(ok)pick('');})}/>
+        <Button secondary label="Cancel" disabled={action.busy} onPress={()=>pick('')}/>
+      </>}{action.feedback}
+    </>}
   </Card>;
 }
 
@@ -133,40 +181,46 @@ function Team({ businessId }: { businessId: string }) {
       if (await action.send('addMember', { businessId, userId: userId.trim(), role }, 'Invitation sent.')) setUserId('');
     })()} />
     {action.feedback}
-    <Rows query={members} empty="No team members." render={member => <Copy>{member.role} · {member.userId}</Copy>} />
-    <Rows query={invites} empty="No outstanding invitations." render={invite => <Copy>Invited {invite.role} · {invite.userId}</Copy>} />
+    <Rows query={members} empty="No team members." render={member => <MemberAccess key={member.$updatedAt} member={member}/>} />
+    <Rows query={invites} empty="No outstanding invitations." render={invite => <MemberAccess member={invite} invite/>} />
   </Card>;
 }
 
 function BusinessQueue({ businessId, open }: { businessId: string; open: OpenRecord }) {
   const [kind, setKind] = useState<RecordKind>('bookings');
   const rows = useManagedRecords(businessId, kind);
+  const [key,choose]=useState('All');
+  const data=rows.data&&{...rows.data,pages:rows.data.pages.map(page=>({...page,rows:page.rows.filter(r=>matches(r,key))}))};
   return <>
     <View style={styles.row}>
       <Button label="Bookings" secondary={kind !== 'bookings'} onPress={() => setKind('bookings')} />
       <Button label="Orders" secondary={kind !== 'orders'} onPress={() => setKind('orders')} />
     </View>
-    <Rows query={rows} empty={`No ${kind}.`} render={row => <RecordCard row={row} open={() => open(row, kind, true)} />} />
+    <Strip>{['All','Pending','Confirmed','Active','Completed','Cancelled','Exceptions'].map(k=><Choice key={k} label={k} selected={key===k} choose={()=>choose(k)}/>)}</Strip>
+    <Rows query={{...rows,data}} empty={rows.hasNextPage?'No matches yet. Load more records.':'No matching requests.'} render={row => <RecordCard row={row} open={() => open(row, kind, true)} />} />
   </>;
 }
 
-function Manage({ businessId, role, open }: { businessId: string; role: 'owner' | Membership['role']; open: OpenRecord }) {
-  const [view, setView] = useState<'requests' | 'listings' | 'team' | 'profile' | 'activity'>('requests');
-  const manager = role === 'owner' || role === 'manager';
-  const profile = useRow<Business>('businesses', businessId, manager && view === 'profile');
+type Store = { membershipId?:string; businessId:string;role:'owner'|Membership['role'] };
+function Manage({businessId, role, open, start}:Store & {open:OpenRecord;start:string}){
+  const manager=role==='manager'||role==='owner';
+  const views=['Requests','Schedule',...(manager?['Activity','Listings','Availability','Business profile','Customers','Earnings','Reviews','Coupons']:[]),...(role==='owner'?['Team','Quotes']:[])];
+  const [view,change]=useState(start==='Dashboard'?(manager?'Activity':'Requests'):start);
+  const profile=useRow<Business>('businesses',businessId,manager&&['Business profile','Availability'].includes(view));
   return <>
-    <View style={styles.row}>
-      <Button label="Requests" secondary={view !== 'requests'} onPress={() => setView('requests')} />
-      {manager && <Button label="Listings" secondary={view !== 'listings'} onPress={() => setView('listings')} />}
-      {manager && <Button label="Business profile" secondary={view !== 'profile'} onPress={() => setView('profile')} />}
-      {manager && <Button label="Activity" secondary={view !== 'activity'} onPress={() => setView('activity')} />}
-      {role === 'owner' && <Button label="Team" secondary={view !== 'team'} onPress={() => setView('team')} />}
-    </View>
-    {view === 'requests' ? <BusinessQueue businessId={businessId} open={open} />
-      : view === 'activity' ? <BusinessActivity businessId={businessId} owner={role === 'owner'} />
-      : view === 'profile' ? profile.data ? <BusinessProfile key={profile.data.$id} business={profile.data} />
-        : profile.isError ? <Button secondary label="Retry loading business" onPress={() => void profile.refetch()} /> : <Copy>Loading profile…</Copy>
-      : view === 'listings' ? <OfferingManager businessId={businessId} /> : <Team businessId={businessId} />}
+    <Strip>{views.map(k=><Choice key={k} label={k} selected={view===k} choose={()=>change(k)}/>)}</Strip>
+    {view==='Requests'&&<BusinessQueue businessId={businessId} open={open}/>}
+    {view==='Schedule'&&<BusinessReport mode="Schedule" businessId={businessId} open={open}/>}
+    {manager&&<>
+      {view==='Activity'&&<BusinessActivity businessId={businessId} owner={role==='owner'}/>}
+      {view==='Listings'&&<OfferingManager businessId={businessId}/>}
+      {['Availability','Business profile'].includes(view)&&(profile.data?view==='Availability'?<Availability business={profile.data}/>:<BusinessProfile business={profile.data}/>:profile.isError?<Button label="Retry loading business" onPress={()=>void profile.refetch()}/>:<Copy>Loading profile…</Copy>)}
+      {['Customers','Earnings'].includes(view)&&<BusinessReport key={view} mode={view} businessId={businessId} open={open}/>}
+      {view==='Coupons'&&<Coupons businessId={businessId} manage/>}
+      {view==='Reviews'&&<Reputation businessId={businessId}/>}
+    </>}
+    {role==='owner'&&view==='Team'&&<Team businessId={businessId}/>}
+    {role==='owner'&&view==='Quotes'&&<Quotes owner id={businessId}/>}
   </>;
 }
 
@@ -196,24 +250,20 @@ function BusinessProfile({ business }: { business: Business }) {
     <Field label="About the business" value={description} maxLength={1200} multiline onChangeText={setDescription} />
     <Field label="Public storefront latitude" value={latitude} onChangeText={setLatitude} keyboardType="numbers-and-punctuation" />
     <Field label="Public storefront longitude" value={longitude} onChangeText={setLongitude} keyboardType="numbers-and-punctuation" />
+    {latitude.trim()&&longitude.trim()&&Math.abs(Number(latitude))<=85&&Math.abs(Number(longitude))<=180?<><Copy>Tap the map to adjust the storefront pin.</Copy><DeliveryMap longitude={Number(longitude)} latitude={Number(latitude)} select={([lng,lat])=>{setLatitude(lat.toFixed(6));setLongitude(lng.toFixed(6));}}/></>:null}
     <Button label="Save profile" disabled={action.busy || !name.trim() || !description.trim() || Boolean(latitude.trim()) !== Boolean(longitude.trim())}
       onPress={() => void action.send('editBusiness', { businessId: business.$id, name, description,
         ...(latitude.trim() ? { latitude: Number(latitude), longitude: Number(longitude) } : { removeLocation: true }) }, 'Business profile updated.')} />
     {action.feedback}</Card>;
 }
 
-function BusinessWorkspace({ uid, open }: { uid: string; open: OpenRecord }) {
+function BusinessWorkspace({ uid, setSelected }: { uid: string; setSelected: (store:Store)=>void }) {
   const ownerFilter = Query.equal('ownerId', uid);
   const memberFilter = Query.equal('userId', uid);
   const drafts = useRows<Draft>('business_drafts', [ownerFilter], true, ownerFilter);
   const applications = useRows<Application>('business_private', [ownerFilter], true, ownerFilter);
   const memberships = useRows<Membership>('business_members', [memberFilter], true, memberFilter);
   const invites = useRows<Invitation>('business_invites', [memberFilter], true, memberFilter);
-  const [selected, setSelected] = useState<{ businessId: string; role: Membership['role'] | 'owner' }>();
-  if (selected) return <>
-    <Button label="Back to businesses" secondary onPress={() => setSelected(undefined)} />
-    <Manage key={selected.businessId} {...selected} open={open} />
-  </>;
   return <>
     <Title>Business workspace</Title>
     <Rows query={applications} empty="You have no business applications." render={entry => <Card>
@@ -229,7 +279,8 @@ function BusinessWorkspace({ uid, open }: { uid: string; open: OpenRecord }) {
     <Subtitle>Business memberships</Subtitle>
     <Rows query={memberships} empty="You have no business memberships." render={item => <Card>
       <Copy>{item.role} · {item.businessId}</Copy>
-      {item.role !== 'delivery' && <Button label="Open workspace" onPress={() => setSelected({ businessId: item.businessId, role: item.role })} />}
+      <Shift member={item}/>
+      {<Button label="Open workspace" onPress={() => setSelected({ businessId: item.businessId, role: item.role, membershipId:item.$id })} />}
     </Card>} />
   </>;
 }
@@ -252,7 +303,7 @@ function AdminDecision({ item }: { item: Application }) {
   const [decision, setDecision] = useState('');
   const action = useAction();
   return <Card>
-    <Subtitle>{item.name}</Subtitle><Copy>{item.description}</Copy>
+    <Subtitle>{item.name}</Subtitle><Copy>{item.description}</Copy>{item.contact&&<Copy>Private contact · {item.contact}</Copy>}
     <View style={styles.row}>
       <Button label="Approve" secondary={decision !== 'approved'} onPress={() => setDecision('approved')} />
       <Button label="Reject" secondary={decision !== 'rejected'} onPress={() => setDecision('rejected')} />
@@ -280,25 +331,38 @@ function Approvals() {
   </>;
 }
 
-function Notification({ item }: { item: Notice }) {
+function Notification({item,uid,open,support}:{item:Notice;uid:string;open:OpenRecord;support:(id:string)=>void}) {
   const action = useAction();
   return <Card>
+    <Subtitle>{new Date(item.$createdAt).toLocaleString()}</Subtitle>
     <Copy>{item.body}</Copy>
+    {item.kind==='support_tickets'?<Button label="Open ticket" secondary onPress={()=>support(item.recordId)}/>:item.recordId&&['orders','bookings'].includes(item.kind??'')?<PurchaseLink uid={uid} recordId={item.recordId} open={open} label="View related purchase"/>:null}
     {!item.read && <Button label="Mark as read" secondary disabled={action.busy} onPress={() => void action.send('readNotification', { recordId: item.$id })} />}
     {action.feedback}
   </Card>;
 }
 
-function Notifications({ uid }: { uid: string }) {
+function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(id:string)=>void}) {
   const filter = Query.equal('userId', uid);
   const notices = useRows<Notice>('notifications', [filter], true, filter);
   const action = useAction();
+  const prefs=useRow<Row & {messages:boolean;purchases:boolean;support:boolean;business:boolean}>('push_preferences',uid,supportsPush);
+  const options={messages:prefs.data?.messages??true,purchases:prefs.data?.purchases??true,support:prefs.data?.support??true,business:prefs.data?.business??true};
   return <><Title>Notifications</Title>
-    {supportsPush && <Card><Subtitle>Android notifications</Subtitle><View style={styles.row}>
-      <Button label="Enable on this device" disabled={action.busy} onPress={() => void action.run(enablePush, 'Device registered.')} />
+    {notices.isSuccess&&<Button secondary label="Mark all as read" disabled={action.busy} onPress={()=>void action.run(async()=>{
+      for(let page=0;page<10;page++)if(!(await execute<{more:boolean}>('readAllNotifications')).more)return;
+      throw new Error('Marked 400 updates as read. Repeat to continue.');
+    },'Notifications marked as read.')}/>}
+    {action.feedback}
+    {supportsPush && <Card><Subtitle>Device notifications</Subtitle><View style={styles.row}>
+      <Button label="Enable on this device" disabled={action.busy} onPress={() => void action.run(()=>enablePush(uid), 'Device registered.')} />
       <Button secondary label="Disable on this device" disabled={action.busy} onPress={() => void action.run(disablePush, 'Device unregistered.')} />
-    </View>{action.feedback}</Card>}
-    <Rows query={notices} empty="No notifications." render={item => <Notification item={item} />} /></>;
+    </View>
+      {prefs.isSuccess&&<><Copy>Push categories on your devices. Updates always stay in your inbox.</Copy>
+        {(Object.keys(options) as (keyof typeof options)[]).map(k=><Button secondary key={k} label={k+' · '+(options[k]?'On':'Off')} disabled={action.busy||prefs.isFetching}
+          onPress={()=>void action.send('savePushPreferences',{...options,[k]:!options[k]})}/>)}</>}
+    </Card>}
+    <Rows query={notices} empty="No notifications." render={item => <Notification item={item} uid={uid} open={open} support={support}/>} /></>;
 }
 
 function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
@@ -327,7 +391,7 @@ function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) 
     <Field label="Display name" value={name} maxLength={128} autoComplete="name" onChangeText={setName} />
     <Button label="Save name" disabled={action.busy || !name.trim() || name.trim() === profile.data.name}
       onPress={() => void action.run(() => account.updateName({ name: name.trim() }), 'Your name was updated.')} />
-    <Button label="Sign out" disabled={action.busy} onPress={() => void action.run(() => logout())} />
+
     {!editing ? <Button label="Change password" secondary onPress={() => setEditing(true)} /> : <>
       <Field label="Current password" value={oldPassword} onChangeText={setOld} secureTextEntry autoComplete="current-password" />
       <Field label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
@@ -367,26 +431,120 @@ function Saved({ uid, open }: { uid: string; open: (business: Business) => void 
       </View></Card>} />{action.feedback}</>;
 }
 
-const sections = ['Discover', 'Saved', 'Bookings & orders', 'Business', 'Deliveries', 'Notifications', 'Support', 'Account'] as const;
-type Section = typeof sections[number] | 'Approvals';
-const sectionIcons = { Discover: 'compass-outline', Saved: 'bookmark-outline', 'Bookings & orders': 'receipt-outline', Business: 'storefront-outline',
-  Deliveries: 'bicycle-outline', Notifications: 'notifications-outline', Support: 'help-circle-outline', Account: 'person-circle-outline', Approvals: 'shield-checkmark-outline' } as const;
+const customerTabs=[['Home','home-outline'],['Explore','compass-outline'],['Bookings','calendar-outline'],['Messages','chatbubbles-outline'],['Profile','person-outline']] as const;
+const operatorTabs=[['Dashboard','grid-outline'],['Requests','file-tray-outline'],['Schedule','calendar-outline'],['Earnings','wallet-outline'],['Profile','person-outline']] as const;
+const courierTabs=[['Deliveries','bicycle-outline'],['Business','storefront-outline'],['Profile','person-outline']] as const;
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
 
 export function Marketplace({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
   const { t, dark } = usePreferences();
-  const [section, setSection] = useState<Section>('Discover');
+  const [section, setSection] = useState('Home');
+  const [store,setStore]=useState<Store>();
+  const [city,setCity]=useState('');
+  const [service,setService]=useState<string>();
+  const scroll=useRef<ScrollView>(null);
+  const action=useAction();
+  const uid=user.$id;
+  const membership=useRow<Membership>('business_members',store?.membershipId??'',!!store?.membershipId);
+  useEffect(()=>{
+    if(!store?.membershipId||membership.isPending)return;
+    if(membership.isError||!membership.data||membership.data.role!==store.role||membership.data.userId!==uid||membership.data.businessId!==store.businessId){
+      setStore(undefined);setSection('Business');setRecord(undefined);setBusiness(undefined);
+    }
+  },[store,membership.data,membership.isError,membership.isPending,uid]);
+  const admin=user.labels.includes('towntapadmin')&&user.mfa;
+  useEffect(()=>{
+    let active=true;
+    void AsyncStorage.getItem(intentKey).then(raw=>{
+      if(!active||!raw)return;
+      const data=JSON.parse(raw);
+      if(typeof data?.city==='string')setCity(data.city);
+      if(data?.role==='Provider')setSection(s=>s==='Home'?'Business':s);
+      return AsyncStorage.removeItem(intentKey);
+    }).catch(()=>{});
+    return ()=>{active=false;};
+  },[]);
   const [business, setBusiness] = useState<Business>();
-  const [record, setRecord] = useState<{ row: MarketRecord; kind: RecordKind; businessMode: boolean }>();
+  const [record, setRecord] = useState<{ row: MarketRecord; kind: RecordKind; businessMode: boolean; messageId?: string }>();
+  const [supportTicketId, setSupportTicketId] = useState<string>();
+  const [pushError, setPushError] = useState('');
   const connection = useConnection() ?? 'connecting';
+  const pushNavigationRef = useRef<ReturnType<typeof createPushNavigation> | null>(null);
+  const activePushRevision = useRef(0);
   useEffect(() => {
     if (!supportsPush) return;
     let active = true;
     let remove: (() => void) | undefined;
-    void observePush(() => { setRecord(undefined); setBusiness(undefined); setSection('Notifications'); },
-      () => active).then(cleanup => { if (active) remove = cleanup; else cleanup?.(); }).catch(() => {});
-    return () => { active = false; remove?.(); };
-  }, []);
+    const pushNavigation = createPushNavigation();
+    pushNavigationRef.current = pushNavigation;
+    activePushRevision.current = 0;
+    setRecord(undefined);
+    setSupportTicketId(undefined);
+    const showNotifications = (error?: unknown) => {
+      pushNavigation.begin();
+      setRecord(undefined);
+      setBusiness(undefined);
+      setSupportTicketId(undefined);
+      setPushError(error ? 'Could not open the linked item. Showing notifications; retry after reconnecting.' : '');
+      setSection('Notifications');
+    };
+    const openDestination = (destination?: PushDestination) => {
+      const revision = pushNavigation.begin();
+      activePushRevision.current = revision;
+      setBusiness(undefined);
+      if (!destination) {
+        showNotifications();
+        return;
+      }
+      if (destination.screen === 'support') {
+        setRecord(undefined);
+        setSupportTicketId(destination.recordId);
+        setPushError('');
+        setSection('Support');
+        return;
+      }
+      setRecord(undefined);
+      setSupportTicketId(undefined);
+      setPushError('');
+      setSection('Notifications');
+      void resolvePushRecord(
+        () => loadPushRecord(destination,
+          (kind, id) => tables.getRow<MarketRecord>({ databaseId, tableId: kind, rowId: id }),
+          id => tables.getRow<Message>({ databaseId, tableId: 'messages', rowId: id })),
+        () => active && pushNavigation.isCurrent(revision),
+        result => setRecord({
+          row: result.row, kind: destination.kind, businessMode: result.row.ownerId === uid,
+          ...(result.messageId ? { messageId: result.messageId } : {}),
+        }),
+        showNotifications,
+      );
+    };
+    void observePush(openDestination, () => active,uid)
+      .then(cleanup => { if (active) remove = cleanup; else cleanup?.(); }).catch(() => {});
+    return () => {
+      active = false;
+      pushNavigation.dispose();
+      if (pushNavigationRef.current === pushNavigation) pushNavigationRef.current = null;
+      remove?.();
+    };
+  }, [uid]);
+  const fallbackPushDestination = (message: string) => {
+    const pushNavigation = pushNavigationRef.current;
+    if (pushNavigation && pushNavigation.isCurrent(activePushRevision.current)) {
+      pushNavigation.begin();
+      setRecord(undefined);
+      setBusiness(undefined);
+      setSupportTicketId(undefined);
+      setPushError(message);
+      setSection('Notifications');
+    }
+  };
+  const fallbackSupportPush = () => fallbackPushDestination(
+    'Could not open the linked support ticket. Showing notifications; retry after reconnecting.',
+  );
+  const fallbackMessagePush = () => fallbackPushDestination(
+    'Could not open the linked message. Showing notifications; retry after reconnecting.',
+  );
   const recipient = Query.equal('userId', user.$id);
   useInvalidation('notifications', undefined, section !== 'Notifications' || Boolean(record || business), recipient);
   const unread = useQuery({
@@ -394,28 +552,112 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     queryFn: async () => (await tables.listRows({ databaseId, tableId: 'notifications', total: true,
       queries: [recipient, Query.equal('read', false), Query.select(['$id']), Query.limit(1)] })).total,
   });
-  const tabs: Section[] = [...sections, ...(user.labels.includes('towntapadmin') && user.mfa ? ['Approvals' as const] : [])];
-  const open: OpenRecord = (row, kind, businessMode = false) => setRecord({ row, kind, businessMode });
+  const tabs=store?.role==='delivery'?courierTabs:store?operatorTabs.filter(([s])=>s!=='Earnings'||store.role!=='staff'):customerTabs;
+  const open:OpenRecord=(row,kind,businessMode=false)=>{
+    pushNavigationRef.current?.begin();
+    setRecord({row,kind,businessMode});
+  };
+  const leaveRecord=()=>{
+    pushNavigationRef.current?.begin();
+    setRecord(undefined);
+  };
+  const home=tabs[0][0];
+  const go=(name:string)=>{
+    pushNavigationRef.current?.begin();
+    setPushError('');
+    setSection(name);setRecord(undefined);setBusiness(undefined);setService(undefined);setSupportTicketId(undefined);
+    scroll.current?.scrollTo({y:0,animated:false});
+  };
+  const back=()=>{
+    if(record)leaveRecord();
+    else if(business){pushNavigationRef.current?.begin();setBusiness(undefined);setService(undefined);}
+    else if(section===home)return false;
+    else go(tabs.some(([s])=>s===section)?home:'Profile');
+    return true;
+  };
+  useEffect(()=>{
+    const sub=BackHandler.addEventListener('hardwareBackPress',back);
+    return ()=>sub.remove();
+  });
+  useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[record,business,section]);
+  const repeat=(row:MarketRecord)=>void action.run(async()=>{
+    const result=await tables.getRow<Business>({databaseId,tableId:'businesses',rowId:row.businessId});
+    setBusiness(result);setService(row.serviceId);setRecord(undefined);
+  });
+  const profile=<>
+    <Card><Subtitle>{user.name}</Subtitle><Copy>{user.email}</Copy>
+      <Line label="Account" hint="Name, password, sessions and export" icon="person-circle-outline" onPress={()=>go('Account')}/>
+      <Line label="Security" icon="lock-closed-outline" hint="Two-step verification" onPress={()=>go('Security')}/>
+      <Line label="Display and language" icon="language-outline" onPress={()=>go('Display')}/>
+      <Line label="Notifications" icon="notifications-outline" onPress={()=>go('Notifications')}/>
+    </Card>
+    <Card>
+      {store&&<Line label="Customer view" icon="home-outline" onPress={()=>{setStore(undefined);go('Home');}}/>}
+      <Line label={store?'Switch business':'Business workspace'} icon="storefront-outline" onPress={()=>go('Business')}/>
+      <Line label="Deliveries" icon="bicycle-outline" onPress={()=>go('Deliveries')}/>
+      {admin&&<Line label="Administration" icon="shield-checkmark-outline" onPress={()=>go('Administration')}/>}
+    </Card>
+    <Card>
+      <Line label="Saved" icon="bookmark-outline" onPress={()=>go('Saved')}/>
+      <Line label="Addresses" icon="location-outline" onPress={()=>go('Addresses')}/>
+      <Line label="Interests" icon="heart-outline" onPress={()=>go('Interests')}/>
+      <Line label="Quotes" icon="document-text-outline" onPress={()=>go('Quotes')}/>
+      <Line label="Transactions" icon="wallet-outline" onPress={()=>go('Transactions')}/>
+      <Line label="Messages" icon="chatbubbles-outline" onPress={()=>go('Messages')}/>
+      <Line label="Blocked accounts" icon="ban-outline" onPress={()=>go('Blocked')}/>
+    </Card>
+    <Card>
+      <Line label="Support" icon="headset-outline" onPress={()=>go('Support')}/>
+      <Line label="Help and policies" icon="help-buoy-outline" onPress={()=>go('Help')}/>
+      <Line label="Sign out" icon="log-out-outline" onPress={()=>go('Sign out')}/>
+      <Line label="Close account" danger icon="trash-outline" onPress={()=>go('Close account')}/>
+    </Card>
+  </>;
+  const panel=()=>{
+    if(record)return <RecordDetail initial={record.row} kind={record.kind} uid={uid} businessMode={record.businessMode}
+      initialMessageId={record.messageId} onFocusMessageUnavailable={record.messageId ? fallbackMessagePush : undefined}
+      back={leaveRecord} again={repeat}/>;
+    if(business)return <BusinessDetail key={business.$id} initialServiceId={service} business={business} userId={uid} openRecord={open} back={back}/>;
+    switch(section){
+      case 'Home':case 'Explore':return <Discover key={section+city} uid={uid} home={section==='Home'} initialArea={city} open={setBusiness} listBusiness={()=>go('Business')}/>;
+      case 'Saved':return <><Saved uid={uid} open={setBusiness}/><SavedListings uid={uid} open={setBusiness}/></>;
+      case 'Messages':return <Inbox uid={uid} open={open}/>;
+      case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
+      case 'Business':return <BusinessWorkspace uid={uid} setSelected={item=>{setStore(item);go(item.role==='delivery'?'Deliveries':'Dashboard');}}/>;
+      case 'Notifications':return <Notifications uid={uid} open={open} support={id=>{go("Support");setSupportTicketId(id);}}/>;
+      case 'Display':return <DisplaySettings/>;
+      case 'Account':return <><Avatar uid={uid}/><AccountDetails user={user} logout={logout}/></>;
+      case 'Security':return <TwoFactor/>;
+      case 'Close account':return <CloseAccount/>;
+      case 'Addresses':return <Addresses uid={uid}/>;
+      case 'Quotes':return <Quotes id={uid}/>;
+      case 'Blocked':return <Blocked uid={uid}/>;
+      case 'Interests':return <Interests uid={uid}/>;
+      case 'Help':return <Library back={()=>go('Profile')}/>;
+      case 'Support':return <Support uid={uid} admin={admin} selectedTicketId={supportTicketId} onSelectedTicketFailure={fallbackSupportPush}/>;
+      case 'Administration':return admin?<AdminPanel approvals={<Approvals/>} support={<Support uid={uid} admin/>}/>:profile;
+      case 'Sign out':return <Card><Title>Sign out?</Title><Copy>You will need to sign in again to see your bookings and conversations.</Copy>
+        <Button label="Sign out" disabled={action.busy} onPress={()=>void action.run(()=>logout())}/><Button label="Cancel" secondary onPress={back}/></Card>;
+      case 'Dashboard':case 'Requests':case 'Schedule':case 'Earnings':if(store&&store.role!=='delivery')return <Manage key={store.businessId+section} {...store} start={section} open={open}/>;return profile;
+      default:return profile;
+    }
+  };
+  const main=tabs.some(([s])=>s===section);
   return <>
-    <View style={styles.row} accessibilityLiveRegion="polite">
-      <View style={{ height: 9, width: 9, borderRadius: 5, backgroundColor: connection === 'live' ? '#098660' : '#B7620C' }} />
-      <Text style={[styles.muted, dark && { color: colors.white }]}>{labels[connection]}</Text>
-    </View>
-    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={styles.navRail}>{tabs.map(item =>
-      <Pressable key={item} accessibilityRole="tab" accessibilityState={{ selected: section === item }}
-        style={[styles.navItem, section === item && styles.navSelected]} onPress={() => {
-      setSection(item); setRecord(undefined); setBusiness(undefined);
-    }}><Ionicons name={sectionIcons[item]} size={22} color={section === item ? colors.white : colors.navy} />
-      <Text style={[styles.label, section === item && styles.navText]}>{t(item)}{item === 'Notifications' && unread.data ? ' (' + unread.data + ')' : ''}</Text></Pressable>)}</ScrollView>
-    {record ? <RecordDetail initial={record.row} kind={record.kind} businessMode={record.businessMode} uid={user.$id} back={() => setRecord(undefined)} />
-      : business ? <BusinessDetail key={business.$id} business={business} userId={user.$id} back={() => setBusiness(undefined)} openRecord={open} />
-        : section === 'Discover' ? <Discover open={setBusiness} listBusiness={() => setSection('Business')} />
-        : section === 'Saved' ? <Saved uid={user.$id} open={setBusiness} />
-        : section === 'Bookings & orders' ? <MyRecords uid={user.$id} open={open} />
-          : section === 'Deliveries' ? <MyRecords key="deliveries" uid={user.$id} delivery open={open} />
-            : section === 'Business' ? <BusinessWorkspace uid={user.$id} open={open} />
-              : section === 'Notifications' ? <Notifications uid={user.$id} />
-                : section === 'Support' ? <Support uid={user.$id} admin={user.labels.includes('towntapadmin') && user.mfa} />
-                : section === 'Approvals' ? <Approvals /> : <><DisplaySettings /><AccountDetails user={user} logout={logout} /></>}
+    <ScrollView ref={scroll} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
+        {main||business||record?<Badge icon={store?'storefront-outline':'person-outline'}/>:<Round icon="arrow-back" label="Back" onPress={back}/>}
+        <View style={{flex:1}}><Subtitle>{main&&section===home?user.name||'TownTap':t(section)}</Subtitle>
+          <Text accessibilityLiveRegion="polite" style={[styles.muted,dark&&{color:colors.white}]}>{t(labels[connection])}</Text></View>
+        <Round label={store?'Switch business':'Saved'} icon={store?'swap-horizontal-outline':'bookmark-outline'} onPress={()=>go(store?'Business':'Saved')}/>
+        <View><Round label={t('Notifications')+' '+(unread.data??0)} icon="notifications-outline" onPress={()=>go('Notifications')}/>
+          {!!unread.data&&<Text pointerEvents="none" style={{position:'absolute',right:-2,top:-4,backgroundColor:colors.navy,color:'white',fontWeight:'700',fontSize:11,borderRadius:10,paddingHorizontal:6,paddingVertical:2}}>{unread.data>99?'99+':unread.data}</Text>}</View>
+      </View>
+      <PlatformNotice admin={admin}/>
+      {action.feedback}
+      {pushError ? <Copy>{pushError}</Copy> : null}
+      {panel()}
+    </ScrollView>
+    <View style={{paddingHorizontal:10,paddingVertical:6}}><Dock<string> tabs={tabs} current={main?section:'Profile'} onSelect={go}/></View>
   </>;
 }

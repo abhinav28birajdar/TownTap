@@ -12,7 +12,21 @@
       "entrypoint": "index.mjs",
       "timeout": 30,
       "commands": "npm ci",
-      "scopes": ["rows.read", "rows.write", "users.read"],
+      "scopes": ["rows.read", "rows.write", "users.read", "files.read", "files.write"],
+      "path": "appwrite/functions/marketplace-api"
+    },
+    {
+      "$id": "marketplace-media",
+      "name": "Private photo transfers",
+      "runtime": "node-22",
+      "execute": ["any"],
+      "enabled": true,
+      "logging": false,
+      "entrypoint": "media.mjs",
+      "schedule": "*/15 * * * *",
+      "timeout": 30,
+      "commands": "npm ci",
+      "scopes": ["rows.read","rows.write","files.read","files.write"],
       "path": "appwrite/functions/marketplace-api"
     },
     {

@@ -18,12 +18,13 @@ export function adminConnection() {
   }
   const target = process.env.TOWNTAP_ENVIRONMENT;
   if (!['staging', 'production'].includes(target ?? '')) throw new Error('Choose TOWNTAP_ENVIRONMENT=staging or production.');
-  const production = '6b1eabf7001cde0a175d';
+  const production = process.env.TOWNTAP_TEST_PRODUCTION_ID?.trim().toLowerCase();
+  if (!production) throw new Error('Confirm the permanent project ID before provisioning.');
   if ((target === 'production') !== (project.trim().toLowerCase() === production)) {
     throw new Error('The selected project does not match the TownTap environment.');
   }
-  if (target === 'production' && url.hostname !== 'sgp.cloud.appwrite.io') throw new Error('Production endpoint mismatch.');
-  if (target === 'staging' && project !== process.env.TOWNTAP_TEST_PROJECT_ID) throw new Error('Confirm the isolated staging project.');
+  if (target === 'production' && (endpoint !== process.env.TOWNTAP_PRODUCTION_ENDPOINT || !/^[a-z0-9-]+\.cloud\.appwrite\.io$/.test(url.hostname))) throw new Error('Production endpoint mismatch.');
+  if (target === 'staging' && (project !== process.env.TOWNTAP_TEST_PROJECT_ID || project.toLowerCase() === '6b1eabf7001cde0a175d')) throw new Error('Confirm the isolated staging project.');
   const client = new sdk.Client().setEndpoint(endpoint!).setProject(project).setKey(key);
   return { databaseId, client, db: new sdk.TablesDB(client) };
 }

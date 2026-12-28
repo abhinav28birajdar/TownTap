@@ -11,6 +11,31 @@ export function retryAt(attempt, now = Date.now(), jitter = Math.random()) {
   return new Date(now + delay + Math.floor(jitter * 30000)).toISOString();
 }
 
+const validId = value => typeof value === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(value);
+
+export function pushQueueDestination(kind, recordId, messageId) {
+  if (!validId(recordId)) return {};
+  if (kind === 'support_tickets') return { kind, recordId };
+  if (kind !== 'bookings' && kind !== 'orders') return {};
+  if (messageId === undefined) return { kind, recordId };
+  return validId(messageId) ? { kind, recordId, messageId } : {};
+}
+
+export function notificationCategory({kind,messageId}){
+  if (messageId) return 'messages';
+  if (kind==='support_tickets') return 'support';
+  if (kind==='orders'||kind==='bookings')return 'purchases';
+  return 'business';
+}
+
+export function pushDestination(job) {
+  const destination = pushQueueDestination(job.kind, job.recordId, job.messageId);
+  if (!destination.kind) return { screen: 'notifications' };
+  if (destination.messageId) return { screen: 'message', ...destination };
+  if (destination.kind === 'support_tickets') return { screen: 'support', ...destination };
+  return { screen: 'record', ...destination };
+}
+
 async function expo(path, body) {
   const headers = { 'Content-Type': 'application/json' };
   if (process.env.EXPO_ACCESS_TOKEN) headers.Authorization = `Bearer ${process.env.EXPO_ACCESS_TOKEN}`;
@@ -54,10 +79,16 @@ export async function deliverPush(db, databaseId, rowId) {
   try { device = await db.getRow(deviceKey); }
   catch (err) { if (err.code === 404) return drop(); throw err; }
   if (job.userId !== device.userId) return drop();
+  if(job.state==='send'){
+    let preferences;
+    try{preferences=await db.getRow({databaseId,tableId:'push_preferences',rowId:job.userId});}
+    catch(e){if(e.code!==404)throw e;}
+    if(preferences?.[notificationCategory(job)]===false)return drop();
+  }
   const receipt = job.state === 'receipt';
   const status = receipt ? (await expo('getReceipts', { ids: [job.ticket] }))?.[job.ticket]
     : (await expo('send', [{ to: device.token, title: 'TownTap', body: 'You have a marketplace update.',
-        channelId: 'marketplace', data: { screen: 'notifications' } }]))?.[0];
+        sound: 'default', channelId: 'marketplace', data: pushDestination(job) }]))?.[0];
   if (status?.status === 'ok') {
     if (receipt) return drop();
     if (status.id) await db.updateRow({ ...key, data: { state: 'receipt', ticket: status.id, attempts: 0,

@@ -3,15 +3,24 @@ import { account, databaseId, tables } from './backend';
 import { Query } from './sdk';
 
 const sections = [
-  ['bookings', 'customerId', ['businessId', 'name', 'startAt', 'durationMinutes', 'status', 'priceMinor', 'paymentMethod']],
-  ['orders', 'customerId', ['businessId', 'name', 'quantity', 'items', 'totalMinor', 'status', 'deliveryAddress', 'paymentMethod']],
+  ['push_preferences','userId',['messages','purchases','support','business']],
+  ['addresses', 'userId', ['label','address','landmark','latitude','longitude']],
+  ['account_blocks', 'userId', ['peerId','threadId']],
+  ['conversation_settings', 'userId', ['threadId','archived']],
+  ['saved_items', 'userId', ['kind','name','businessId','itemId']],
+  ['ticket_replies', 'authorId', ['ticketId','body']],
+  ['shift_records', 'userId', ['businessId','startAt','endAt']],
+  ['quotes', 'customerId', ['businessId','serviceId','description','amountMinor','status']],
+  ['coupon_claims', 'userId', ['couponId','orderId']],
+  ['bookings', 'customerId', ['businessId', 'name', 'startAt', 'durationMinutes', 'status', 'priceMinor', 'paymentMethod','visit','address','instructions']],
+  ['orders', 'customerId', ['businessId', 'name', 'quantity', 'items', 'totalMinor', 'status', 'deliveryAddress', 'paymentMethod','discountMinor','coupon']],
   ['support_tickets', 'userId', ['subject', 'detail', 'status', 'response']],
   ['refund_requests', 'customerId', ['recordId', 'kind', 'businessId', 'amountMinor', 'reason', 'status', 'decisionNote']],
   ['favorites', 'userId', ['businessId', 'name']],
   ['notifications', 'userId', ['recordId', 'body', 'read']],
   ['messages', 'senderId', ['threadId', 'body']],
   ['business_members', 'userId', ['businessId', 'role']],
-  ['business_private', 'ownerId', ['name', 'description', 'categoryId', 'status', 'decisionReason', 'hours']],
+  ['business_private', 'ownerId', ['name','contact','acceptedAt', 'description', 'categoryId', 'status', 'decisionReason', 'hours']],
   ['business_drafts', 'ownerId', ['name', 'description', 'categoryId', 'hours']],
   ['booking_holds', 'customerId', ['businessId', 'serviceId', 'status', 'startAt', 'expiresAt']],
 ] as const;

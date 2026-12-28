@@ -1,5 +1,6 @@
 import { setTimeout as delay } from 'node:timers/promises';
 import { adminConnection, optional, schema, sdk } from './appwrite-admin.ts';
+import { isPrivateMediaBucketCompatible, privateMediaBucketConfiguration } from '../appwrite/functions/marketplace-api/media-bucket.mjs';
 
 const storageBucket = process.env.TOWNTAP_BUCKET_ID || 'marketplace-media';
 if (!process.argv.includes('--apply')) {
@@ -65,10 +66,13 @@ if (!process.argv.includes('--apply')) {
   }
   const bucket = await optional(() => storage.getBucket({ bucketId: storageBucket }));
   if (!bucket) {
-    await storage.createBucket({ bucketId: storageBucket, name: 'TownTap private media', permissions: [], fileSecurity: true,
-      maximumFileSize: 5 * 1024 * 1024, allowedFileExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'] });
-  } else if (!bucket.fileSecurity || bucket.$permissions.length) {
-    throw new Error('The marketplace media bucket must use file security and have empty bucket permissions.');
+    const created = await storage.createBucket({ bucketId: storageBucket, name: 'TownTap private media',
+      ...privateMediaBucketConfiguration() });
+    if (!isPrivateMediaBucketCompatible(created)) {
+      throw new Error('The created marketplace media bucket did not match the private bucket policy.');
+    }
+  } else if (!isPrivateMediaBucketCompatible(bucket)) {
+    throw new Error('The marketplace media bucket must have private file-level permissions, the 5 MiB limit, and the approved extension allowlist.');
   }
   console.log('Tables and storage are ready. Deploy the marketplace-api function separately.');
 }

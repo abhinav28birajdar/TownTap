@@ -1,0 +1,93 @@
+name: Promote tested Android candidate
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        {
+          description: Signed Android build run ID,
+          required: true,
+          type: string,
+        }
+      candidate: { description: Tested RC tag, required: true, type: string }
+      apk:
+        { description: Device-tested APK SHA256, required: true, type: string }
+      aab:
+        {
+          description: Validated and device-tested AAB SHA256,
+          required: true,
+          type: string,
+        }
+      notes:
+        {
+          description: Reviewed install notes including compatibility and iOS status and test evidence,
+          required: true,
+          type: string,
+        }
+permissions:
+  contents: read
+concurrency: stable-android
+jobs:
+  promote:
+    if: github.ref == 'refs/heads/master'
+    environment: release-signing
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - name: Verify tested bytes and promote
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TOWNTAP_CERT_SHA256: ${{ vars.ANDROID_RELEASE_CERT_SHA256 }}
+          ARCHIVE_PASSWORD: ${{ secrets.TOWNTAP_ARTIFACT_PASSWORD }}
+          RUN: ${{ inputs.run_id }}
+          RC: ${{ inputs.candidate }}
+          APK: ${{ inputs.apk }}
+          AAB: ${{ inputs.aab }}
+          NOTES: ${{ inputs.notes }}
+        run: |
+          set -euo pipefail
+          [[ "$RUN" =~ ^[0-9]+$ && "$RC" =~ ^v[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          [[ "$APK" =~ ^[0-9a-f]{64}$ && "$AAB" =~ ^[0-9a-f]{64}$ ]]
+          export TAG="${RC%-rc.*}"
+          test "$TAG" = "v$(node -p "require('./app.json').expo.version")"
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN" | jq -e --arg sha "$GITHUB_SHA" '.path == ".github/workflows/release.yml" and .event == "workflow_dispatch" and .head_branch == "master" and .head_sha == $sha and .conclusion == "success"' >/dev/null
+          node --input-type=module -e "import {assertReleaseTargetAbsent} from './scripts/assert-release-target-absent.mjs'; const e=process.env; await assertReleaseTargetAbsent({tag:e.TAG,apiUrl:e.GITHUB_API_URL,repository:e.GITHUB_REPOSITORY,token:e.GH_TOKEN})"
+          gh run download "$RUN" -n "TownTap-$RC" -D candidate
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 600000 -pass env:ARCHIVE_PASSWORD -in candidate/candidate.tar.enc | tar -xf - -C candidate
+          unset ARCHIVE_PASSWORD
+          mkdir promoted
+          for ext in apk aab; do mv "candidate/TownTap-$RC-android.$ext" "promoted/TownTap-$TAG-android.$ext"; done
+          cd promoted
+          printf '%s  %s\n' "$APK" "TownTap-$TAG-android.apk" "$AAB" "TownTap-$TAG-android.aab" > SHA256SUMS.txt
+          sha256sum --check SHA256SUMS.txt
+          printf '%s\n\nCommit: %s\nBuild: %s/%s/actions/runs/%s\n' "$NOTES" "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$RUN" > ../notes.txt
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          expected=$(printf '%s' "$TOWNTAP_CERT_SHA256" | tr -d ':' | tr '[:upper:]' '[:lower:]')
+          [[ "$expected" =~ ^[a-f0-9]{64}$ ]]
+          verify() {
+            local base="$1/TownTap-$TAG-android"
+            local apk_cert bundle_cert
+            apk_cert=$("$signer" verify --print-certs "$base.apk" | awk '/[Ss]igner( #1)?:? certificate SHA-256 digest:/ {print tolower($NF)}' | sort -u)
+            bundle_cert=$(keytool -printcert -jarfile "$base.aab" | awk '/SHA256:/ {gsub(/:/,"",$2);print tolower($2);exit}')
+            test "$apk_cert" = "$expected"
+            test "$bundle_cert" = "$expected"
+            jarsigner -verify "$base.aab"
+          }
+          verify .
+          gh release create "$TAG" --draft --target "$GITHUB_SHA" --title "TownTap $TAG Android" --notes-file ../notes.txt *.apk *.aab SHA256SUMS.txt
+          gh release download "$TAG" -D ../review
+          cmp SHA256SUMS.txt ../review/SHA256SUMS.txt
+          (cd ../review && sha256sum --check SHA256SUMS.txt)
+          gh release edit "$TAG" --draft=false --latest
+          trap 'echo "::error::Stop distribution: published verification failed"; gh release edit "$TAG" --title "DO NOT INSTALL - verification failed $TAG" --latest=false || true' ERR
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)" = "$GITHUB_SHA"
+          mkdir ../public
+          for f in *.apk *.aab SHA256SUMS.txt; do
+            curl --fail --location --retry 4 --retry-all-errors "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$TAG/$f" -o "../public/$f"
+            cmp "$f" "../public/$f"
+          done
+          verify ../public

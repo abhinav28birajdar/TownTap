@@ -12,7 +12,7 @@ export function ProjectGate({ children }: PropsWithChildren) {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (configured) return;
+    if (!__DEV__ || configured) return;
     let active = true;
     void restoreCloud().then(() => {
       if (active) setReady(configured);
@@ -34,6 +34,7 @@ export function ProjectGate({ children }: PropsWithChildren) {
   }
 
   if (ready) return children;
+  if (!__DEV__) return <SafeAreaView style={styles.main}><Text accessibilityRole="alert">This build is missing its TownTap connection settings. Install an updated build.</Text></SafeAreaView>;
   return <SafeAreaView style={styles.main}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       <Card>

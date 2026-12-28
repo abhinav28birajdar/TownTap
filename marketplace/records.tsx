@@ -1,6 +1,10 @@
+import { PhotoPicker, Attachment } from './media';
+import { matches } from './activity';
+import { Choice, Strip, Badge } from './elements';
+import { ChatTools, Directions, Report } from './personal';
 import * as GPS from 'expo-location';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Share, View } from 'react-native';
 import { execute, type Location, type MarketRecord, type Message, type Row, type RecordKind, type Refund } from './backend';
 import { appointmentTime, ScheduleFields } from './discovery';
 import DeliveryMap from './delivery-map';
@@ -10,59 +14,83 @@ import { useChatActivity } from './chat-activity';
 import { Query } from './sdk';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
 
-export function MyRecords({ uid, delivery, open }: {
-  uid: string; delivery?: boolean; open: (row: MarketRecord, kind: RecordKind) => void;
+export function MyRecords({ uid, delivery, open, money=false }: {
+  money?:boolean; uid: string; delivery?: boolean; open: (row: MarketRecord, kind: RecordKind) => void;
 }) {
+  const [key,choose]=useState(money?'Received':'All');
+  const [kind,setKind]=useState<RecordKind>(delivery?'orders':'bookings');
   const filter = Query.equal(delivery ? 'deliveryId' : 'customerId', uid);
-  const bookings = useRows<MarketRecord>('bookings', [filter], !delivery, filter);
-  const orders = useRows<MarketRecord>('orders', [filter], true, filter);
+  const records=useRows<MarketRecord>(kind,[filter],true,filter);
+  const data=records.data&&{...records.data,pages:records.data.pages.map(page=>({...page,rows:page.rows.filter(r=>matches(r,key))}))};
   return <>
-    {!delivery && <>
-      <Subtitle>Bookings</Subtitle>
-      <Rows query={bookings} empty="No bookings yet." render={row => <RecordCard row={row} open={() => open(row, 'bookings')} />} />
-    </>}
-    <Subtitle>{delivery ? 'Assigned deliveries' : 'Orders'}</Subtitle>
-    <Rows query={orders} empty={delivery ? 'No deliveries assigned.' : 'No orders yet.'} render={row => <RecordCard row={row} open={() => open(row, 'orders')} />} />
+    <Title>{money?'Transactions':delivery?'Assigned deliveries':'My bookings'}</Title>
+    {!delivery&&<Strip>{(['bookings','orders'] as const).map(k=><Choice key={k} selected={kind===k} label={k==='bookings'?'Bookings':'Orders'} choose={()=>setKind(k)}/>)}</Strip>}
+    {!delivery&&<Strip>{(money?['Received','Outstanding']:['All','Upcoming','Active','Completed','Cancelled','Exceptions']).map(k=><Choice key={k} selected={key===k} label={k} choose={()=>choose(k)}/>)}</Strip>}
+    <Rows query={{...records,data}} empty={records.hasNextPage?'No matches yet. Load more records.':delivery?'No deliveries assigned.':'No matching records.'} render={row=><RecordCard row={row} open={()=>open(row,kind)}/>}/>
   </>;
 }
 
 export function RecordCard({ row, open }: { row: MarketRecord; open: () => void }) {
   return <Card>
-    <Subtitle>{row.name}</Subtitle>
+    <View style={styles.row}><Badge icon={row.startAt?'calendar-outline':'bag-handle-outline'}/><View style={{flex:1}}><Subtitle>{row.name}</Subtitle></View></View>
     <Copy>{row.status.replaceAll('_', ' ')} · {price(row.priceMinor ?? row.totalMinor ?? 0)}</Copy>
     {row.startAt && <Copy>{new Date(row.startAt).toLocaleString()}</Copy>}
     <Button label="View details" onPress={open} />
   </Card>;
 }
 
-function Conversation({ row, uid, kind }: { row: MarketRecord; uid: string; kind: RecordKind }) {
+function Conversation({ row, uid, kind, focusMessageId, onFocusMessageUnavailable }: {
+  row: MarketRecord; uid: string; kind: RecordKind; focusMessageId?: string; onFocusMessageUnavailable?: () => void;
+}) {
   const filter = Query.equal('threadId', row.$id);
   const messages = useRows<Message>('messages', [filter], true, filter);
+  const focusedMessage = useRow<Message>('messages', focusMessageId ?? '', Boolean(focusMessageId));
   const [body, setBody] = useState('');
   const { peerStatus, typing } = useChatActivity(row, uid, kind);
+  const [photoId,setPhotoId]=useState('');
+  const [adding,attach]=useState(false);
+  const thread={kind,recordId:row.$id};
   const [editing, setEditing] = useState('');
   const [deleting, setDeleting] = useState('');
   const action = useAction();
+  useEffect(() => {
+    if (!focusMessageId || focusedMessage.isPending || !onFocusMessageUnavailable) return;
+    if (focusedMessage.isError || focusedMessage.data === null ||
+      (focusedMessage.data && focusedMessage.data.threadId !== row.$id)) onFocusMessageUnavailable();
+  }, [focusMessageId, focusedMessage.data, focusedMessage.isError, focusedMessage.isPending, onFocusMessageUnavailable, row.$id]);
+  const otherMessages = focusMessageId && messages.data ? {
+    ...messages,
+    data: { ...messages.data, pages: messages.data.pages.map(page => ({
+      ...page, rows: page.rows.filter(message => message.$id !== focusMessageId),
+    })) },
+  } : messages;
   const send = async () => {
     const result = editing ? await action.send('editMessage', { messageId: editing, body }, '')
-      : await action.send('message', { kind, recordId: row.$id, body }, '');
-    if (result) { typing(false); setBody(''); setEditing(''); }
+      : await action.send('message', { kind, recordId: row.$id, body:body.trim()||'Photo',...(photoId?{photoId}:{}) }, '');
+    if (result) { if(!editing){setPhotoId("");attach(false);} typing(false); setBody(''); setEditing(''); }
   };
   return <>
-    <Subtitle>Messages</Subtitle>
+    <Subtitle>Messages</Subtitle><ChatTools row={row} kind={kind} uid={uid}/>
     {peerStatus && <Copy>{peerStatus}</Copy>}
+    {focusMessageId && focusedMessage.data?.threadId === row.$id && <Card>
+      <Subtitle>Opened from notification</Subtitle>{focusedMessage.data.photoId&&<Attachment thread={thread} messageId={focusedMessage.data.$id}/>}
+      <Copy>{focusedMessage.data.body}</Copy><Copy>{new Date(focusedMessage.data.$createdAt).toLocaleString()}</Copy>
+    </Card>}
     <Card>
       <Field label="Message" value={body} editable={!action.busy} onChangeText={value => {
         setBody(value);
         typing(Boolean(value.trim()));
       }} onBlur={() => typing(false)} maxLength={2000} multiline />
-      <Button label={editing ? 'Save edited message' : 'Send message'} onPress={() => void send()} disabled={!body.trim() || action.busy} />
+      {!editing&&(photoId?<Button label="Remove attached photo" secondary onPress={()=>setPhotoId('')}/>:<>
+        <Button secondary label={adding?'Close attachments':'Attach a photo'} onPress={()=>attach(!adding)}/>
+        {adding&&<PhotoPicker thread={thread} onSaved={id=>{setPhotoId(id??'');attach(false);}}/>}</>)}
+      <Button label={editing ? 'Save edited message' : 'Send message'} onPress={() => void send()} disabled={(!body.trim() && (!photoId||!!editing)) || action.busy} />
       {editing && <Button secondary label="Cancel edit" onPress={() => { setBody(''); setEditing(''); }} />}
       {action.feedback}
     </Card>
-    <Rows query={messages} empty="No messages in this conversation." render={message => <Card>
+    <Rows query={otherMessages} empty="No messages in this conversation." render={message => <Card>
       <Subtitle>{message.senderId === uid ? 'You' : row.customerId === uid ? 'Business' : 'Customer'}</Subtitle>
-      <Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
+      {message.photoId&&<Attachment thread={thread} messageId={message.$id}/>}<Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
       {message.senderId === uid ? <Copy>{message.readAt ? 'Read' : 'Sent'}</Copy> :
         !message.readAt && <Button secondary label="Mark message as read" disabled={action.busy} onPress={() =>
           void action.send('readMessage', { kind, recordId: row.$id, messageId: message.$id, revision: message.$updatedAt }, '')} />}
@@ -188,12 +216,12 @@ function CashRefund({ row, kind, customer }: { row: MarketRecord; kind: RecordKi
 }
 
 function ReviewForm({ row, kind }: { row: MarketRecord; kind: RecordKind }) {
-  const query = useRow('reviews', row.$id);
+  const query = useRow<Row & {rating:number;body:string}>('reviews', row.$id);
   const [rating, setRating] = useState(0);
   const [body, setBody] = useState('');
   const action = useAction();
   if (query.isPending) return <ActivityIndicator accessibilityLabel="Checking review" />;
-  if (query.data) return <Copy>Your review has been submitted.</Copy>;
+  if (query.data) return <EditReview initial={query.data} kind={kind} />;
   if (query.error) return <Button label="Retry review lookup" onPress={() => void query.refetch()} />;
   return <Card>
     <Subtitle>Review your purchase</Subtitle>
@@ -205,8 +233,22 @@ function ReviewForm({ row, kind }: { row: MarketRecord; kind: RecordKind }) {
   </Card>;
 }
 
-export function RecordDetail({ initial, kind, uid, businessMode, back }: {
-  initial: MarketRecord; kind: RecordKind; uid: string; businessMode: boolean; back: () => void;
+function EditReview({initial,kind}:{initial:Row & {body:string;rating:number};kind:RecordKind}){
+  const [edit,set]=useState(false);
+  const [body,change]=useState(initial.body);
+  const [rating,rate]=useState(initial.rating);
+  const a=useAction();
+  return <Card><Subtitle>Your review · {initial.rating} / 5</Subtitle><Copy>{initial.body}</Copy>
+    {!edit?<Button label="Edit review" secondary onPress={()=>set(true)}/>:<>
+      <Strip>{[1,2,3,4,5].map(n=><Choice key={n} label={String(n)} selected={rating===n} choose={()=>rate(n)}/>)}</Strip>
+      <Field label="Review" value={body} onChangeText={change} maxLength={1000} multiline/>
+      <Button label="Save review" disabled={a.busy||!body.trim()} onPress={()=>void a.send('editReview',{recordId:initial.$id,kind,body,rating}).then(ok=>{if(ok)set(false);})}/>
+      <Button label="Cancel" secondary onPress={()=>set(false)}/>{a.feedback}</>}</Card>;
+}
+
+export function RecordDetail({ initial, kind, uid, businessMode, back, again, initialMessageId, onFocusMessageUnavailable }: {
+  again?: (row:MarketRecord)=>void; initial: MarketRecord; kind: RecordKind; uid: string; businessMode: boolean; back: () => void;
+  initialMessageId?: string; onFocusMessageUnavailable?: () => void;
 }) {
   const customer = initial.customerId === uid && !businessMode;
   const assigned = initial.deliveryId === uid && !businessMode;
@@ -247,6 +289,13 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
     <Button label="Back" secondary onPress={back} />
     <Card>
       <Title>{row.name}</Title>
+      <Copy>Reference · {row.$id}</Copy>
+      {row.address&&<><Copy>{row.address}</Copy>{businessMode&&<Directions destination={row.address}/>}</>}
+      {row.discountMinor ? <Copy>Discount · {price(row.discountMinor)}</Copy> : null}
+      {assigned&&row.deliveryAddress&&row.status==='out_for_delivery'&&<Directions destination={row.deliveryAddress}/>}
+      {customer&&again&&['completed','cancelled','returned','rejected'].includes(row.status)&&<Button secondary label={kind==='orders'?'Shop again':'Rebook service'} onPress={()=>again(row)}/>}
+      {(customer||businessMode)&&row.cashReceivedAt&&<Button secondary label="Share cash receipt" onPress={()=>void action.run(()=>Share.share({message:['TownTap • Cash receipt',row.name,row.$id,price(row.totalMinor??row.priceMinor??0),new Date(row.cashReceivedAt!).toLocaleString(),row.paymentMethod.replaceAll('_',' ')].join('\n')}))}/>}
+      {customer&&<Report subject={'Purchase dispute '+row.$id}/>}
       <Subtitle>{row.status.replaceAll('_', ' ')}</Subtitle>
         {kind === 'orders' && (row.items
           ? (JSON.parse(row.items) as { productId: string; name: string; priceMinor: number; quantity: number }[]).map(line =>
@@ -315,10 +364,11 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
       {businessMode && row.status === 'delivery_failed' &&
         <Button label="Goods returned to stock" secondary onPress={() => setConfirming('returned')} />}
       {confirming && <>
+        {confirming==='cancelled'&&<Copy>Cancellation fee · ₹0</Copy>}
         <Copy>Confirm status · {confirming.replaceAll('_', ' ')}. {confirming === 'returned' ? 'All units must be back and ready for resale.' : 'The other party will be notified.'}</Copy>
-        {['rejected','no_show','delivery_failed'].includes(confirming) &&
+        {['cancelled','rejected','no_show','delivery_failed'].includes(confirming) &&
           <Field label="Reason" value={reason} onChangeText={setReason} maxLength={500} />}
-        <Button label="Confirm change" disabled={action.busy || (['rejected','no_show','delivery_failed'].includes(confirming) && !reason.trim())} onPress={() => void change(confirming)} />
+        <Button label="Confirm change" disabled={action.busy || (['cancelled','rejected','no_show','delivery_failed'].includes(confirming) && !reason.trim())} onPress={() => void change(confirming)} />
         <Button label="Go back" secondary onPress={() => setConfirming('')} />
       </>}
       {action.feedback}
@@ -327,7 +377,8 @@ export function RecordDetail({ initial, kind, uid, businessMode, back }: {
       <Rows query={timeline} empty="No recorded events yet." render={entry => <Copy>{new Date(entry.$createdAt).toLocaleString()} · {entry.event.replaceAll('_', ' ')}{entry.note ? ' · ' + entry.note : ''}</Copy>} />
     </Card>}
     {isDelivery && row.status === 'out_for_delivery' && directlyReadable && <LiveLocation orderId={row.$id} canShare={assigned} />}
-    {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind} />}
+    {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind}
+      focusMessageId={initialMessageId} onFocusMessageUnavailable={onFocusMessageUnavailable} />}
     {row.cashReceivedAt && (row.totalMinor ?? row.priceMinor ?? 0) > 0 && (customer || (row.ownerId === uid && uid !== row.customerId)) &&
       <CashRefund key={row.$id} row={row} kind={kind} customer={customer} />}
     {customer && row.status === 'completed' && <ReviewForm row={row} kind={kind} />}

@@ -8,6 +8,8 @@
 
 Customers can browse nearby businesses, message sellers, and follow orders in real time. Business owners can manage listings, bookings, inventory, and staff in the same app.
 
-## Mobile preview
+## Mobile availability
 
-[View releases](https://github.com/abhinav28birajdar/TownTap/releases) for Android and iOS Simulator builds. Public Android packages are unsigned. The iOS preview runs in Simulator on a Mac.
+[GitHub Releases](https://github.com/abhinav28birajdar/TownTap/releases) lists the available previews. The existing Android preview is unsigned. The iOS preview requires Simulator on a Mac. A signed update for phones is pending device and backend checks.
+
+TownTap supports cash on service, pay at store and cash on delivery. A refund approval records the decision. The business and customer arrange the cash return directly.
