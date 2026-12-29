@@ -4,6 +4,7 @@ import { createRequire } from 'node:module';
 import { setTimeout as delay } from 'node:timers/promises';
 import test from 'node:test';
 import { Channel, Client as Listener, Realtime } from 'appwrite';
+import { stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
 import { readSessions, stagingProject } from '../../scripts/staging-project.mjs';
 
 const server = createRequire(new URL('../../appwrite/functions/marketplace-api/package.json', import.meta.url));
@@ -110,6 +111,9 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const shop = await actor('customer').get('businesses', product.businessId);
   assert.ok(Number.isFinite(shop.latitude) && Number.isFinite(shop.longitude),
     'Pin the dedicated staging storefront before testing delivery coverage.');
+  const member=await actor('driver').get('business_members',stableId(product.businessId,courier.$id));
+  assert.ok(member.role==='delivery' && member.verification==='approved' && member.online!==false,
+    'Verify the staging courier and mark the courier available before using the final unit.');
   const bids = ['customer', 'other'].map(role => ({ role, args: { requestId: randomUUID(), productId,
     quantity: 1, expectedTotal: product.priceMinor+(shop.deliveryFeeMinor??0), workflows:true, paymentMethod: 'cash_on_delivery',
     deliveryAddress: 'Isolated staging handoff', verifyHandoff: true,

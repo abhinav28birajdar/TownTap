@@ -8,13 +8,18 @@ on:
         type: choice
         default: realtime
         options:
+          - all
           - journeys
           - realtime
           - bookings
           - cash
           - provision
       start_at:
-        description: For bookings or journeys, supply a free future UTC time on a 15-minute boundary
+        description: For all, bookings or journeys, supply a free future UTC time on a 15-minute boundary
+        required: false
+        type: string
+      journey_start_at:
+        description: For all tests, supply a second non-overlapping future UTC slot for the booking journey
         required: false
         type: string
 permissions:
@@ -41,8 +46,27 @@ jobs:
           node-version: 24
       - name: Require an isolated Appwrite Cloud project
         run: node --input-type=module -e "import { stagingProject } from './scripts/staging-project.mjs'; stagingProject()"
+      - name: Check all five fixtures before consuming any test data
+        if: inputs.suite == 'all'
+        env:
+          TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+          TOWNTAP_TEST_JOURNEY_START_AT: ${{ inputs.journey_start_at }}
+          TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
+          TOWNTAP_TEST_PRODUCT_ID: ${{ vars.APPWRITE_STAGING_PRODUCT_ID }}
+          TOWNTAP_TEST_CUSTOMER_SESSIONS: ${{ secrets.APPWRITE_STAGING_CUSTOMER_SESSIONS }}
+          TOWNTAP_TEST_JOURNEY_FIXTURE: ${{ vars.APPWRITE_STAGING_JOURNEY_FIXTURE }}
+          TOWNTAP_TEST_JOURNEY_SESSIONS: ${{ secrets.APPWRITE_STAGING_JOURNEY_SESSIONS }}
+          TOWNTAP_TEST_CHAT_ORDER: ${{ vars.APPWRITE_STAGING_CHAT_ORDER }}
+          TOWNTAP_TEST_CHAT_SESSIONS: ${{ secrets.APPWRITE_STAGING_CHAT_SESSIONS }}
+          TOWNTAP_CASH_FIXTURE_PROJECT_ID: ${{ vars.APPWRITE_CASH_FIXTURE_PROJECT_ID }}
+          TOWNTAP_TEST_COMPLETED_CASH_ORDER: ${{ vars.APPWRITE_STAGING_CASH_ORDER }}
+          TOWNTAP_TEST_CASH_CUSTOMER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_CUSTOMER_SESSION }}
+          TOWNTAP_TEST_CASH_OUTSIDER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OUTSIDER_SESSION }}
+          TOWNTAP_TEST_CASH_COLLECTOR_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_COLLECTOR_SESSION }}
+          TOWNTAP_TEST_CASH_OWNER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OWNER_SESSION }}
+        run: node --input-type=module -e "import { stagingChecks } from './scripts/staging-checks.mjs'; stagingChecks()"
       - name: Check the appointment time before using staging quota
-        if: inputs.suite == 'bookings' || inputs.suite == 'journeys'
+        if: inputs.suite == 'all' || inputs.suite == 'bookings' || inputs.suite == 'journeys'
         env:
           START: ${{ inputs.start_at }}
         run: node --input-type=module -e "import { slotTimes } from './appwrite/functions/marketplace-api/domain.mjs'; slotTimes(process.env.START, 15)"
@@ -59,7 +83,7 @@ jobs:
           node scripts/seed-categories.ts --apply
           node scripts/deploy-appwrite.ts
       - name: Verify booking concurrency
-        if: inputs.suite == 'bookings'
+        if: inputs.suite == 'all' || inputs.suite == 'bookings'
         env:
           TOWNTAP_RUN_STAGING: "1"
           TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
@@ -67,7 +91,7 @@ jobs:
           TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
         run: node --test tests/marketplace/staging.test.mjs
       - name: Verify cash receipts and refund decisions
-        if: inputs.suite == 'cash'
+        if: inputs.suite == 'all' || inputs.suite == 'cash'
         env:
           TOWNTAP_RUN_CASH_STAGING: "1"
           TOWNTAP_CASH_FIXTURE_PROJECT_ID: ${{ vars.APPWRITE_CASH_FIXTURE_PROJECT_ID }}
@@ -78,19 +102,19 @@ jobs:
           TOWNTAP_TEST_CASH_OWNER_SESSION: ${{ secrets.APPWRITE_STAGING_CASH_OWNER_SESSION }}
         run: node --test tests/marketplace/cash-staging.test.mjs
       - run: npm ci
-        if: inputs.suite == 'realtime' || inputs.suite == 'journeys'
+        if: inputs.suite == 'all' || inputs.suite == 'realtime' || inputs.suite == 'journeys'
       - name: Verify reservation and last-unit delivery journeys
-        if: inputs.suite == 'journeys'
+        if: inputs.suite == 'all' || inputs.suite == 'journeys'
         env:
           TOWNTAP_RUN_JOURNEYS: "1"
           TOWNTAP_TEST_JOURNEY_FIXTURE: ${{ vars.APPWRITE_STAGING_JOURNEY_FIXTURE }}
           TOWNTAP_TEST_JOURNEY_SESSIONS: ${{ secrets.APPWRITE_STAGING_JOURNEY_SESSIONS }}
           TOWNTAP_TEST_PRODUCT_ID: ${{ vars.APPWRITE_STAGING_PRODUCT_ID }}
           TOWNTAP_TEST_SERVICE_ID: ${{ vars.APPWRITE_STAGING_SERVICE_ID }}
-          TOWNTAP_TEST_START_AT: ${{ inputs.start_at }}
+          TOWNTAP_TEST_START_AT: ${{ inputs.suite == 'all' && inputs.journey_start_at || inputs.start_at }}
         run: node --test tests/marketplace/journeys-staging.test.mjs
       - name: Verify chat with independent staging sessions
-        if: inputs.suite == 'realtime'
+        if: inputs.suite == 'all' || inputs.suite == 'realtime'
         env:
           TOWNTAP_RUN_CHAT_STAGING: "1"
           TOWNTAP_TEST_CHAT_ORDER: ${{ vars.APPWRITE_STAGING_CHAT_ORDER }}

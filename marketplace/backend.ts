@@ -95,13 +95,13 @@ export async function execute<T>(action: string, input: Record<string, string | 
 
 export type Row = Models.Row;
 export type Category = Row & { parentId?: string; name: string };
-export type Business = Row & { deliveryFeeMinor?:number; name: string; description: string; categoryId: string; businessType?: string; radius?: number; pickupOnly?: boolean; breakStart?: number; breakEnd?: number; area?: string; visit?: string; experience?: number; accepting?: boolean; holidays?: string; hours?: string; timeZone?: string; latitude?: number; longitude?: number };
+export type Business = Row & { completedCount?:number; deliveryFeeMinor?:number; name: string; description: string; categoryId: string; businessType?: string; radius?: number; pickupOnly?: boolean; breakStart?: number; breakEnd?: number; area?: string; visit?: string; experience?: number; accepting?: boolean; holidays?: string; hours?: string; timeZone?: string; latitude?: number; longitude?: number };
 export type Application = Business & { contact?:string; ownerId: string; decisionReason?: string; status: 'pending' | 'approved' | 'rejected' };
-export type Membership = Row & { bio?:string; vehicleNumber?:string; verification?:string; decision?:string; workDays?:string; startMinute?:number; endMinute?:number; displayName?:string;online?:boolean;workSchedule?:string;availability?:string;vehicle?:string; businessId: string; userId: string; role: 'manager' | 'staff' | 'delivery' };
+export type Membership = Row & { restrictions?:string; bio?:string; vehicleNumber?:string; verification?:string; decision?:string; workDays?:string; startMinute?:number; endMinute?:number; displayName?:string;online?:boolean;workSchedule?:string;availability?:string;vehicle?:string; businessId: string; userId: string; role: 'manager' | 'staff' | 'delivery' };
 export type Invitation = Membership & { businessName: string };
 export type Offering = Row & { categoryLabel?:string; groupLabel?:string; retailMinor?:number; weekdays?:string;lowAt?:number;removed?:boolean; businessId: string; name: string; priceMinor: number; active: boolean; description?: string; variant?: string; durationMinutes?: number; stock?: number; beforeMinutes?: number; afterMinutes?: number };
 export type RecordKind = 'bookings' | 'orders';
-export type MarketRecord = Row & { requiresOffer?:boolean; deliveryStage?:string; deliverAt?:string; deliveryFeeMinor?:number; staffName?:string;
+export type MarketRecord = Row & { visitLatitude?:number;visitLongitude?:number; requiresOffer?:boolean; deliveryStage?:string; deliverAt?:string; deliveryFeeMinor?:number; staffName?:string;
   serviceId?: string; productId?: string; visit?: string; address?: string; discountMinor?: number; businessId: string; customerId: string; ownerId: string; name: string; status: string;
   cashReceivedAt?: string; cashReceivedBy?: string;
   paymentMethod: string; priceMinor?: number; totalMinor?: number; startAt?: string;

@@ -34,6 +34,10 @@ export function id(value) {
 // Resolve the record from the authenticated grant. No client-supplied audience or file ACL.
 export async function photoAudience(get,kind,recordId,uid) {
   id(recordId);
+  if(recordId===stableId('business',uid)){
+    if(kind==='document')return {users:[uid],operator:true};
+    if(['draftLogo','draftCover','draftGallery'].includes(kind))return {users:[uid]};
+  }
   if(['logo','cover','gallery','services','products','document'].includes(kind)){
     const shopId=['services','products'].includes(kind)?(await get(kind,recordId)).businessId:recordId;
     const shop=await get('business_private',shopId);

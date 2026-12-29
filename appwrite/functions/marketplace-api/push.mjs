@@ -1,3 +1,4 @@
+import {stableId} from './domain.mjs';
 import { Query } from 'node-appwrite';
 
 export function pushEnabled(env = process.env) {
@@ -21,7 +22,9 @@ export function pushQueueDestination(kind, recordId, messageId) {
   return validId(messageId) ? { kind, recordId, messageId } : {};
 }
 
-export function notificationCategory({kind,messageId}){
+export function notificationCategory({kind,messageId,category}){
+  if(category==='promotions')return 'promotions';
+  if(category==='security')return 'security';
   if (messageId) return 'messages';
   if (kind==='support_tickets') return 'support';
   if (kind==='orders'||kind==='bookings')return 'purchases';
@@ -84,6 +87,15 @@ export async function deliverPush(db, databaseId, rowId) {
     try{preferences=await db.getRow({databaseId,tableId:'push_preferences',rowId:job.userId});}
     catch(e){if(e.code!==404)throw e;}
     if(preferences?.[notificationCategory(job)]===false)return drop();
+    if(job.category==='promotions'){
+      if(preferences?.promotions!==true||!validId(job.recordId))return drop();
+      try{
+        const coupon=await db.getRow({databaseId,tableId:'coupons',rowId:job.recordId});
+        if(!coupon.enabled||!(Date.parse(coupon.expiresAt)>Date.now()))return drop();
+        const saved=await db.getRow({databaseId,tableId:'favorites',rowId:stableId(job.userId,coupon.businessId)});
+        if(saved.userId!==job.userId||saved.businessId!==coupon.businessId)return drop();
+      }catch(error){if(error.code===404)return drop();throw error;}
+    }
   }
   const receipt = job.state === 'receipt';
   const status = receipt ? (await expo('getReceipts', { ids: [job.ticket] }))?.[job.ticket]

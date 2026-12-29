@@ -1,3 +1,5 @@
+import {useSavedForm} from './changes';
+import { StaffHistory } from './access';
 import { CourierCheck,useWorkflows } from './dispatch';
 import { Query } from './sdk';
 import { useRows } from './realtime';
@@ -22,8 +24,10 @@ export function MemberProfile({item,owner=false}:{item:Membership;owner?:boolean
   const [start,startAt]=useState(clock(item.startMinute??540));
   const [end,endAt]=useState(clock(item.endMinute??1080));
   const [online,toggle]=useState(item.online!==false);
+  const markSaved=useSavedForm({availability,displayName,workSchedule,vehicle,bio,vehicleNumber,days,start,end,online});
   const ref={recordId:item.$id,revision:item.$updatedAt};
   return <>
+    <StaffHistory item={item}/>
     {item.displayName&&<Subtitle>{item.displayName}</Subtitle>}
     <Copy>{item.online===false?'Unavailable':'Available'}{item.vehicle?' · '+item.vehicle:''}</Copy>
     <Copy>Availability · {item.availability||'Not provided'}</Copy>
@@ -31,7 +35,7 @@ export function MemberProfile({item,owner=false}:{item:Membership;owner?:boolean
     {item.workDays&&<Copy>{[...item.workDays].map(d=>week[Number(d)]).join(', ')} · {clock(item.startMinute??0)} to {clock(item.endMinute??1440)} IST</Copy>}
     {enhanced&&item.role==='delivery'&&<CourierCheck item={item} owner={owner}/>}
     {enhanced&&item.role==='staff'&&<Tasks member={item} owner={owner}/>}
-    <Button secondary label={edit?'Cancel changes':owner?'Plan work schedule':'My team profile'} onPress={()=>show(!edit)}/>
+    <Button secondary label={edit?'Hide editor':owner?'Plan work schedule':'My team profile'} onPress={()=>show(!edit)}/>
     {edit&&<>
       {owner?<>{enhanced&&<>
         <Field label="Team display name" value={displayName} maxLength={80} onChangeText={name}/>
@@ -47,7 +51,7 @@ export function MemberProfile({item,owner=false}:{item:Membership;owner?:boolean
         <Choice label={online?'Available for new work':'Unavailable for new work'} selected={online} choose={()=>toggle(!online)}/>
       </>}
       <Button disabled={a.busy||(!owner&&!displayName.trim())} label="Save changes"
-        onPress={()=>void a.send(owner?enhanced?'staffSchedule':'memberSchedule':'memberProfile',{...ref,workSchedule,availability,displayName,online,vehicle,bio,vehicleNumber,workDays:days,startMinute:minutes(start),endMinute:minutes(end)}).then(ok=>{if(ok)show(false);})}/>
+        onPress={()=>void a.send(owner?enhanced?'staffSchedule':'memberSchedule':'memberProfile',{...ref,workSchedule,availability,displayName,online,vehicle,bio,vehicleNumber,workDays:days,startMinute:minutes(start),endMinute:minutes(end)}).then(ok=>{if(ok){markSaved();show(false)}})}/>
       {!owner&&<>
         {leave&&<Copy>End your shift and complete outstanding assignments first. You will need a new invitation to return.</Copy>}
         <Button secondary disabled={a.busy} label={leave?'Confirm leaving this business':'Leave business'} onPress={()=>leave?void a.send('leaveBusiness',{...ref,role:'remove'}):ask(true)}/>

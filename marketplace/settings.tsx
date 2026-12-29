@@ -1,3 +1,4 @@
+import {Permissions} from './permissions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
@@ -21,7 +22,7 @@ export function Settings({go}:{go:(name:string)=>void}){
       <Line icon="location-outline" label="Saved addresses" onPress={()=>go('Addresses')}/>
       <Line icon="notifications-outline" label="Notifications" onPress={()=>go('Notifications')}/>
       <Line icon="ban-outline" label="Blocked accounts" onPress={()=>go('Blocked')}/>
-      {Platform.OS!=='web'&&<Line icon="options-outline" label="App permissions" hint="Camera, photos, location and notifications" onPress={()=>void Linking.openSettings().catch(()=>set('Open your device settings to change permissions.'))}/>}
+      <Permissions/>
       <Copy>Clearing the offline catalogue keeps your saved addresses, carts and account. Browsing online will cache new results.</Copy>
       <Button secondary label={confirm?'Confirm clear cache':'Clear offline catalogue'} onPress={()=>{
         if(!confirm)return ask(true);
@@ -32,6 +33,7 @@ export function Settings({go}:{go:(name:string)=>void}){
     </Card>
     <Card>
       <Line icon="information-circle-outline" label="About TownTap" hint="Help, policies, updates and licences" onPress={()=>go('Help')}/>
+      {Platform.OS==='android'&&process.env.EXPO_PUBLIC_STORE_LISTED==='true'&&<Line icon="logo-google-playstore" label="Review on Google Play" onPress={()=>void Linking.openURL('https://play.google.com/store/apps/details?id=com.towntap.app').catch(()=>set('Store unavailable.'))}/>}
       <Line icon="star-outline" label="Rate TownTap" hint="Send a private rating to the TownTap team" onPress={()=>go('Rate TownTap')}/>
       <Line icon="share-outline" label="Share TownTap" onPress={()=>void Share.share({message:'TownTap · https://github.com/abhinav28birajdar/TownTap'}).catch(()=>set('Sharing is unavailable on this device.'))}/>
     </Card>

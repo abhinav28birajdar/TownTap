@@ -37,12 +37,27 @@ const workflowSections=[
   ['delivery_messages','senderId',['orderId','deliveryId','body']]
 ] as const;
 
+const extraSections=[
+  ['courier_applications','userId',['businessId','shopName','name','vehicle','decision','status']],
+  ['team_events','actorId',['businessId','recordId','event']],
+  ['inventory_movements','actorId',['businessId','delta','productId','reason','reference']],
+  ['business_invites','userId',['businessId','role','businessName','expiresAt']],
+] as const;
+const attributes:Record<string,string[]>={
+  push_preferences:['security','promotions'],
+  business_members:['availability','workSchedule','vehicle','displayName','online','bio','workDays','startMinute','endMinute','vehicleNumber','verification','decision','restrictions'],
+  bookings:['serviceId','cashReceivedAt','timeZone','policy','proposedAt','staffName','visitLatitude','visitLongitude'],
+  orders:['productId','instructions','deliveryLatitude','deliveryLongitude','deliveryFeeMinor','deliverAt','deliveryStage','cashReceivedAt','policy'],
+  refund_requests:['repaidAt','receivedAt'],
+  business_private:['area','accepting','holidays','visit','experience','latitude','longitude','breakStart','breakEnd','radius','businessType','pickupOnly','deliveryFeeMinor'],
+};
 export async function exportAccountData() {
   const user = await account.get();
   const createdAt = new Date().toISOString();
   const records: Record<string, Record<string, unknown>[]> = {};
-  const capabilities=await execute<{workflows?:boolean}>('capabilities');
-  for (const [tableId, owner, columns] of capabilities.workflows?[...sections,...workflowSections]:sections) {
+  const capabilities=await execute<{workflows?:boolean;advanced?:boolean}>('capabilities');
+  for (const [tableId, owner, keys] of [...sections,...(capabilities.workflows?workflowSections:[]),...(capabilities.advanced?extraSections:[])]) {
+    const columns=[...keys,...(capabilities.advanced?attributes[tableId]??[]:[])];
     const rows: Record<string, unknown>[] = [];
     let cursor = '';
     for (;;) {

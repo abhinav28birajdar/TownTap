@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.towntap.app",
-      "versionCode": 20,
+      "versionCode": 22,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",

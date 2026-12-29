@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import {useSavedForm} from './changes';
 import { Linking, Text, View } from 'react-native';
 import { coordinate, type Point } from './map-model';
 import { Place } from './place';
@@ -19,6 +20,7 @@ function AddressForm({ initial, close }: { initial?: Address; close: () => void 
   const [landmark,setLandmark]=useState(initial?.landmark ?? '');
   const [pin,setPin]=useState<Point|undefined>(coordinate(initial?.longitude,initial?.latitude));
   const a=useAction();
+  useSavedForm({label,address,landmark,pin});
   return <Card><Title>{initial ? 'Edit address' : 'New address'}</Title>
     <Field label="Label" value={label} onChangeText={setLabel} maxLength={48} />
     <Field label="Street and city" multiline value={address} maxLength={390} onChangeText={setAddress} />
@@ -153,5 +155,5 @@ export function SavedListings({uid,open}:{uid:string;open:(item:Business)=>void}
 }
 export function Directions({destination}:{destination:string}) {
   const a=useAction();
-  return <><Button label="Directions" secondary onPress={()=>void a.run(()=>Linking.openURL('https://www.google.com/maps/dir/?api=1&destination='+encodeURIComponent(destination)))}/>{a.feedback}</>;
+  return <><Button label="Directions" secondary onPress={()=>void a.run(()=>Linking.openURL('https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination='+encodeURIComponent(destination)))}/>{a.feedback}</>;
 }

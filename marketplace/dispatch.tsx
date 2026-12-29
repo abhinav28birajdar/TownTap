@@ -1,3 +1,4 @@
+import {useAdvanced} from './access';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { execute, type Row, type Business, type MarketRecord, type Membership } from './backend';
@@ -83,6 +84,7 @@ export function DispatchBoard({uid,businessId}:{uid?:string;businessId?:string})
 }
 export function OfferDelivery({row}:{row:MarketRecord}){
   const a=useAction();
+  const advanced=useAdvanced();
   const [driverId,choose]=useState('');
   const [fee,set]=useState(String(row.deliveryFeeMinor??0));
   const filter=Query.equal('businessId',row.businessId);
@@ -93,7 +95,7 @@ export function OfferDelivery({row}:{row:MarketRecord}){
     <Subtitle>Offer a delivery</Subtitle>
     {task.data&&<Copy>{task.data.stage} · {task.data.reason}</Copy>}
     <Rows query={members} empty="Invite a delivery partner in Team." render={member=>
-      member.online===false||['pending','rejected'].includes(member.verification??'')?<Copy>{member.displayName||member.userId} · Unavailable</Copy>:
+      member.online===false||(advanced?member.verification!=='approved':['required','pending','rejected'].includes(member.verification??''))?<Copy>{member.displayName||member.userId} · Unavailable</Copy>:
         <Choice label={member.displayName||member.userId} selected={driverId===member.userId} choose={()=>choose(member.userId)}/>}/>
     <Field label="Courier earnings in paise" value={fee} keyboardType="number-pad" onChangeText={set}/>
     <Button label="Send delivery offer" disabled={a.busy||!driverId||!/^\d+$/.test(fee)} onPress={()=>void a.send('offerDelivery',{recordId:row.$id,driverId,feeMinor:Number(fee)})}/>
@@ -104,9 +106,10 @@ export function CourierCheck({item,owner}:{item:Membership;owner:boolean}){
   const a=useAction();
   const [note,set]=useState('');
   const review=(status:string)=>void a.send('verifyCourier',{revision:item.$updatedAt,recordId:item.$id,status,note});
+  const advanced=useAdvanced();
   const editable=!owner&&!['pending','approved'].includes(item.verification??'');
   return <>
-    <Subtitle>Delivery verification · {item.verification??'By invitation'}</Subtitle>
+    <Subtitle>Delivery verification · {item.verification??(advanced?'Proof required':'By invitation')}</Subtitle>
     <Copy>{item.displayName} · {item.vehicle} {item.vehicleNumber}</Copy>
     {!!item.decision&&<Copy>{item.decision}</Copy>}
     <Photos label="Private vehicle documents" kind="courierDoc" recordId={item.$id} change={editable}/>

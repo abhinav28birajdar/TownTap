@@ -1,3 +1,5 @@
+import {useAdvanced} from './access';
+import {usePendingForm} from './changes';
 import {useCallback,useEffect,useRef,useState,type PropsWithChildren} from 'react';
 import {AppState,Platform,ScrollView,Modal,View} from 'react-native';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
@@ -127,7 +129,26 @@ export function PrivacyAction({businessId,logout}:{businessId?:string;logout?:()
   const a=useAction();
   const q=useQueryClient();
   const enabled=useWorkflows();
+  const advanced=useAdvanced(enabled);
+  usePendingForm(!!value);
+  const [confirm,ask]=useState(false);
+  const request=useQuery({queryKey:['privacy-status',businessId??'account'],enabled:advanced,
+    queryFn:()=>execute<{status:string;kind:string;requestedAt:string;ticketId?:string;revision:string}|null>('privacyStatus',businessId?{businessId}:{}),retry:false});
   if(!enabled)return null;
+  if(advanced&&request.isPending)return <Card><Copy>Checking open requests…</Copy></Card>;
+  if(advanced&&request.isError)return <Button label="Retry request status" onPress={()=>void request.refetch()}/>;
+  const item=request.data;
+  if(advanced&&item&&['delete','close_shop'].includes(item.kind)&&!['withdrawn','denied'].includes(item.status))return <Card>
+    <Subtitle>{businessId?'Shop closure':'Account deletion'} · {item.status}</Subtitle>
+    <Copy>{new Date(item.requestedAt).toLocaleString()}</Copy>
+    {item.ticketId&&<Copy>Follow up in Support · {item.ticketId}</Copy>}
+    {businessId&&<Copy>Withdrawing keeps the shop paused. You can resume requests under Availability.</Copy>}
+    {item.status==='requested'&&<Button label={confirm?'Confirm withdrawal':'Withdraw request'} disabled={a.busy} onPress={()=>{
+      if(!confirm)return ask(true);
+      void a.send('withdrawPrivacy',{...(businessId?{businessId}:{}),revision:item.revision},'Request withdrawn.').then(ok=>{if(ok){ask(false);void request.refetch()}});
+    }}/>}
+    {confirm&&<Button label="Keep request" secondary onPress={()=>ask(false)}/>}{a.feedback}
+  </Card>;
   const keyword=mode==='deactivate'?'PAUSE':mode==='close_shop'?'CLOSE':'DELETE';
   return <Card>
     {!mode?businessId?<Button label="Close business account" secondary onPress={()=>choose('close_shop')}/>:<>

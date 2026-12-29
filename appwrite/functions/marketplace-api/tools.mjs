@@ -251,7 +251,7 @@ export async function tools(ctx) {
       await audit(row.$id,tx,row.role+' to '+input.role);
       await notification(leaving?access.business.ownerId:row.userId,row.businessId,leaving?'A team member left your business.':'Your access to '+access.business.name+' has changed.',tx);
       if(input.role==='remove')await remove(table,row.$id,tx);
-      else await update(table,row.$id,{role:input.role},tx);
+      else await update(table,row.$id,{role:input.role,restrictions:null,verification:input.role==='delivery'?'required':null,decision:null},tx);
       return true;
     });
     case 'startShift':
@@ -262,11 +262,13 @@ export async function tools(ctx) {
       const data={businessId:business.$id,userId:uid};
       if(input.action==='startShift'){
         const shiftId=ID.unique();
+        await ctx.teamEvent(business.$id,business.ownerId,'shift_started',shiftId,tx);
         await create('active_shifts',key,{...data,shiftId},read(uid,business.ownerId),tx);
         return create('shift_records',shiftId,{...data,startAt:new Date().toISOString()},read(uid,business.ownerId),tx);
       }
       const active=await get('active_shifts',key,tx);
       requireValue(active.userId===uid && active.businessId===business.$id,'End the current shift first.',409);
+      await ctx.teamEvent(business.$id,business.ownerId,'shift_ended',active.shiftId,tx);
       await remove('active_shifts',key,tx);
       return update('shift_records',active.shiftId,{endAt:new Date().toISOString()},tx);
     });
@@ -279,7 +281,11 @@ export async function tools(ctx) {
       requireValue(Date.parse(expiresAt)>Date.now(),'Choose a future expiry.');
       const minimumMinor=integer(input.minimumMinor,'Minimum spend',2,10000000);
       const discountMinor=integer(input.discountMinor,'Discount',1,minimumMinor-1);
-      return create('coupons',stableId(access.business.$id,code),{businessId:access.business.$id,code,expiresAt,discountMinor,minimumMinor,enabled:true},[],tx);
+      const businessId=access.business.$id;
+      const key=stableId(businessId,code);
+      const coupon=await create('coupons',key,{businessId,code,expiresAt,discountMinor,minimumMinor,enabled:true},[],tx);
+      await create('offer_batches',key,{businessId},[],tx);
+      return coupon;
     });
     case 'pauseCoupon': return transaction(async tx => {
       const row=await get('coupons',id(input.recordId),tx);

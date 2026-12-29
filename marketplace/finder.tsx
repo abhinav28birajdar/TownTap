@@ -23,7 +23,7 @@ import { categoryIcon, CategoryTile, StoreCard, useMinute } from './storefront';
 import { HighStreet } from './town-header';
 import ExploreMap from './explore-map';
 import { Strip, Choice, Round, usePalette, type SymbolName } from './elements';
-import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, useAction } from './ui';
+import { Button, Card, Copy, Field, price, Rows, styles, Subtitle } from './ui';
 import { Coupons } from './commerce';
 
 export function useSavedList(name: string, uid: string, limit = 15) {
@@ -182,7 +182,8 @@ export function Discover({
   const [compare, setCompare] = useState<string[]>([]);
   const [point, center] = useState<Location.LocationObjectCoords>();
   const [radius, setRadius] = useState(10);
-  const action = useAction();
+  const [locating, setLocating] = useState(false);
+  const [locationIssue, setLocationIssue] = useState('');
   const cats = useRows<Category>('categories');
   const items = cats.data?.pages.flatMap((page) => page.rows) ?? [];
   const { hasNextPage, isFetching, isError, fetchNextPage } = cats;
@@ -240,7 +241,7 @@ export function Discover({
           ? (detailsOf(b)?.rating ?? 0) - (detailsOf(a)?.rating ?? 0)
           : sort === 'Distance'
             ? distance(a) - distance(b)
-            : sort === 'Popular' ? (detailsOf(b)?.count??0)-(detailsOf(a)?.count??0)
+            : sort === 'Popular' ? (b.completedCount??0)-(a.completedCount??0)||(detailsOf(b)?.count??0)-(detailsOf(a)?.count??0)
               : sort === 'Recommended'
               ? Number(interests.list.includes(b.categoryId)) - Number(interests.list.includes(a.categoryId)) ||
                 (detailsOf(b)?.count ?? 0) - (detailsOf(a)?.count ?? 0)
@@ -496,23 +497,41 @@ export function Discover({
           </Strip>
           <Choice label="Accepting new requests" selected={active} choose={() => setActive(!active)} />
           <Button
-            label={point ? 'Show all areas' : 'Use my location'}
-            disabled={action.busy}
+            label={locating ? 'Locating…' : point ? 'Show all areas' : 'Use my location'}
+            disabled={locating}
             onPress={() => {
               if (point) {
                 center(undefined);
                 order(defaultSort);
                 return;
               }
-              void action.run(async () => {
+              setLocating(true);
+              setLocationIssue('');
+              void (async () => {
                 if (!(await Location.hasServicesEnabledAsync()))
                   throw new Error('Location is off. Enable it or use a city instead.');
                 if (!(await Location.requestForegroundPermissionsAsync()).granted)
                   throw new Error('Location permission denied. You can still search by city.');
-                center((await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced })).coords);
+                let timer: ReturnType<typeof setTimeout> | undefined;
+                try {
+                  const fix = await Promise.race([
+                    Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }),
+                    new Promise<never>((_, reject) => {
+                      timer = setTimeout(() => reject(new Error('Location unavailable. Retry outside or enter a city.')), 18000);
+                    }),
+                  ]);
+                  if (!Number.isFinite(fix.coords.latitude) || !Number.isFinite(fix.coords.longitude))
+                    throw new Error('Location unavailable. Retry or enter a city.');
+                  center(fix.coords);
+                } finally {
+                  clearTimeout(timer);
+                }
                 setArea('');
                 order('Distance');
-              });
+              })().catch((error) => {
+                const reason = error instanceof Error ? error.message : '';
+                setLocationIssue(reason.startsWith('Location ') ? reason : 'Location unavailable. Retry outside or enter a city.');
+              }).finally(() => setLocating(false));
             }}
           />
           {point && (
@@ -522,9 +541,13 @@ export function Discover({
               ))}
             </Strip>
           )}
-          {action.feedback}
-          {Platform.OS !== 'web' && action.feedback && (
-            <Button secondary label="Open settings" onPress={() => void Linking.openSettings().catch(() => {})} />
+          {!!locationIssue && <Copy>{locationIssue}</Copy>}
+          {Platform.OS !== 'web' && !!locationIssue && (
+            <Button secondary label="Open settings" onPress={() => {
+              const task=Platform.OS==='android'&&locationIssue.startsWith('Location is off')
+                ? Linking.sendIntent('android.settings.LOCATION_SOURCE_SETTINGS') : Linking.openSettings();
+              void task.catch(() => setLocationIssue('Open Settings and select TownTap.'));
+            }} />
           )}
           {(searches.list.length > 0 || recent.list.length > 0) && (
             <>

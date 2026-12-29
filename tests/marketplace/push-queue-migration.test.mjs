@@ -18,8 +18,8 @@ const observedColumns = [
 
 test('push queue migration plans only optional additions for the observed production shape', () => {
   const additions = planPushQueueMigration(observedColumns);
-  assert.deepEqual(additions.map(({ key }) => key), ['kind', 'recordId', 'messageId', 'failure']);
-  assert.deepEqual(additions.map(({ descriptor }) => descriptor.endsWith('?')), [true, true, true, true]);
+  assert.deepEqual(additions.map(({ key }) => key), ['kind', 'recordId', 'messageId', 'failure', 'category']);
+  assert.deepEqual(additions.map(({ descriptor }) => descriptor.endsWith('?')), [true, true, true, true, true]);
   assert.deepEqual(pushQueueMigrationKeys.filter(key => !additions.some(column => column.key === key)), ['ticket']);
 });
 
@@ -38,6 +38,7 @@ test('matching available columns make the migration idempotent', () => {
 
 test('incompatible type, size, requiredness, array, default or unknown fields fail closed', () => {
   for (const column of [
+    currentColumn('category', 'string', true, 24),
     currentColumn('kind', 'varchar', false, 16),
     currentColumn('recordId', 'string', false, 35),
     currentColumn('failure', 'string', true, 48),

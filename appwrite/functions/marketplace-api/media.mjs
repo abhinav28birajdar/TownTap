@@ -64,14 +64,14 @@ export default async function media({req,res,error}){
     }
     const get=(tableId,rowId)=>db.getRow({databaseId,tableId,rowId});
     if(purpose==='record-write'){
-      const data=await decodeAvatarImage(input(),undefined,kind==='logo');
+      const data=await decodeAvatarImage(input(),undefined,['logo','draftLogo'].includes(kind));
       const audience=await photoAudience(get,kind,recordId,userId);
       const permissions=audience.published?[Permission.read(Role.any())]:[
         ...new Set(audience.users.map(user=>Permission.read(Role.user(user)))),
         ...(audience.operator?[Permission.read(Role.label('towntapadmin'))]:[])
       ];
       // A deterministic slot also bounds concurrent uploads. Never overwrite another file.
-      const capacity=['logo','cover','proof'].includes(kind)?1:6;
+      const capacity=['logo','cover','draftLogo','draftCover','proof'].includes(kind)?1:6;
       const slots=Array.from({length:capacity},(_,i)=>stableId('record-photo',kind,recordId,i));
       const existing=await db.listRows({databaseId,tableId:'record_photos',total:false,queries:[Query.equal('$id',slots)]});
       const fileId=slots.find(key=>!existing.rows.some(row=>row.$id===key));

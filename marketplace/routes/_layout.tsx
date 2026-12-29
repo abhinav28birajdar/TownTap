@@ -8,14 +8,20 @@ import { Preferences, usePreferences } from '../preferences';
 import { ProjectGate } from '../project-gate';
 import { CatalogCache } from '../catalog-cache';
 
-import { Pressable, Text, View } from 'react-native';
+import { Platform, Pressable, Share, Text, View, useColorScheme } from 'react-native';
 
 export function ErrorBoundary({ retry }: ErrorBoundaryProps) {
-  return <View style={{ flex: 1, padding: 30, gap: 18, justifyContent: 'center', backgroundColor: '#F0F2FF' }}>
-    <Text accessibilityRole="header" style={{ fontSize: 26, color: '#142441', fontWeight: '700' }}>Something went wrong</Text>
-    <Text style={{ color: '#34445D' }}>Reopen your bookings to check the latest status before retrying a purchase.</Text>
+  const dark=useColorScheme()==='dark';
+  const [time]=useState(()=>new Date().toISOString());
+  const [report]=useState(()=>`TownTap • ${Platform.OS} ${Platform.Version} • ${time} • Screen failed to render`);
+  return <View style={{ flex: 1, padding: 30, gap: 18, justifyContent: 'center', backgroundColor: dark?'#131A2D':'#F0F2FF' }}>
+    <Text accessibilityRole="header" style={{ fontSize: 26, color: dark?'#FFFFFF':'#142441', fontWeight: '700' }}>Something went wrong</Text>
+    <Text style={{ color: dark?'#C6D4E2':'#34445D' }}>Reopen your bookings to check the latest status before retrying a purchase.</Text>
     <Pressable accessibilityRole="button" onPress={() => void retry()} style={{ backgroundColor: '#265DC5', padding: 16, borderRadius: 26 }}>
       <Text style={{ textAlign: 'center', color: 'white' }}>Try again</Text></Pressable>
+    <Text selectable style={{color:dark?'#C6D4E2':'#34445D'}}>{report}</Text>
+    {Platform.OS!=='web'&&<Pressable accessibilityRole="button" onPress={()=>void Share.share({message:report}).catch(()=>{})} style={{padding:12}}>
+      <Text style={{textAlign:'center',color:dark?'#B2C9FF':'#265DC5'}}>Share error details</Text></Pressable>}
   </View>;
 }
 export default function Layout() {

@@ -1,3 +1,4 @@
+import {useState} from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { execute, type Business, type Location, type MarketRecord } from './backend';
 import { distanceKm } from './catalog';
@@ -7,8 +8,9 @@ import PinMap from './pin-map';
 import { Button, Copy, Subtitle } from './ui';
 import { Directions, Report } from './personal';
 
-type Route = { points:Point[];distance:number;seconds:number;recordedAt:string };
+type Route = { steps?:{action:string;road:string;meters:number}[];points:Point[];distance:number;seconds:number;recordedAt:string };
 export function Tracking({row,position,fresh,driver}:{row:MarketRecord;position?:Location|null;fresh:boolean;driver:boolean}) {
+  const [show,toggle]=useState(false);
   const shop=useRow<Business>('businesses',row.businessId);
   const pickup=coordinate(shop.data?.longitude,shop.data?.latitude);
   const drop=coordinate(row.deliveryLongitude,row.deliveryLatitude);
@@ -31,6 +33,9 @@ export function Tracking({row,position,fresh,driver}:{row:MarketRecord;position?
     {valid?<Subtitle>{(valid.distance/1000).toFixed(1)} km · about {Math.max(1,Math.round(valid.seconds/60))} min</Subtitle>
       :drop&&courier&&fresh?<Copy>{distanceKm({latitude:drop[1],longitude:drop[0]},position!).toFixed(1)} km in a straight line · Road ETA unavailable</Copy>:null}
     {!drop&&<Copy>This order has a written delivery address only.</Copy>}
+    {driver&&valid?.steps?.length?<><Button secondary label={show?'Hide route steps':'Show driving directions'} onPress={()=>toggle(!show)}/>
+      {show&&<><Copy>Updated from the last shared location. Pull over to check directions.</Copy>
+        {valid.steps.map((s,i)=><Copy key={i}>{i+1}. {s.action}{s.road?' · '+s.road:''} · {Math.round(s.meters)} m</Copy>)}</>}</>:null}
     {route.isError&&fresh&&<Button label="Retry directions" secondary onPress={()=>void route.refetch()}/>}
     {driver&&drop&&<Directions destination={drop[1]+','+drop[0]}/>}
     <Report subject={'Delivery issue '+row.$id}/>

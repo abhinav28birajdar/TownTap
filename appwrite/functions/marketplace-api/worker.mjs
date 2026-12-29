@@ -1,3 +1,4 @@
+import {drainStock,drainOffers} from './notices.mjs';
 import { expireHolds } from './reservations.mjs';
 import { Client, Query, TablesDB } from 'node-appwrite';
 import { deliverPush, drainPush } from './push.mjs';
@@ -36,12 +37,19 @@ export default async function worker({ req, res, error }) {
     const deferred = await drainPush(db, databaseId);
     if (deferred) error(`Push jobs deferred for retry: ${deferred}`);
     await expireHolds(db, databaseId);
+    await drainStock(db,databaseId);
+    await drainOffers(db,databaseId);
     const now = Date.now();
     // Filter on the current server timestamp so a resumed conversation survives cleanup.
     const expired = await db.deleteRows({ databaseId, tableId: 'chat_activity', queries: [
       Query.lessThan('$updatedAt', new Date(now - 10 * 60000).toISOString()), Query.limit(100),
     ] });
     removed += expired.total;
+    // Expiry is enforced synchronously on reads. Purge only points still old at deletion.
+    const visits=await db.deleteRows({databaseId,tableId:'visit_positions',queries:[
+      Query.lessThan('at',new Date(now-90000).toISOString()),Query.limit(100),
+    ]});
+    removed += visits.total;
     for (const [tableId, cutoffColumn, cutoff] of [
       ['rate_windows', 'expiresAt', now],
       ['media_grants', 'expiresAt', now],

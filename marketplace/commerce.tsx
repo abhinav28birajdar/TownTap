@@ -1,3 +1,4 @@
+import {useSavedForm} from './changes';
 import {OptionLinks,useOptions} from './options';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -65,6 +66,7 @@ export function EditListing({item,kind}:{item:Offering;kind:string}) {
   const [before,setBefore]=useState(String(item.beforeMinutes??0));
   const [after,setAfter]=useState(String(item.afterMinutes??0));
   const a=useAction();
+  const markSaved=useSavedForm({name,description,variant,amount,duration,before,after,extra:options.data});
   if(!editing)return <Button secondary label="Edit listing" onPress={()=>edit(true)}/>;
   return <><Field label="Name" value={name} onChangeText={setName} maxLength={120}/>
     <Field label={kind==='services'?'Package name':'Variant name'} value={variant} onChangeText={setVariant} maxLength={100}/>
@@ -76,8 +78,8 @@ export function EditListing({item,kind}:{item:Offering;kind:string}) {
       <Field label="Preparation" value={before} onChangeText={setBefore} keyboardType="number-pad"/>
       <Field label="Cleanup" value={after} onChangeText={setAfter} keyboardType="number-pad"/></>}
     <Button label="Save changes" disabled={a.busy||!name.trim()||!/^\d+$/.test(amount)} onPress={()=>void a.send('editOffering',{kind,itemId:item.$id,revision:item.$updatedAt,
-      ...options.data,name,description,variant,priceMinor:Number(amount),durationMinutes:Number(duration),beforeMinutes:Number(before),afterMinutes:Number(after)}).then(ok=>{if(ok)edit(false);})}/>
-    <Button label="Cancel" secondary onPress={()=>edit(false)}/>{a.feedback}</>;
+      ...options.data,name,description,variant,priceMinor:Number(amount),durationMinutes:Number(duration),beforeMinutes:Number(before),afterMinutes:Number(after)}).then(ok=>{if(ok){markSaved();edit(false)}})}/>
+    <Button label="Close and keep edits" secondary onPress={()=>edit(false)}/>{a.feedback}</>;
 }
 export type Coupon = Row & {code:string;enabled:boolean;businessId:string;minimumMinor:number;discountMinor:number;expiresAt:string};
 export function Coupons({businessId,manage,choose}:{businessId?:string;manage?:boolean;choose?:(coupon:Coupon)=>void}) {

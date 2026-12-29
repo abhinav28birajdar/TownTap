@@ -1,6 +1,8 @@
-import {workflow,bookingDetails,listingExtras,deliveryTerms,staffAvailable} from './workflows.mjs';
+import {release,authorizeManager,drivingSteps} from './release.mjs';
+import {bookingDetails,listingExtras,deliveryTerms,staffAvailable} from './workflows.mjs';
 import { dayCandidates, discount, validDate } from './tools.mjs';
-import { notificationCategory, pushEnabled, pushQueueDestination } from './push.mjs';
+import { pushEnabled } from './push.mjs';
+import { notificationSender, sendStockBatch } from './notices.mjs';
 import { assertHold, budget, changes, closeHold, expireHolds, holdLife, interval, occupied, policy, timeZone, weeklyHours } from './reservations.mjs';
 import { createHash, randomInt, randomBytes } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, Storage, TablesDB, Users } from 'node-appwrite';
@@ -64,6 +66,7 @@ export default async function marketplace({ req, res, error }) {
     async function businessAccess(businessId, tx) {
       const business = await get('business_private', id(businessId), tx);
       const membership = business.ownerId === uid ? null : await optional('business_members', stableId(businessId, uid), tx);
+      authorizeManager(membership,input.action);
       return { business, role: business.ownerId === uid ? 'owner' : membership?.role };
     }
     function manage(access) {
@@ -90,25 +93,16 @@ export default async function marketplace({ req, res, error }) {
         throw cause;
       }
     }
-    async function notification(userId, recordId, body, tx, destinationKind, messageId) {
-      const notice = await create('notifications', ID.unique(), { userId, recordId, body, read: false, ...pushQueueDestination(destinationKind,recordId,messageId) }, read(userId), tx);
-      if (!pushEnabled()) return notice;
-      const preferences=await optional('push_preferences',userId,tx);
-      if(preferences?.[notificationCategory({kind:destinationKind,messageId})]===false)return notice;
-      const devices = await db.listRows({ databaseId, tableId: 'push_devices', transactionId: tx,
-        queries: [Query.equal('userId', userId), Query.limit(10)], total: false });
-      for (const device of devices.rows) {
-        const destination = pushQueueDestination(destinationKind, recordId, messageId);
-        await create('push_queue', stableId(notice.$id, device.$id), { userId, deviceId: device.$id,
-          ...destination, state: 'send', attempts: 0, nextAt: new Date().toISOString() }, [], tx);
-      }
-      return notice;
-    }
+    const notification=notificationSender(db,databaseId);
     function recordTable() {
       requireValue(['bookings', 'orders'].includes(input.kind), 'Invalid record type.');
       return input.kind;
     }
+    async function teamEvent(businessId,ownerId,event,recordId,tx) {
+      await create('team_events',ID.unique(),{businessId,actorId:uid,event,recordId},read(uid,ownerId),tx);
+    }
     async function history(kind, row, event, tx, note) {
+      if (uid===row.staffId || uid===row.deliveryId) await teamEvent(row.businessId,row.ownerId,event,row.$id,tx);
       await create('record_events', ID.unique(), { recordId: row.$id, kind, actorId: uid, event, note },
         read(row.ownerId, row.customerId), tx);
     }
@@ -204,7 +198,7 @@ export default async function marketplace({ req, res, error }) {
         break;
       }
       case 'capabilities':
-        result = { contract: 2, workflows: true, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
+        result = { contract: 2, advanced:true, workflows: true, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
         break;
       case 'mediaTicket': {
         await limitRequests('media-rate', 12);
@@ -434,7 +428,7 @@ export default async function marketplace({ req, res, error }) {
           requireValue(business.status === 'approved', 'Business unavailable.', 409);
           if (input.accept) {
             requireValue(Date.parse(invite.expiresAt ?? invite.$createdAt) > Date.now(), 'Invitation expired. Decline it and request a new one.', 409);
-            await create('business_members', invite.$id, { businessId: invite.businessId, userId: uid, role: invite.role }, permissions(uid, business.ownerId), tx);
+            await create('business_members', invite.$id, { businessId: invite.businessId, userId: uid, role: invite.role, ...(invite.role==='delivery'?{verification:'required'}:{}) }, permissions(uid, business.ownerId), tx);
           }
           await remove('business_invites', invite.$id, tx);
           return { accepted: input.accept };
@@ -492,12 +486,7 @@ export default async function marketplace({ req, res, error }) {
           result = await once(input.action, table, async (rowId, tx) => {
             await movement(item, quantity, input.requestId, reason, tx);
             const changed=await db.incrementRowColumn({ ...keyFor(table, rowId, tx), column: 'stock', value: quantity, max: 1000000 });
-            const watchers=await db.listRows({databaseId,tableId:'stock_watches',transactionId:tx,total:false,
-              queries:[Query.equal('productId',rowId), Query.limit(20)]});
-            for(const watcher of watchers.rows){
-              await notification(watcher.userId,rowId,item.name+' is back in stock.',tx);
-              await remove('stock_watches',watcher.$id,tx);
-            }
+            await sendStockBatch(db,databaseId,{...item,stock:changed.stock},tx);
             return changed;
           }, item.$id);
         } else {
@@ -744,6 +733,7 @@ export default async function marketplace({ req, res, error }) {
           if (row.staffId === staffId) return row;
           if(table==='bookings')requireValue(staffAvailable(member,row.startAt,row.durationMinutes),'This staff member is not available for the appointment.',409);
           await guardRecord(row, tx);
+          if(table==='bookings'&&await optional('visit_positions',row.$id,tx))await remove('visit_positions',row.$id,tx);
           await history(table, row, 'staff_assigned', tx);
           await notifyBusiness(row.businessId, tx);
           await notification(staffId, row.$id, 'New work assigned.', tx, table);
@@ -806,7 +796,7 @@ export default async function marketplace({ req, res, error }) {
           const deliveryId = input.status === 'out_for_delivery' ? id(input.deliveryId) : row.deliveryId;
           if (input.status === 'out_for_delivery') {
             const assignment = await optional('business_members', stableId(row.businessId, deliveryId), tx);
-            requireValue(deliveryId !== row.customerId && assignment?.role === 'delivery' && assignment.online!==false && !['pending','rejected'].includes(assignment.verification), 'Choose an available delivery member for this business.');
+            requireValue(deliveryId !== row.customerId && assignment?.role === 'delivery' && assignment.online!==false && assignment.verification==='approved', 'Choose an available delivery member for this business.');
           }
           await guardRecord(row, tx);
           const note = ['rejected', 'delivery_failed', 'no_show'].includes(input.status) || (input.status === 'cancelled' && input.reason) ? text(input.reason, 'reason', 500) : undefined;
@@ -825,6 +815,14 @@ export default async function marketplace({ req, res, error }) {
           }
           if (['completed', 'delivery_failed'].includes(input.status) && needsDelivery && await optional('live_locations', row.$id, tx)) {
             await remove('live_locations', row.$id, tx);
+          }
+          if(table==='bookings'&&!['confirmed','in_progress'].includes(input.status)&&await optional('visit_positions',row.$id,tx)){
+            await remove('visit_positions',row.$id,tx);
+          }
+          if(input.status==='completed'){
+            const shop=await optional('businesses',row.businessId,tx);
+            if(shop && shop.completedCount==null)await update('businesses',shop.$id,{completedCount:1},tx);
+            else if(shop)await db.incrementRowColumn({...keyFor('businesses',shop.$id,tx),column:'completedCount',value:1});
           }
           const next = { status: input.status, version: ID.unique() };
           const finalStage = row.requiresOffer && ['completed','delivery_failed','returned'].includes(input.status)
@@ -969,7 +967,7 @@ export default async function marketplace({ req, res, error }) {
         await limitRequests('routing',4);
         // The deployment operator supplies a trusted OSRM instance. Never accept arbitrary destinations or hosts.
         const points = [current.longitude,current.latitude].join(',')+';'+[row.deliveryLongitude,row.deliveryLatitude].join(',');
-        const response = await fetch(origin+'/route/v1/driving/'+points+'?overview=simplified&geometries=geojson',{redirect:'error',signal:AbortSignal.timeout(6000)});
+        const response = await fetch(origin+'/route/v1/driving/'+points+'?overview=simplified&geometries=geojson&steps=true',{redirect:'error',signal:AbortSignal.timeout(6000)});
         requireValue(response.ok,'No route available.',503);
         const route=(await response.json()).routes?.[0];
         const path = route?.geometry?.coordinates;
@@ -977,7 +975,7 @@ export default async function marketplace({ req, res, error }) {
           Array.isArray(path) && path.length >= 2 && path.length <= 1800 && path.every(point =>
             Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
             Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85.05112878), 'No route available.', 503);
-        result={points:route.geometry.coordinates, distance:route.distance, seconds:route.duration, recordedAt:current.recordedAt};
+        result={...(uid===row.deliveryId?{steps:drivingSteps(route)}:{}),points:route.geometry.coordinates, distance:route.distance, seconds:route.duration, recordedAt:current.recordedAt};
         break;
       }
       case 'stopLocation':
@@ -1027,6 +1025,11 @@ export default async function marketplace({ req, res, error }) {
           requireValue(typeof input[key]==='boolean','Choose notification categories.');
           data[key]=input[key];
         }
+        for(const key of ['security','promotions']){
+          if(input[key]===undefined)continue;
+          requireValue(typeof input[key]==='boolean','Choose notification categories.');
+          data[key]=input[key];
+        }
         result=await db.upsertRow({...keyFor('push_preferences',uid),permissions:read(uid),data});
         break;
       }
@@ -1044,7 +1047,7 @@ export default async function marketplace({ req, res, error }) {
         break;
       }
       default:
-        result = await workflow({ history, allowMessage, input, uid, db, databaseId, admin, idempotent:once, transaction, get, optional,
+        result = await release({ server, teamEvent, history, allowMessage, input, uid, db, databaseId, admin, idempotent:once, transaction, get, optional,
           create, update, remove, keyFor, read, permissions, businessAccess, manage, guardRecord, notification, notifyBusiness, touchAvailability });
     }
     return res.json({ data: result });

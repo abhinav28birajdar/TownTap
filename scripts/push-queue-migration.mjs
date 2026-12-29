@@ -4,7 +4,7 @@ const require = createRequire(import.meta.url);
 const schema = require('../appwrite/schema.json');
 
 export const pushQueueColumnKeys = Object.freeze(Object.keys(schema.push_queue.columns));
-export const pushQueueMigrationKeys = Object.freeze(['kind', 'recordId', 'messageId', 'ticket', 'failure']);
+export const pushQueueMigrationKeys = Object.freeze(['kind', 'recordId', 'messageId', 'ticket', 'failure', 'category']);
 const knownColumnFields = new Set([
   'key', 'type', 'status', 'required', 'array', 'default', 'size', 'min', 'max', 'createdAt', 'updatedAt',
 ]);

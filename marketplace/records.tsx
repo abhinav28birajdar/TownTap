@@ -1,3 +1,6 @@
+import {VisitTracking} from './visit';
+import {LoadAll} from './pagination';
+import {usePendingForm} from './changes';
 import { DispatchBoard, OfferDelivery, useWorkflows } from './dispatch';
 import { DirectMessage, RatePurchase, Receipt, ReturnOrder } from './purchase';
 import { PhotoPicker, Attachment, Photos } from './media';
@@ -77,6 +80,8 @@ function Conversation({ row, uid, kind, focusMessageId, onFocusMessageUnavailabl
   const [adding,attach]=useState(false);
   const thread={kind,recordId:row.$id};
   const [editing, setEditing] = useState('');
+  usePendingForm(!!(body.trim()||photoId));
+  const [details,showDetails]=useState(false);
   const [deleting, setDeleting] = useState('');
   const action = useAction();
   useEffect(() => {
@@ -97,6 +102,11 @@ function Conversation({ row, uid, kind, focusMessageId, onFocusMessageUnavailabl
   };
   return <>
     <Subtitle>Messages</Subtitle><ChatTools row={row} kind={kind} uid={uid}/>
+    <Button label={details?'Hide conversation details':'Conversation details'} secondary onPress={()=>showDetails(!details)}/>
+    {details&&<Card><Subtitle>{row.name}</Subtitle><Copy>{kind==='bookings'?'Booking':'Order'} · {row.$id}</Copy>
+      <Copy>Between you and the {row.customerId===uid?'business owner':'customer'}. Created {new Date(row.$createdAt).toLocaleDateString()}.</Copy>
+      <Copy>{messages.data?.pages.flatMap(p=>p.rows).filter(m=>m.photoId).length??0} shared photos{messages.hasNextPage?' on loaded pages':''}</Copy>
+      <Button label="Browse shared media" secondary onPress={()=>{onlyMedia(true);find('')}}/></Card>}
     {peerStatus && <Copy>{peerStatus}</Copy>}
     {focusMessageId && focusedMessage.data?.threadId === row.$id && <Card>
       <Subtitle>Opened from notification</Subtitle>{focusedMessage.data.photoId&&<Attachment thread={thread} messageId={focusedMessage.data.$id}/>}
@@ -114,9 +124,11 @@ function Conversation({ row, uid, kind, focusMessageId, onFocusMessageUnavailabl
       {editing && <Button secondary label="Cancel edit" onPress={() => { setBody(''); setEditing(''); }} />}
       {action.feedback}
     </Card>
-    <Card><Field label="Search messages" placeholder="Search loaded messages" value={search} onChangeText={find}/>
+    <Card><Field label="Search messages" placeholder="Search conversation" value={search} onChangeText={find}/>
       <Choice label="Shared photos" icon="images-outline" selected={media} choose={()=>onlyMedia(!media)}/></Card>
-    <Rows query={otherMessages} empty={search||media?'No matches in loaded messages.':'No messages in this conversation.'} render={message => <Card>
+    <LoadAll query={messages} label={media?'Find all shared photos':'Search entire conversation'}/>
+    {(!!search||media)&&messages.hasNextPage&&<Copy>Results cover the messages loaded so far.</Copy>}
+    <Rows query={otherMessages} empty={search||media?messages.hasNextPage?'No matches yet. Search the entire conversation.':'No matching messages.':'No messages in this conversation.'} render={message => <Card>
       <Subtitle>{message.senderId === uid ? 'You' : row.customerId === uid ? 'Business' : 'Customer'}</Subtitle>
       {message.photoId&&<Attachment thread={thread} messageId={message.$id}/>}<Copy>{message.body}</Copy><Copy>{new Date(message.$createdAt).toLocaleString()}</Copy>
       {message.senderId === uid ? <Copy>{message.readAt ? 'Read' : 'Sent'}</Copy> :
@@ -438,6 +450,7 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
     {(customer || initial.ownerId === uid) && <Card><Subtitle>Activity · latest first</Subtitle>
       <Rows query={timeline} empty="No recorded events yet." render={entry => <Copy>{new Date(entry.$createdAt).toLocaleString()} · {entry.event.replaceAll('_', ' ')}{entry.note ? ' · ' + entry.note : ''}</Copy>} />
     </Card>}
+    {kind==='bookings'&&<VisitTracking row={row} customer={customer} staff={assignedStaff}/>}
     {isDelivery && row.status === 'out_for_delivery' && directlyReadable && <LiveLocation key={row.$id} row={row} canShare={assigned && row.deliveryId===uid} />}
     {row.status==='out_for_delivery'&&!!row.deliveryId&&(customer||assigned)&&<CourierChat key={row.$id+row.deliveryId} row={row} uid={uid}/>}
     {(customer || row.ownerId === uid) && <Conversation row={row} uid={uid} kind={kind}

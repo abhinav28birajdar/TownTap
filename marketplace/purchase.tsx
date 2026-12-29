@@ -1,7 +1,8 @@
 import {useState} from 'react';
 import {Platform} from 'react-native';
 import {File, Paths} from 'expo-file-system';
-import {type Row, type MarketRecord, type RecordKind} from './backend';
+import {billHtml} from './invoice';
+import {type Business,type Row, type MarketRecord, type RecordKind} from './backend';
 import {Query} from './sdk';
 import {useRow,useRows} from './realtime';
 import {Button,Card,Copy,Field,price,Rows,Subtitle,useAction} from './ui';
@@ -11,8 +12,8 @@ import {useWorkflows} from './dispatch';
 
 type Item={productId:string;name:string;priceMinor:number;quantity:number};
 export function linesOf(row:MarketRecord):Item[]{
-  if(row.items)return JSON.parse(row.items);
-  return row.productId?[{productId:row.productId,name:row.name,priceMinor:row.totalMinor??0,quantity:row.quantity??1}]:[];
+  if(row.items){try{const parsed=JSON.parse(row.items);return Array.isArray(parsed)?parsed:[];}catch{return [];}}
+  return row.productId?[{productId:row.productId,name:row.name,priceMinor:((row.totalMinor??0)+(row.discountMinor??0)-(row.deliveryFeeMinor??0))/Math.max(1,row.quantity??1),quantity:row.quantity??1}]:[];
 }
 
 type Rating=Row & {rating:number;body:string};
@@ -89,6 +90,20 @@ export function ShopReturns({businessId}:{businessId:string}){
 export function Receipt({row}:{row:MarketRecord}){
   const a=useAction();
   const [path,set]=useState('');
+  const shop=useRow<Business>('businesses',row.businessId);
+  const print=async()=>{
+    const html=billHtml(row,linesOf(row),shop.data?.name??'Seller '+row.businessId);
+    if(Platform.OS==='web'){
+      const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
+      const a=document.createElement('a');a.href=url;a.download='TownTap-'+row.$id+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);return;
+    }
+    const printing=await import('expo-print');
+    const share=await import('expo-sharing');
+    if(!await share.isAvailableAsync())return printing.printAsync({html});
+    const pdf=await printing.printToFileAsync({html});
+    try{await share.shareAsync(pdf.uri,{mimeType:'application/pdf',dialogTitle:'Save invoice'})}
+    finally{const temp=new File(pdf.uri);if(temp.exists)temp.delete()}
+  };
   const save=async()=>{
     const name='TownTap-'+row.$id+'.txt';
     const data=['TownTap · Cash receipt',row.$id,new Date(row.cashReceivedAt!).toLocaleString(),
@@ -108,7 +123,7 @@ export function Receipt({row}:{row:MarketRecord}){
     }
     set('Receipt prepared.');
   };
-  return <><Button label="Download receipt" disabled={a.busy} secondary onPress={()=>void a.run(save)}/>{path&&<Copy>{path}</Copy>}{a.feedback}</>;
+  return <><Button label={Platform.OS==='web'?'Download printable invoice':'Save PDF invoice'} secondary disabled={a.busy} onPress={()=>void a.run(print)}/><Button label="Download receipt" disabled={a.busy} secondary onPress={()=>void a.run(save)}/>{path&&<Copy>{path}</Copy>}{a.feedback}</>;
 }
 type Note=Row&{body:string;threadId:string;senderId:string;recipientId:string;topic:string};
 export function DirectMessage({businessId,recordId,kind,replyId,label}:{businessId?:string;recordId?:string;kind?:RecordKind;replyId?:string;label:string}){

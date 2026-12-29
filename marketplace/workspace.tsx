@@ -1,8 +1,11 @@
 import { PendingForms, confirmLeaving, useSavedForm, usePendingForm } from './changes';
 import { usePreferences } from './preferences';
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, Text, View } from 'react-native';
-import { Avatar, Photos } from './media';
+import { Applications, ManagerControls, useAdvanced } from './access';
+import { LoadAll } from './pagination';
+import { ActivityFeed, OffersInbox } from './feed';
+import { Avatar, Photos, ApplicationPhotos, useQueuedPhoto } from './media';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { workspaceFor } from './account-path';
 import { intentKey } from './welcome';
@@ -14,7 +17,7 @@ import { parseHours } from './catalog';
 import { AdminPanel, PlatformNotice } from './admin';
 import { Availability, BusinessReport, Shift } from './operations';
 import { Library } from './library';
-import { matches } from './activity';
+import { balanceMovements, matches } from './activity';
 import { Place } from './place';
 import { coordinate, type Point } from './map-model';
 import { Overview, Persona, Shortcuts, StepBar } from './dashboards';
@@ -72,6 +75,7 @@ function ApplicationForm({ initial }: { initial?: Draft }) {
     {pin&&<Copy>Public pin · {pin[1].toFixed(5)}, {pin[0].toFixed(5)}</Copy>}<Subtitle>{name.trim()}</Subtitle><Copy>{description.trim()}</Copy>
     <Copy>{categories.data?.pages.flatMap(p=>p.rows).find(c=>c.$id===categoryId)?.name}</Copy>
     {hours.map((h,i)=>h?<Copy key={i}>{days[i]} · {h.map(m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')).join(' – ')} IST</Copy>:null)}
+    <ApplicationPhotos/>
     <Copy>Once approved, these details will become public. Only submit details you have permission to publish.</Copy>
     <Copy>Private contact · {contact}</Copy><Choice label="I confirm my authority to list this business and accept responsibility for the published information." selected={accepted} choose={()=>agree(!accepted)}/><Button secondary label="Edit application" disabled={action.busy} onPress={()=>stepTo(0)}/>
     <Button label="Submit application" disabled={action.busy||!accepted} onPress={()=>void action.send('submitBusiness', {...details,accepted}, 'Application submitted.').then(ok=>{if(ok)markSaved()})}/>
@@ -126,12 +130,16 @@ function OfferingManager({ businessId }: { businessId: string }) {
   const options=useOptions();
   const [variant,option]=useState('');
   const [description,describe]=useState('');
+  const photo=useQueuedPhoto(kind==='products'?'Choose product image':'Choose service image');
   const [capacity, setCapacity] = useState('');
   const [before, setBefore] = useState('0');
   const [after, setAfter] = useState('0');
   const action = useAction();
   const filter = Query.equal('businessId', businessId);
   const rows = useRows<Offering>(kind, [filter], true, filter);
+  const markCreated=useSavedForm({name,description,variant,amount,capacity,before,after,extra:options.data});
+  const [justCreated,resetSaved]=useState(false);
+  useEffect(()=>{if(justCreated){markCreated();resetSaved(false)}},[justCreated,markCreated]);
   return <>
     <Card>
       <Subtitle>Listings</Subtitle>
@@ -150,9 +158,13 @@ function OfferingManager({ businessId }: { businessId: string }) {
         <Field label="Cleanup minutes" value={after} onChangeText={setAfter} keyboardType="number-pad" />
       </>}
       {name.trim() && /^\d+$/.test(amount)?<Card><Copy>Listing preview · {options.data.categoryLabel}</Copy><Subtitle>{name.trim()} {variant}</Subtitle><Copy>{description}</Copy><Copy>{price(Number(amount))} · {capacity||0} {kind==='services'?'min':'in stock'}</Copy></Card>:null}
-      <Button label="Create listing" disabled={action.busy || !name.trim() || !/^\d+$/.test(amount) || !/^\d+$/.test(capacity)} onPress={() => void (async () => {
+      {photo.fields}
+      {photo.asset&&!photo.pending&&<Copy>Your image becomes public when this listing is created.</Copy>}
+      <Button label="Create listing" disabled={photo.busy||!!photo.pending||action.busy || !name.trim() || !/^\d+$/.test(amount) || !/^\d+$/.test(capacity)} onPress={() => void (async () => {
         const field = kind === 'services' ? 'durationMinutes' : 'stock';
-        if (await action.send('createOffering', { ...options.data,description,variant,kind, businessId, name, priceMinor: Number(amount), [field]: Number(capacity), ...(kind === 'services' ? { beforeMinutes: Number(before), afterMinutes: Number(after) } : {}) })) {
+        const created=await action.send<Offering>('createOffering', { ...options.data,description,variant,kind, businessId, name, priceMinor: Number(amount), [field]: Number(capacity), ...(kind === 'services' ? { beforeMinutes: Number(before), afterMinutes: Number(after) } : {}) });
+        if(created){
+          await photo.send({kind,recordId:created.$id});resetSaved(true);
           setName(''); setAmount(''); setCapacity('');options.reset();option('');describe('');
         }
       })()} />
@@ -171,6 +183,8 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
   const enhanced=useWorkflows();
   const ledger = useRows<Row & { reason: string; delta: number }>('inventory_movements', [filter], history, filter);
   const action = useAction();
+  const stockBalance=balanceMovements(offering.stock??0,ledger.data?.pages.flatMap(p=>p.rows)??[]);
+  usePendingForm(!!quantity);
   if(offering.removed)return null;
   return <Card>
     <Subtitle>{offering.name} {offering.variant}</Subtitle>
@@ -193,6 +207,8 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
           onPress={()=>remove?void action.send('removeListing',{recordId:offering.$id,revision:offering.$updatedAt}):confirm(true)}/>
         {remove&&<Button secondary label="Keep product" onPress={()=>confirm(false)}/>}
       </>}
+      {history&&<><LoadAll query={ledger} label="Load full stock history"/>
+        {ledger.isSuccess&&!ledger.hasNextPage&&<Copy>Recorded changes · {stockBalance.delta} units. {stockBalance.unexplained?'Difference from current stock · '+stockBalance.unexplained:'Matches current stock.'}</Copy>}</>}
       {history && <Rows query={ledger} empty="No movements visible to this account." render={m =>
         <Copy>{new Date(m.$createdAt).toLocaleString()} · {m.delta > 0 ? '+' : ''}{m.delta} · {m.reason}</Copy>} />}
     </>}
@@ -208,7 +224,7 @@ function MemberAccess({member,invite=false}:{member:Membership;invite?:boolean})
     <Line icon="person-outline" label={member.userId} hint={(invite?'Invited · ':'')+member.role} onPress={()=>toggle(!expand)}/>
     {expand&&<>
       <Copy>{invite?'Invitation sent':'Joined'} · {new Date(member.$createdAt).toLocaleDateString()}</Copy>
-      {!invite&&<MemberProfile item={member} owner/>}
+      {!invite&&<><MemberProfile item={member} owner/><ManagerControls member={member}/></>}
       {invite?<Button secondary label="Withdraw invitation" onPress={()=>pick('withdraw')}/>:<Strip>
       {['staff','delivery','manager','remove'].filter(k=>k!==member.role).map(k=>
         <Choice key={k} label={k==='remove'?'Remove member':k} selected={choice===k} choose={()=>pick(k)}/>)}</Strip>}
@@ -230,7 +246,7 @@ function Team({ businessId }: { businessId: string }) {
   const members = useRows<Membership>('business_members', [filter], true, filter);
   const invites = useRows<Invitation>('business_invites', [filter], true, filter);
   return <Card>
-    <Subtitle>Business team</Subtitle>
+    <Applications businessId={businessId}/><Subtitle>Business team</Subtitle>
     <Field label="Verified TownTap account ID" value={userId} onChangeText={setUserId} autoCapitalize="none" />
     <View style={styles.row}>{(['manager', 'staff', 'delivery'] as const).map(option =>
       <Button key={option} label={option} secondary={role !== option} onPress={() => setRole(option)} />)}</View>
@@ -263,7 +279,9 @@ function Manage({businessId, role, open, start}:Store & {open:OpenRecord;start:s
   const enhanced=useWorkflows();
   const manager=role==='manager'||role==='owner';
   const views=['Requests','Schedule',...(manager?['Activity','Inventory','Listings','Availability','Business profile','Customers','Earnings','Reviews','Coupons']:[]),...(role==='owner'?['Team','Quotes',...(enhanced?['Returns','Couriers']:[])]:[])];
-  const [view,change]=useState(start==='Dashboard'?(manager?'Activity':'Requests'):start);
+  const forms=useContext(PendingForms);
+  const change=(key:string)=>confirmLeaving(forms??new Set<symbol>(),()=>changeView(key));
+  const [view,changeView]=useState(start==='Dashboard'?(manager?'Activity':'Requests'):start);
   const profile=useRow<Business>('businesses',businessId,manager&&['Activity','Business profile','Availability'].includes(view));
   return <>
     {view!=='Activity'&&<Strip>{views.map(k=><Choice key={k} label={k} selected={view===k} choose={()=>change(k)}/>)}</Strip>}
@@ -274,13 +292,13 @@ function Manage({businessId, role, open, start}:Store & {open:OpenRecord;start:s
       {view==='Inventory'&&<Inventory businessId={businessId}/>}
       {view==='Listings'&&<OfferingManager businessId={businessId}/>}
       {['Availability','Business profile'].includes(view)&&(profile.data?view==='Availability'?<Availability business={profile.data}/>:<BusinessProfile business={profile.data}/>:profile.isError?<Button label="Retry loading business" onPress={()=>void profile.refetch()}/>:<Copy>Loading profile…</Copy>)}
-      {['Customers','Earnings'].includes(view)&&<BusinessReport key={view} mode={view} businessId={businessId} open={open}/>}
+      {['Customers','Earnings'].includes(view)&&<BusinessReport owner={role==='owner'} key={view} mode={view} businessId={businessId} open={open}/>}
       {view==='Coupons'&&<Coupons businessId={businessId} manage/>}
       {view==='Reviews'&&<Reputation businessId={businessId}/>}
     </>}
     {role==='owner'&&view==='Returns'&&<ShopReturns businessId={businessId}/>}
     {role==='owner'&&view==='Couriers'&&<DispatchBoard businessId={businessId}/>}
-    {role==='owner'&&view==='Business profile'&&<PrivacyAction businessId={businessId}/>}
+    {role==='owner'&&view==='Business profile'&&<><ApplicationPhotos approved/><PrivacyAction businessId={businessId}/></>}
     {role==='owner'&&view==='Team'&&<Team businessId={businessId}/>}
     {role==='owner'&&view==='Quotes'&&<Quotes owner id={businessId}/>}
   </>;
@@ -318,6 +336,7 @@ function BusinessProfile({ business }: { business: Business }) {
   const [latitude, setLatitude] = useState(business.latitude?.toString() || '');
   const [longitude, setLongitude] = useState(business.longitude?.toString() || '');
   const action = useAction();
+  const markSaved=useSavedForm({name,description,latitude,longitude});
   return <Card><Title>Business profile</Title>
     <Photos label="Business logo" kind="logo" recordId={business.$id} change/>
     <Photos label="Cover image" kind="cover" recordId={business.$id} change/>
@@ -328,7 +347,7 @@ function BusinessProfile({ business }: { business: Business }) {
     <Place value={latitude&&longitude?coordinate(Number(longitude),Number(latitude)):undefined} change={point=>{setLongitude(point?.[0].toFixed(6)??'');setLatitude(point?.[1].toFixed(6)??'');}}/>
     <Button label="Save profile" disabled={action.busy || !name.trim() || !description.trim() || Boolean(latitude.trim()) !== Boolean(longitude.trim())}
       onPress={() => void action.send('editBusiness', { businessId: business.$id, name, description,
-        ...(latitude.trim() ? { latitude: Number(latitude), longitude: Number(longitude) } : { removeLocation: true }) }, 'Business profile updated.')} />
+        ...(latitude.trim() ? { latitude: Number(latitude), longitude: Number(longitude) } : { removeLocation: true }) }, 'Business profile updated.').then(ok=>{if(ok)markSaved()})} />
     {action.feedback}</Card>;
 }
 
@@ -352,7 +371,7 @@ function BusinessWorkspace({ uid, setSelected }: { uid: string; setSelected: (st
     {drafts.isError && <Button label="Retry loading drafts" onPress={() => void drafts.refetch()} />}
     <Subtitle>Team invitations</Subtitle>
     <Rows query={invites} empty="No pending invitations." render={invite => <Invite invite={invite} />} />
-    <Subtitle>Business memberships</Subtitle>
+    <Applications uid={uid}/><Subtitle>Business memberships</Subtitle>
     <Rows query={memberships} empty="You have no business memberships." render={item => <Card>
       <Copy>{item.role} · {item.businessId}</Copy>
       <MemberProfile key={item.$updatedAt} item={item}/>
@@ -426,7 +445,7 @@ function Notification({item,uid,open,support}:{item:Notice;uid:string;open:OpenR
   return <Card>
     <Subtitle>{noticeGroups(item).slice(1).join(' · ')||'TownTap'}</Subtitle>
     <Copy>{new Date(item.$createdAt).toLocaleString()}</Copy>
-    <Copy>{item.body}</Copy>
+    <Copy>{item.body}</Copy><Copy>{item.read?'Read':'Unread'} · Reference {item.recordId}</Copy>
     {item.kind==='support_tickets'?<Button label="Open ticket" secondary onPress={()=>support(item.recordId)}/>:item.recordId&&['orders','bookings'].includes(item.kind??'')?<PurchaseLink uid={uid} recordId={item.recordId} open={open} label="View related purchase"/>:null}
     {!item.read && <Button label="Mark as read" secondary disabled={action.busy} onPress={() => void action.send('readNotification', { recordId: item.$id })} />}
     {action.feedback}
@@ -437,8 +456,9 @@ function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(i
   const filter = Query.equal('userId', uid);
   const notices = useRows<Notice>('notifications', [filter], true, filter);
   const action = useAction();
-  const prefs=useRow<Row & {messages:boolean;purchases:boolean;support:boolean;business:boolean}>('push_preferences',uid,supportsPush);
-  const options={messages:prefs.data?.messages??true,purchases:prefs.data?.purchases??true,support:prefs.data?.support??true,business:prefs.data?.business??true};
+  const advanced=useAdvanced();
+  const prefs=useRow<Row & {promotions?:boolean;security?:boolean;messages:boolean;purchases:boolean;support:boolean;business:boolean}>('push_preferences',uid,supportsPush||advanced);
+  const options={messages:prefs.data?.messages??true,purchases:prefs.data?.purchases??true,support:prefs.data?.support??true,business:prefs.data?.business??true,...(advanced?{security:prefs.data?.security??true,promotions:prefs.data?.promotions??false}:{})};
   const [group,select]=useState('All');
   const data=notices.data&&{...notices.data,pages:notices.data.pages.map(page=>({...page,rows:page.rows.filter(item=>noticeGroups(item).includes(group))}))};
   return <><Title>Notifications</Title>
@@ -448,11 +468,14 @@ function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(i
       throw new Error('Marked 400 updates as read. Repeat to continue.');
     },'Notifications marked as read.')}/>}
     {action.feedback}
-    {supportsPush && <Card><Subtitle>Device notifications</Subtitle><View style={styles.row}>
+    {advanced&&group==='Offers'&&<OffersInbox uid={uid} enabled={!!options.promotions}/>}
+    <LoadAll query={notices} label="Load earlier notifications"/>
+    {(supportsPush||advanced) && <Card><Subtitle>Device notifications</Subtitle>{supportsPush&&<View style={styles.row}>
       <Button label="Enable on this device" disabled={action.busy} onPress={() => void action.run(()=>enablePush(uid), 'Device registered.')} />
       <Button secondary label="Disable on this device" disabled={action.busy} onPress={() => void action.run(disablePush, 'Device unregistered.')} />
-    </View>
+    </View>}
       {prefs.isSuccess&&<><Copy>Push categories on your devices. Updates always stay in your inbox.</Copy>
+        {advanced&&<Copy>Promotions show active offers from saved shops. Security alerts stay in your inbox even if push is off.</Copy>}
         {(Object.keys(options) as (keyof typeof options)[]).map(k=><Button secondary key={k} label={k+' · '+(options[k]?'On':'Off')} disabled={action.busy||prefs.isFetching}
           onPress={()=>void action.send('savePushPreferences',{...options,[k]:!options[k]})}/>)}</>}
     </Card>}
@@ -662,13 +685,14 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     pushNavigationRef.current?.begin();
     setRecord({row,kind,businessMode});
   };
-  const leaveRecord=()=>{
+  const leaveRecord=()=>confirmLeaving(pending,()=>{
     pushNavigationRef.current?.begin();
     setRecord(undefined);
-  };
+  });
   const home=tabs[0][0];
   const pending=useRef(new Set<symbol>()).current;
-  const go=(name:string)=>confirmLeaving(pending,()=>{
+  const go=(name:string,switchStore?:()=>void)=>confirmLeaving(pending,()=>{
+    switchStore?.();
     pushNavigationRef.current?.begin();
     setPushError('');
     setTab(undefined);setSection(name);setRecord(undefined);setBusiness(undefined);setService(undefined);reorder(undefined);setSupportTicketId(undefined);
@@ -676,8 +700,11 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
   });
   const back=()=>{
     if(record)leaveRecord();
-    else if(business){pushNavigationRef.current?.begin();setBusiness(undefined);setService(undefined);setTab(undefined);reorder(undefined);}
-    else if(section===home)return false;
+    else if(business)confirmLeaving(pending,()=>{pushNavigationRef.current?.begin();setBusiness(undefined);setService(undefined);setTab(undefined);reorder(undefined);});
+    else if(section===home){
+      if(!pending.size)return false;
+      confirmLeaving(pending,()=>BackHandler.exitApp());
+    }
     else go(tabs.some(([s])=>s===section)?home:'Profile');
     return true;
   };
@@ -701,7 +728,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       <Line label="Notifications" icon="notifications-outline" onPress={()=>go('Notifications')}/>
     </Card>
     <Card>
-      {store&&<Line label="Customer view" icon="home-outline" onPress={()=>{setStore(undefined);go('Home');}}/>}
+      {store&&<Line label="Customer view" icon="home-outline" onPress={()=>go('Home',()=>setStore(undefined))}/>}
       <Line label={store?'Switch business':'Business workspace'} icon="storefront-outline" onPress={()=>go('Business')}/>
       <Line label="Deliveries" icon="bicycle-outline" hint="Assignments and cash history" onPress={()=>go('Deliveries')}/>
       {admin&&<Line label="Administration" icon="shield-checkmark-outline" onPress={()=>go('Administration')}/>}
@@ -712,6 +739,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       <Line label="Interests" icon="heart-outline" onPress={()=>go('Interests')}/>
       <Line label="Quotes" icon="document-text-outline" onPress={()=>go('Quotes')}/>
       <Line label="Transactions" icon="wallet-outline" onPress={()=>go('Transactions')}/>
+      <Line label="My activity" icon="time-outline" onPress={()=>go('My activity')}/>
       <Line label="My reviews" icon="star-outline" hint="Completed purchases and feedback" onPress={()=>go('My reviews')}/>
       <Line label="Messages" icon="chatbubbles-outline" onPress={()=>go('Messages')}/>
       <Line label="Blocked accounts" icon="ban-outline" onPress={()=>go('Blocked')}/>
@@ -732,9 +760,10 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       case 'Home':case 'Explore':return null;
       case 'Saved':return <><Saved uid={uid} open={setBusiness}/><SavedListings uid={uid} open={setBusiness}/></>;
       case 'Messages':return <><DirectInbox uid={uid}/><Inbox uid={uid} open={open}/></>;
+      case 'My activity':return <ActivityFeed uid={uid} open={open}/>;
       case 'My reviews':return <MyRecords key="reviews" reviews uid={uid} open={open}/>;
       case 'Orders':case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords initialOrders={section==='Orders'} key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
-      case 'Business':return <BusinessWorkspace uid={uid} setSelected={item=>{setStore(item);go(item.role==='delivery'?'Deliveries':'Dashboard');}}/>;
+      case 'Business':return <BusinessWorkspace uid={uid} setSelected={item=>go(item.role==='delivery'?'Deliveries':'Dashboard',()=>setStore(item))}/>;
       case 'Notifications':return <Notifications uid={uid} open={open} support={id=>{go("Support");setSupportTicketId(id);}}/>;
       case 'Display':return <Settings go={go}/>;
       case 'Account':return <><Avatar uid={uid}/><AccountDetails user={user} logout={logout}/><ContactSettings uid={uid} phone={user.phone}/></>;

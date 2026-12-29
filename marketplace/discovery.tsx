@@ -1,15 +1,17 @@
+import {PendingForms,confirmLeaving,usePendingForm} from './changes';
 import {DirectMessage,linesOf} from './purchase';
 import {DeliveryWindows,Professionals,Provider} from './options';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Coupons, ListingDetails, Ratings, ReviewItem, Slots, type Coupon } from './commerce';
 import { coordinate, type Point } from './map-model';
 import { distanceKm } from './catalog';
-import { Photos } from './media';
+import { CourierApplication } from './access';
+import { Photos,useQueuedPhoto } from './media';
 import { Place } from './place';
 import { Addresses, Directions, Report } from './personal';
 import { OpeningHours, Status, useMinute } from './storefront';
 import { Badge, Choice, Round, Strip, usePalette } from './elements';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Text, View } from 'react-native';
 import DeliveryMap from './delivery-map';
@@ -82,6 +84,10 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const action = useAction();
   const service = kind === 'services';
+  const photo=useQueuedPhoto('Select reference photo');
+  const [booked,finish]=useState<MarketRecord>();
+  const forms=useContext(PendingForms);
+  usePendingForm(!booked&&!!(instructions||address||pin||quantity!=='1'));
   let requested = '';
   let scheduleError = '';
   try {
@@ -123,14 +129,20 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     if (result && record.action === 'holdBooking') {
       setNow(Date.now());
       setHold(result as unknown as { $id: string; expiresAt: string; startAt: string });
+    } else if(result&&service&&photo.asset){
+      finish(result);
+      await photo.send({kind:'reference',recordId:result.$id});
     } else if (result) completed(result);
     else { markFailed(true); if(service&&!hold)void availability.refetch(); }
   };
+  if(booked)return <Card><Title>Booking requested</Title><Copy>{booked.name} · {booked.$id}</Copy>
+    {photo.asset?photo.fields:<Copy>Check your booking for updates.</Copy>}
+    <Button label="Open booking" disabled={photo.busy} onPress={()=>completed(booked)}/></Card>;
   return <Card>
     <Title>{cart ? 'Review order' : offering.name}</Title>
     {cart ? <>{cart.map(line => <Copy key={line.offering.$id}>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>)}
       {discount>0 && <Copy>Discount · −{price(discount)}</Copy>}<Copy>Items · {price(subtotal)}</Copy><Copy>{delivery?'Delivery':'Pickup'} · {price(fee)}</Copy>
-      <Subtitle>Total {price(subtotal-discount+fee)}</Subtitle>
+      <Subtitle>Total {price(subtotal-discount+fee)}</Subtitle><Copy>The displayed amount is payable in cash. No extra tax is added at checkout. Ask the shop for a tax invoice if required.</Copy>
       <Button secondary label={coupon?'Remove coupon':offers?'Hide offers':'Apply coupon'} onPress={()=>{setCoupon(undefined);toggleOffers(!coupon&&!offers);}}/>
       {coupon&&!discount ? <Copy>Coupon not applicable. Remove it or change your cart.</Copy> : null}
       {offers&&<Coupons businessId={business.$id} choose={item=>{setCoupon(item);toggleOffers(false);}}/>}</>
@@ -150,6 +162,7 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
       {business.visit==='both' && <Strip>{['store','home'].map(type=><Choice key={type} label={type==='store'?'At business':'Home visit'} selected={visit===type} choose={()=>setVisit(type)}/>)}</Strip>}
       {visit==='home'&&<><Field label="Visit address" value={address} onChangeText={v=>{setAddress(v);setPin(undefined)}} multiline maxLength={500}/>
         {userId && <Addresses uid={userId} choose={(v,p)=>{setAddress(v);setPin(p)}}/>}{features.data?.workflows&&<><Place initial={shop} value={pin} change={setPin}/>{!!business.radius&&<Copy>{km==null?"Pin your address to check service coverage.":km<=business.radius?"Inside the service area":"Outside the service area"}</Copy>}</>}</>}
+      {hold&&<>{photo.fields}<Copy>Your reference photo is shared with the business after the booking request is created.</Copy></>}
       <Field label="Service requirements" multiline maxLength={320} value={instructions} onChangeText={setInstructions}/>
       <Copy>Cancel free while pending or before a confirmed visit starts. The business must confirm your request.</Copy>
     </> : <>
@@ -190,10 +203,10 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     <Button label={service ? hold ? 'Request booking' : 'Hold time for 5 minutes' : failed?'Retry order':'Place order'}
       disabled={delivery&&deliverAt==='pending'||!!(features.data?.workflows&&business.radius&&(delivery||service&&hold&&visit==='home')&&(km==null||km>business.radius))||features.data?.contract !== 2 || business.accepting===false || Boolean(coupon&&!discount) || (service&&visit==='home'&&address.trim().length<4) || action.busy || connection === 'offline' || (service ? hold ? !remaining : !requested || availability.isFetching || availability.isError || !availability.data?.available : delivery && (!address.trim() || Boolean(features.data?.mapPins && shop && business.radius && (km==null||km>business.radius))))}
       onPress={() => void submit()} />
-    <Button label="Back to business" secondary disabled={action.busy} onPress={() => {
+    <Button label="Back to business" secondary disabled={action.busy} onPress={() => confirmLeaving(forms??new Set<symbol>(),()=>{
       if (hold && remaining) void action.send('releaseHold', { holdId: hold.$id }, '').then(ok => { if (ok) close(); });
       else close();
-    }} />
+    })} />
   </Card>;
 }
 
@@ -294,7 +307,7 @@ export function BusinessDetail({ business, previous, initialTab, back, openRecor
         <Badge icon="storefront-outline" size={53}/>
         <View style={{flex:1,gap:5}}>
           <Title>{current.name}</Title>
-      {!signIn&&<DirectMessage businessId={current.$id} label="Contact business"/>}
+      {!signIn&&<><DirectMessage businessId={current.$id} label="Contact business"/><CourierApplication businessId={current.$id}/></>}
       {repeat&&<Card><Subtitle>Reorder at current prices</Subtitle>
         {againLines.map(l=>{const p=catalog.get(l.productId);return <Copy key={l.productId}>{l.quantity} × {l.name} · {p&&p.stock!>=l.quantity?price(p.priceMinor*l.quantity):'Unavailable'}</Copy>})}
         <Button label={cart.length?'Replace cart with this order':'Add previous order to cart'} disabled={!againLines.length||restored!==storage||againLines.some(l=>(catalog.get(l.productId)?.stock??0)<l.quantity)}

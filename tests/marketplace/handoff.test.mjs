@@ -2,8 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { once } from 'node:events';
+import { createRequire } from 'node:module';
+import { drainStock, drainOffers } from '../../appwrite/functions/marketplace-api/notices.mjs';
 import marketplace from '../../appwrite/functions/marketplace-api/index.mjs';
 import { stableId } from '../../appwrite/functions/marketplace-api/domain.mjs';
+
+const { Client, TablesDB } = createRequire(new URL('../../appwrite/functions/marketplace-api/package.json',import.meta.url))('node-appwrite');
 
 // Exercise the function and the installed SDK over loopback. Only the TablesDB
 // calls needed by this journey are modeled. Staging still verifies actual ACLs,
@@ -15,7 +19,7 @@ async function fixture(t) {
   seed('businesses', 'shop', { longitude: 73.81, latitude: 18.5 });
   seed('products', 'bread', { businessId: 'shop', stock: 4, priceMinor: 8000, active: true, name: 'Bread' });
   seed('business_members', stableId('shop', 'courier'), {
-    businessId: 'shop', role: 'delivery', displayName: 'Rider', userId: 'courier', online: true,
+    businessId: 'shop', role: 'delivery', verification:'approved', displayName: 'Rider', userId: 'courier', online: true,
   });
   let pending;
   let revision=Date.now();
@@ -64,6 +68,9 @@ async function fixture(t) {
         let matches = [...db].filter(([k]) => k.startsWith(table + '/')).map(([, data]) => data);
         for (const encoded of queries) {
           const query = JSON.parse(encoded);
+          if(query.method==='orderAsc'&&query.attribute==='$id')matches.sort((a,b)=>a.$id<b.$id?-1:a.$id>b.$id?1:0);
+          if(query.method==='greaterThan')matches=matches.filter(item=>item[query.attribute]>query.values[0]);
+          if(query.method==='limit')matches=matches.slice(0,query.values[0]);
           if (query.method === 'equal') {
             matches = matches.filter(item => query.values.includes(item[query.attribute]));
           }
@@ -191,7 +198,10 @@ test('dispatch limits chat and GPS to the active assignment and redacts delivery
   await request('courier', position);
   assert.ok(tables.has('live_locations/' + recordId));
   await request('other', directions, 403);
+  route.legs=[{steps:[{distance:304,name:'Market Street',maneuver:{type:'turn',modifier:'left'}}]}];
   const eta = await request('buyer', directions);
+  assert.equal(eta.steps,undefined);
+  assert.equal((await request('courier',directions)).steps[0].action,'turn left');
   assert.equal(eta.seconds, 170);
   assert.deepEqual(eta.points, route.geometry.coordinates);
   route.geometry.coordinates[0] = null;
@@ -434,7 +444,7 @@ test('courier evidence is required, only owners review it and changed identities
   const {request,tables}=await fixture(t);
   const recordId=stableId('shop','courier');
   const key='business_members/'+recordId;
-  Object.assign(tables.get(key),{vehicle:'Bike',vehicleNumber:'MH-01', $updatedAt:'2026-12-12T06:00:00Z'});
+  Object.assign(tables.get(key),{verification:'required',vehicle:'Bike',vehicleNumber:'MH-01', $updatedAt:'2026-12-12T06:00:00Z'});
   const command=(status)=>({action:'verifyCourier',status,recordId,revision:tables.get(key).$updatedAt,note:'Checked'});
   await request('courier',command('pending'),400);
   tables.set('record_photos/photo',{kind:'courierDoc',recordId});
@@ -457,4 +467,189 @@ test('shop closure is owner-only, stops checkout and does not duplicate the supp
   assert.equal(tables.get('businesses/shop').accepting,false);
   assert.equal([...tables.keys()].filter(k=>k.startsWith('support_tickets/')).length,1);
   await request('buyer',checkout,409);
+});
+
+test('a missing verification, a pending decision or new evidence prevents courier acceptance',async t=>{
+  const {request,recordId,tables,step,offer}=await offeredDelivery(t);
+  const key='business_members/'+stableId('shop','courier');
+  tables.get(key).verification='pending';
+  await request('courier',step('accepted'),409);
+  await request('owner',step('withdrawn'));
+  for(const stage of [undefined,'required','rejected','pending']){
+    tables.get(key).verification=stage;
+    await request('owner',offer,409);
+    assert.equal(tables.get('dispatches/'+recordId).stage,'withdrawn');
+  }
+  tables.get(key).verification='approved';
+  await request('owner',offer);
+  await request('courier',step('accepted'));
+  assert.equal(tables.get('dispatches/'+recordId).stage,'accepted');
+});
+
+test('workflow capabilities, private drafts and notification preferences work with older clients',async t=>{
+  const {request,tables}=await fixture(t);
+  assert.equal((await request('buyer',{action:'capabilities'})).advanced,true);
+  assert.deepEqual(await request('buyer',{action:'applicationTarget'}),{recordId:stableId('business','buyer')});
+  tables.set('record_photos/doc',{$id:'doc',recordId:stableId('business','buyer'),kind:'document'});
+  await request('buyer',{action:'publishShopImage',photoId:'doc'},403);
+  tables.set('record_photos/photo',{$id:'photo',recordId:stableId('business','buyer'),kind:'draftCover'});
+  await request('other',{action:'publishShopImage',photoId:'photo'},403);
+  const prefs={action:'savePushPreferences',business:false,messages:true,purchases:true,support:true};
+  await request('buyer',{...prefs,security:false,promotions:true});
+  await request('buyer',prefs);
+  const row=tables.get('push_preferences/buyer');
+  assert.equal(row.security,false);
+  assert.equal(row.promotions,true);
+  assert.deepEqual(row.$permissions,['read("user:buyer")']);
+  await request('buyer',{...prefs,promotions:'yes'},400);
+});
+
+test('new offers only notify opted-in followers, paginate and stop when paused',async t=>{
+  const {request,tables}=await fixture(t);
+  const db=new TablesDB(new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT).setProject('fixture').setKey('fixture'));
+  const publish=(code)=>request('owner',{action:'saveCoupon',businessId:'shop',code,
+    expires:new Date(Date.now()+86400000*5).toISOString().slice(0,10),minimumMinor:4000,discountMinor:500});
+  for(let i=0;i<21;i++){
+    const uid='customer'+i;
+    const key=stableId(uid,'shop');
+    tables.set('favorites/'+key,{$id:key,businessId:'shop',userId:uid,name:'Test shop'});
+    if(i!==0)tables.set('push_preferences/'+uid,{$id:uid,userId:uid,promotions:i!==1});
+  }
+  tables.set('push_preferences/other',{$id:'other',userId:'other',promotions:true});
+  const coupon=await publish('HELLO');
+  assert.deepEqual(tables.get('offer_batches/'+coupon.$id).$permissions,[]);
+  const first=await drainOffers(db,'marketplace');
+  assert.ok(first<=15);
+  assert.equal(first+await drainOffers(db,'marketplace'),19);
+  assert.equal(await drainOffers(db,'marketplace'),0);
+  const alerts=()=>[...tables].filter(([k])=>k.startsWith('notifications/')).map(([,n])=>n);
+  assert.equal(new Set(alerts().map(n=>n.userId)).size,19);
+  assert.ok(alerts().every(n=>n.body.includes('HELLO')&&!['customer0','customer1','other'].includes(n.userId)));
+  const cancelled=await publish('PAUSED');
+  await request('owner',{action:'pauseCoupon',recordId:cancelled.$id});
+  assert.equal(await drainOffers(db,'marketplace'),0);
+  assert.equal(alerts().length,19);
+});
+
+test('restocking more than one batch notifies each watcher exactly once',async t=>{
+  const {request,tables}=await fixture(t);
+  const db=new TablesDB(new Client().setEndpoint(process.env.APPWRITE_FUNCTION_API_ENDPOINT).setProject('fixture').setKey('fixture'));
+  tables.get('products/bread').stock=0;
+  for(let i=0;i<26;i++){
+    tables.set('stock_watches/sub'+i,{$id:'sub'+i,userId:'user'+i,productId:'bread',name:'Bread'});
+  }
+  const restock={action:'restock',offeringId:'bread',quantity:4,reason:'Delivery',requestId:'stock'};
+  await request('owner',restock);
+  assert.ok(tables.has('restock_batches/bread'));
+  const users=()=>[...tables].filter(([k])=>k.startsWith('notifications/')).map(([,n])=>n.userId);
+  assert.equal(users().length,20);
+  await request('owner',restock);
+  assert.equal(await drainStock(db,'marketplace'),6);
+  assert.equal(await drainStock(db,'marketplace'),0);
+  assert.equal(users().length,26);
+  assert.equal(new Set(users()).size,26);
+  assert.equal(tables.has('restock_batches/bread'),false);
+});
+
+test('courier applications keep applicants separate, require owner decisions and block unverified invitees',async t=>{
+  const {request,tables}=await fixture(t);
+  const apply={action:'courierApplication',businessId:'shop',name:'Arun',vehicle:'Bicycle'};
+  await request('owner',apply,403);
+  const row=await request('buyer',apply);
+  assert.equal(row.status,'pending');
+  assert.deepEqual(row.$permissions.sort(),['read("user:buyer")','read("user:owner")']);
+  await request('buyer',apply,409);
+  const decide={action:'courierDecision',recordId:row.$id,revision:row.$updatedAt,choice:'invite',note:'Available mornings'};
+  await request('other',decide,403);
+  await request('buyer',decide,403);
+  await request('owner',{...decide,revision:'stale'},409);
+  await request('owner',decide);
+  await request('owner',decide,409);
+  const key=stableId('shop','buyer');
+  assert.equal(tables.get('business_invites/'+key).role,'delivery');
+  await request('other',{action:'resolveInvite',inviteId:key,accept:true},403);
+  await request('buyer',{action:'resolveInvite',inviteId:key,accept:true});
+  assert.equal(tables.get('business_members/'+key).verification,'required');
+  await request('buyer',apply,403);
+});
+test('only the applicant can withdraw and reapply after withdrawal',async t=>{
+  const {request}=await fixture(t);
+  const apply={action:'courierApplication',businessId:'shop',name:'A',vehicle:'Bike'};
+  const row=await request('buyer',apply);
+  const withdraw={action:'courierDecision',recordId:row.$id,choice:'withdraw',revision:row.$updatedAt};
+  await request('owner',withdraw,403);
+  assert.equal((await request('buyer',withdraw)).status,'withdrawn');
+  const newer=await request('buyer',apply);
+  await request('buyer',withdraw,409);
+  assert.equal((await request('owner',{...withdraw,choice:'decline',revision:newer.$updatedAt,note:'No vacancy'})).status,'declined');
+});
+test('only the owner can restrict manager actions, including catalogue writes',async t=>{
+  const {request,tables}=await fixture(t);
+  const key=stableId('shop','worker');
+  const member={$id:key,$updatedAt:'today',businessId:'shop',userId:'worker',role:'manager'};
+  tables.set('business_members/'+key,member);
+  const rule={action:'managerRules',recordId:key,restrictions:'catalogue,sales',revision:'today'};
+  await request('worker',rule,403);
+  await request('owner',{...rule,restrictions:'unknown'},400);
+  const changed=await request('owner',rule);
+  const stock={action:'restock',offeringId:'bread',quantity:3,requestId:'new',reason:'Supply'};
+  await request('worker',stock,403);
+  await request('owner',rule,409);
+  await request('owner',{...rule,restrictions:'',revision:changed.$updatedAt});
+  await request('worker',stock);
+  assert.equal(tables.get('products/bread').stock,7);
+});
+test('home visit positions expire, are assignment-bound, and cannot be read by other customers or the shop',async t=>{
+  const {request,tables}=await fixture(t);
+  const key=stableId('shop','worker');
+  tables.set('business_members/'+key,{$id:key,businessId:'shop',userId:'worker',role:'staff'});
+  tables.set('bookings/visit',{$id:'visit',staffId:'worker',customerId:'buyer',businessId:'shop',ownerId:'owner',visit:'home',status:'confirmed'});
+  const see={action:'visitPosition',recordId:'visit'};
+  const write={...see,action:'visitUpdate',latitude:18.5,longitude:73.8,capturedAt:Date.now()};
+  await request('owner',write,403);
+  await request('worker',{...write,latitude:92},400);
+  await request('worker',{...write,capturedAt:Date.now()-91000},400);
+  await request('worker',write);
+  assert.deepEqual(tables.get('visit_positions/visit').$permissions,[]);
+  await request('other',see,403);
+  await request('owner',see,403);
+  assert.equal((await request('buyer',see)).latitude,18.5);
+  tables.get('visit_positions/visit').at=new Date(Date.now()-91000).toISOString();
+  assert.equal(await request('buyer',see),null);
+  await request('buyer',{...see,action:'visitStop'},403);
+  await request('worker',{...see,action:'visitStop'});
+  assert.equal(tables.has('visit_positions/visit'),false);
+  tables.get('bookings/visit').status='completed';
+  await request('worker',write,409);
+});
+test('privacy request withdrawal closes the matching ticket and does not automatically reopen the shop',async t=>{
+  const {request,tables}=await fixture(t);
+  for(const [uid,kind,data] of [['owner','close_shop',{businessId:'shop'}],['buyer','delete',{}]]){
+    const status={action:'privacyStatus',...data};
+    assert.equal(await request(uid,status),null);
+    const command={action:'accountRequest',kind,...data};
+    await request(uid,command);
+    const pending=await request(uid,status);
+    assert.equal(pending.kind,kind);
+    const cancel={action:'withdrawPrivacy',...data,revision:pending.revision};
+    await request('other',cancel,403);
+    await request(uid,{...cancel,revision:'stale'},409);
+    await request(uid,cancel);
+    assert.equal(tables.get('support_tickets/'+pending.ticketId).status,'resolved');
+    assert.equal((await request(uid,status)).status,'withdrawn');
+    await request(uid,cancel,409);
+    await request(uid,command);
+    assert.notEqual((await request(uid,status)).ticketId,pending.ticketId);
+  }
+  assert.equal(tables.get('businesses/shop').accepting,false);
+});
+test('shift activity is private and recorded under the current staff membership',async t=>{
+  const {request,tables}=await fixture(t);
+  const key=stableId('shop','worker');
+  tables.set('business_members/'+key,{$id:key,role:'staff',userId:'worker',businessId:'shop'});
+  await request('other',{action:'startShift',businessId:'shop'},403);
+  for(const action of ['startShift','endShift'])await request('worker',{action,businessId:'shop'});
+  const activity=[...tables.entries()].filter(([k])=>k.startsWith('team_events/')).map(([,r])=>r);
+  assert.deepEqual(activity.map(a=>a.event),['shift_started','shift_ended']);
+  assert.deepEqual(activity[0].$permissions.sort(),['read("user:owner")','read("user:worker")']);
 });

@@ -1,7 +1,7 @@
 import {LockGate,AccountGate,SocialButtons} from '../security';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { ScrollView, Share, View } from 'react-native';
 import type { Path } from '../account-path';
 import { Choice } from '../elements';
 import { Launch, Welcome } from '../welcome';
@@ -88,6 +88,7 @@ function Authentication({ refresh, initialPath }: { refresh: () => Promise<void>
   const labels = { 'sign-in': 'Sign in', register: 'Create account', recovery: 'Send recovery link', otp: otpId ? 'Verify code' : 'Send email code' };
   return <Card>
     <Title>{otpId?'Check your inbox':creating?path+' account':mode==='otp'?'Sign in by email':mode==='recovery'?'Forgot password?':'Welcome back'}</Title>
+    {mode==='otp'&&<Copy>Lost your password? Use an email code to regain access. Your second factor is still required if enabled.</Copy>}
     {creating && !otpId && <>
       <View style={styles.row}>{(['Customer','Business'] as const).map(item=>
         <Choice key={item} label={item} icon={item==='Business'?'storefront-outline':'bag-handle-outline'} selected={path===item} choose={()=>choosePath(item)}/>)}</View>
@@ -254,6 +255,10 @@ export default function Home() {
           <Button secondary label="Browse saved catalog data" onPress={() => router.push('/explore')} /></Card>
         : ended ? <Card><Title>{ended === 'expired' ? 'Session expired' : 'Account suspended'}</Title>
           <Copy>{ended === 'expired' ? 'Sign in again to open your private records.' : 'Access to this account is restricted. Contact the operator to request a review.'}</Copy>
+          {ended==='suspended'&&<>
+            <Copy>Include the date access stopped in a private request to TownTap support. Never include passwords or codes.</Copy>
+            <Button secondary label="Prepare a review request" onPress={()=>void Share.share({message:'TownTap account review request\nPlease review my restricted account. I can verify ownership privately.\nRequest date · '+new Date().toLocaleDateString()}).catch(()=>{})}/>
+          </>}
           <Button label="Return to sign in" onPress={() => { setEnded(undefined); router.setParams({ signin: '1' }); }} /></Card>
         : user ? <Verification uid={user.$id} refresh={refresh} logout={logout} />
         : <Welcome initialLogin={signin === '1'} auth={path=><Authentication initialPath={path} refresh={refresh} />} guest={() => router.push('/explore')} />}

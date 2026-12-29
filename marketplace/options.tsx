@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { useState } from 'react';
-import { execute, type Offering, type Business } from './backend';
+import { useRows } from './realtime';
+import { execute, type Row, type Offering, type Business } from './backend';
 import { Button, Card, Copy, Field, price, Subtitle, useAction } from './ui';
 import { Choice, Strip } from './elements';
 import { FeedbackList } from './purchase';
@@ -52,6 +53,8 @@ export function OptionLinks({item,all,service,select,guest}:{item:Offering;all:O
   </>;
 }
 export function useOptions(item?:Offering){
+  const categories=useRows<Row&{name:string;parentId?:string}>('categories');
+  const names=categories.data?.pages.flatMap(p=>p.rows)??[];
   const [groupLabel,group]=useState(item?.groupLabel??'');
   const [categoryLabel,category]=useState(item?.categoryLabel??'');
   const [regular,set]=useState(String(item?.retailMinor??''));
@@ -61,6 +64,11 @@ export function useOptions(item?:Offering){
     data:{groupLabel,categoryLabel,lowAt:Number(low),retailMinor:Number(regular),weekdays:days},
     reset:()=>{group('');category('');set('');threshold('5');select('0123456')},
     fields:(service:boolean)=><>
+      <Strip>{names.map(c=>{
+        const parent=names.find(n=>n.$id===c.parentId);
+        const value=(parent?parent.name+' / '+c.name:c.name).slice(0,80);
+        return <Choice key={c.$id} label={value} selected={categoryLabel===value} choose={()=>category(value)}/>;
+      })}{categories.hasNextPage&&<Button label="More categories" secondary onPress={()=>void categories.fetchNextPage()}/>}</Strip>
       <Field label="Category" value={categoryLabel} onChangeText={category} maxLength={80}/>
       <Field label={service?'Package group':'Variant group'} value={groupLabel} onChangeText={group} maxLength={80}/>
       <Copy>Use the same group for related options. Each has its own price and {service?'duration.':'stock.'}</Copy>

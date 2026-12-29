@@ -105,7 +105,7 @@ export async function workflow(ctx) {
       const driverId=id(input.driverId);
       const driver=await get('business_members',stableId(order.businessId,driverId),tx);
       check(driver.role==='delivery'&&driver.online!==false&&driverId!==order.customerId&&
-        !['pending','rejected'].includes(driver.verification),'Choose an available delivery partner.',409);
+        driver.verification==='approved','Choose an available delivery partner.',409);
       const key=order.$id;
       const past=await optional('dispatches',key,tx);
       check(!past||['declined','withdrawn'].includes(past.stage),'A delivery is already offered.',409);
@@ -128,7 +128,7 @@ export async function workflow(ctx) {
       revision(task);
       if(input.stage==='accepted'){
         const member=await get('business_members',stableId(task.businessId,uid),tx);
-        check(member.online!==false&&!['pending','rejected'].includes(member.verification),'Courier unavailable.',409);
+        check(member.online!==false&&member.verification==='approved','Courier unavailable.',409);
       }
       if(input.stage==='withdrawn'){
         manage(access);
@@ -247,6 +247,7 @@ export async function workflow(ctx) {
       revision(task);
       await guardRecord(task,tx);
       const status=task.status==='assigned'?'started':'completed';
+      await ctx.teamEvent(task.businessId,task.ownerId,'task_'+status,task.$id,tx);
       await notification(task.ownerId,task.$id,'Staff task '+status,tx);
       return update('staff_tasks',task.$id,{status,version:ID.unique()},tx);
     });
@@ -256,7 +257,7 @@ export async function workflow(ctx) {
       revision(member);
       check(member.role==='delivery','Courier membership required.',403);
       if(input.status==='pending'){
-        check(member.userId===uid && member.displayName && member.vehicle,'Complete your delivery profile first.',403);
+        check(!['pending','approved'].includes(member.verification) && member.userId===uid && member.displayName && member.vehicle,'Complete your delivery profile first.',403);
         const photos=await list('record_photos',[Query.equal('recordId',member.$id),Query.equal('kind','courierDoc')],tx,1);
         check(photos.length,'Attach a verification document first.');
         await notification(access.business.ownerId,member.businessId,'A courier submitted verification documents.',tx);
@@ -331,8 +332,8 @@ export async function workflow(ctx) {
       const key=stableId('privacy',uid,action==='close_shop'?input.businessId:'account');
       const prev=await optional('privacy_requests',key,tx);
       if(action==='restore')check(prev?.kind==='deactivate','No deactivated profile.',409);
-      if(prev?.kind==='delete')check(false,'Deletion review in progress.',409);
-      if(prev?.kind===action && action==='close_shop')return prev;
+      if(prev?.kind==='delete'&&!['withdrawn','denied'].includes(prev.status))check(false,'Deletion review in progress.',409);
+      if(prev?.kind===action && !['withdrawn','denied'].includes(prev.status) && action==='close_shop')return prev;
       if(action==='deactivate'){
         const pending=await list('dispatches',[Query.equal('driverId',uid),
           Query.equal('stage',['accepted','at_shop','picked_up','en_route','arrived','failed','returning'])],tx,1);
@@ -342,7 +343,8 @@ export async function workflow(ctx) {
       }
       const data={userId:uid,kind:action,requestedAt:new Date().toISOString(),status:action==='restore'?'restored':action==='deactivate'?'paused':'requested'};
       if(['delete','close_shop'].includes(action)){
-        await create('support_tickets',ID.unique(),{userId:uid,subject:action==='delete'?'Account deletion':'Shop closure',
+        data.ticketId=ID.unique();
+        await create('support_tickets',data.ticketId,{userId:uid,subject:action==='delete'?'Account deletion':'Shop closure',
           detail:action==='delete'?'Review my account for permanent deletion.':'Close my shop '+input.businessId,status:'open'},permissions(uid),tx);
       }
       return prev?update('privacy_requests',key,data,tx):create('privacy_requests',key,data,permissions(uid),tx);

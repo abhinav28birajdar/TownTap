@@ -23,7 +23,7 @@ try {
   for (const config of functions) {
     const { $id: functionId, path, ...settings } = config;
     const directory = fileURLToPath(new URL(`../${path}/`, import.meta.url));
-    const files = ['package.json', 'package-lock.json', 'domain.mjs', 'avatar.mjs', 'media.mjs', 'tools.mjs', 'workflows.mjs', 'reservations.mjs', 'index.mjs', 'worker.mjs', 'push.mjs'];
+    const files = ['package.json', 'package-lock.json', 'domain.mjs', 'avatar.mjs', 'media.mjs', 'tools.mjs', 'workflows.mjs', 'release.mjs', 'notices.mjs', 'reservations.mjs', 'index.mjs', 'worker.mjs', 'push.mjs'];
     const archive = join(temporary, `${functionId}.tar.gz`);
     const packed = spawnSync('tar', ['-czf', archive, '-C', directory, ...files], { stdio: 'inherit' });
     if (packed.status !== 0) throw new Error(`Could not package ${functionId}.`);
