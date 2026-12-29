@@ -21,14 +21,18 @@ test('Expo configuration assigns one push plugin and the same project identity t
   }
 });
 
-test('mobile builds disable backups and permissions unrelated to photos or delivery', () => {
+test('mobile builds disable backups and unneeded permissions while supporting biometric app lock', () => {
   const config = appConfig({ config: staticConfig });
   assert.equal(config.android.allowBackup, false);
   for (const permission of [
-    'SYSTEM_ALERT_WINDOW', 'USE_BIOMETRIC', 'USE_FINGERPRINT',
+    'SYSTEM_ALERT_WINDOW',
     'RECORD_AUDIO', 'READ_EXTERNAL_STORAGE', 'WRITE_EXTERNAL_STORAGE',
   ]) {
     assert.ok(config.android.blockedPermissions.includes('android.permission.' + permission), permission);
+  }
+  assert.ok(config.plugins.some(plugin => Array.isArray(plugin) && plugin[0] === 'expo-local-authentication'));
+  for (const required of ['USE_BIOMETRIC','USE_FINGERPRINT']) {
+    assert.equal(config.android.blockedPermissions.includes('android.permission.' + required), false);
   }
   const picker = config.plugins.find(plugin => Array.isArray(plugin) && plugin[0] === 'expo-image-picker');
   assert.equal(picker[1].microphonePermission, false);

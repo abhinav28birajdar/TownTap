@@ -240,7 +240,8 @@ export function Discover({
           ? (detailsOf(b)?.rating ?? 0) - (detailsOf(a)?.rating ?? 0)
           : sort === 'Distance'
             ? distance(a) - distance(b)
-            : sort === 'Recommended'
+            : sort === 'Popular' ? (detailsOf(b)?.count??0)-(detailsOf(a)?.count??0)
+              : sort === 'Recommended'
               ? Number(interests.list.includes(b.categoryId)) - Number(interests.list.includes(a.categoryId)) ||
                 (detailsOf(b)?.count ?? 0) - (detailsOf(a)?.count ?? 0)
               : 0,
@@ -489,7 +490,7 @@ export function Discover({
             onChangeText={(s) => setMax(s.replace(/\D/g, ''))}
           />
           <Strip>
-            {['Newest', 'Recommended', 'Price', 'Rating', ...(point ? ['Distance'] : [])].map((i) => (
+            {['Newest', 'Recommended', 'Popular', 'Price', 'Rating', ...(point ? ['Distance'] : [])].map((i) => (
               <Choice label={i} key={i} selected={sort === i} choose={() => order(i)} />
             ))}
           </Strip>

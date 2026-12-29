@@ -16,6 +16,9 @@ module.exports = ({ config }) => {
   }
   return {
     ...config,
+    ...(process.env.EXPO_PUBLIC_SOCIAL_PROVIDERS && process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID && {
+      scheme: ['towntap', 'appwrite-callback-' + process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID],
+    }),
     ios: release ? { ...config.ios, associatedDomains: ['applinks:' + host], entitlements: { ...config.ios.entitlements, 'aps-environment': 'production' } } : config.ios,
     android: { ...config.android, ...(release && { intentFilters: [{
       action: 'VIEW', autoVerify: true, category: ['BROWSABLE', 'DEFAULT'],

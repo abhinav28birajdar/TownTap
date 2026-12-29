@@ -1,4 +1,5 @@
-import { dayCandidates, discount, tools, validDate } from './tools.mjs';
+import {workflow,bookingDetails,listingExtras,deliveryTerms,staffAvailable} from './workflows.mjs';
+import { dayCandidates, discount, validDate } from './tools.mjs';
 import { notificationCategory, pushEnabled, pushQueueDestination } from './push.mjs';
 import { assertHold, budget, changes, closeHold, expireHolds, holdLife, interval, occupied, policy, timeZone, weeklyHours } from './reservations.mjs';
 import { createHash, randomInt, randomBytes } from 'node:crypto';
@@ -171,15 +172,39 @@ export default async function marketplace({ req, res, error }) {
       const config = await optional('marketplace_settings','mobile');
       requireValue(!config?.maintenance,'New requests are paused for maintenance. Please try later.',503);
     }
+    const pause=await optional('privacy_requests',stableId('privacy',uid,'account'));
+    if(pause?.status==='paused'&&!['accessState','capabilities','disableAllPush','removePush'].includes(input.action)){
+      requireValue(input.action==='accountRequest'&&input.kind==='restore','Restore your profile before continuing.',403);
+    }
     let result;
     switch (input.action) {
+      case 'accessState': {
+        result={paused:pause?.status==='paused'};
+        break;
+      }
+      case 'recordLogin': {
+        const session=await new Account(client().setJWT(jwt)).getSession({sessionId:'current'});
+        requireValue(session.userId===uid,'Session unavailable.',403);
+        const key=stableId('login',uid,session.$id);
+        if(!await optional('session_events',key)){
+          const device=[session.deviceName,session.osName,session.clientName].filter(Boolean).join(' · ').slice(0,150)||'Device';
+          try{
+            await transaction(async tx=>{
+              await create('session_events',key,{userId:uid,device,provider:session.provider||'Appwrite',started:session.$createdAt},read(uid),tx);
+              await notification(uid,key,'Security · Sign-in from '+device,tx);
+            });
+          }catch(err){if(err.code!==409)throw err;}
+        }
+        result=true;
+        break;
+      }
       case 'health': {
         await db.listRows({ databaseId, tableId: 'categories', queries: [Query.limit(1)], total: false });
         result = { ready: true };
         break;
       }
       case 'capabilities':
-        result = { contract: 2, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
+        result = { contract: 2, workflows: true, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
         break;
       case 'mediaTicket': {
         await limitRequests('media-rate', 12);
@@ -438,6 +463,7 @@ export default async function marketplace({ req, res, error }) {
           businessId: access.business.$id, name: text(input.name, 'Name', 120),
           priceMinor: integer(input.priceMinor, 'Price in paise', 0, 10000000), active: true,
         };
+        Object.assign(data,listingExtras(input),{variant:text(input.variant??'','Option',100,0),description:text(input.description??'','Details',1200,0)});
         if (input.kind === 'services') {
           data.beforeMinutes = integer(input.beforeMinutes ?? 0, 'Preparation', 0, 90);
           data.afterMinutes = integer(input.afterMinutes ?? 0, 'Cleanup', 0, 90);
@@ -459,12 +485,20 @@ export default async function marketplace({ req, res, error }) {
         requireValue(['services', 'products'].includes(table), 'Invalid listing type.');
         const item = await get(table, id(input.offeringId));
         manage(await businessAccess(item.businessId));
+        requireValue(!item.removed,'Listing removed.',409);
         if (input.action === 'restock') {
           const quantity = integer(input.quantity, 'Quantity', 1, 1000000);
           const reason = text(input.reason, 'stock reason', 160);
           result = await once(input.action, table, async (rowId, tx) => {
             await movement(item, quantity, input.requestId, reason, tx);
-            return db.incrementRowColumn({ ...keyFor(table, rowId, tx), column: 'stock', value: quantity, max: 1000000 });
+            const changed=await db.incrementRowColumn({ ...keyFor(table, rowId, tx), column: 'stock', value: quantity, max: 1000000 });
+            const watchers=await db.listRows({databaseId,tableId:'stock_watches',transactionId:tx,total:false,
+              queries:[Query.equal('productId',rowId), Query.limit(20)]});
+            for(const watcher of watchers.rows){
+              await notification(watcher.userId,rowId,item.name+' is back in stock.',tx);
+              await remove('stock_watches',watcher.$id,tx);
+            }
+            return changed;
           }, item.$id);
         } else {
           requireValue(typeof input.active === 'boolean', 'Invalid listing status.');
@@ -538,7 +572,9 @@ export default async function marketplace({ req, res, error }) {
           requireValue(['home','store'].includes(visit) && (business.visit === 'both' || (business.visit ?? 'store') === visit),
             'Visit type is unavailable.',409);
           const address = visit === 'home' ? text(input.address,'visit address',500,4) : null;
-          const row = await create('bookings', rowId, { ...terms, ownerId: business.ownerId, visit, address,
+          const selected=await bookingDetails(input,business,service,get,tx);
+          requireValue(!selected.staffId||selected.staffId!==uid,'Choose another professional.',403);
+          const row = await create('bookings', rowId, { ...terms,...selected, ownerId: business.ownerId, visit, address,
             instructions:text(input.instructions ?? '','instructions',320,0),
             name: service.name, timeZone: business.timeZone ?? timeZone, policy, status: 'pending', paymentMethod: 'cash_on_service',
           }, permissions(uid, business.ownerId), tx);
@@ -577,6 +613,8 @@ export default async function marketplace({ req, res, error }) {
           requireValue(['pay_at_store', 'cash_on_delivery'].includes(input.paymentMethod), 'Invalid payment method.');
           const deliveryAddress = input.paymentMethod === 'cash_on_delivery' ? text(input.deliveryAddress, 'Delivery address', 500) : null;
           requireValue(business.accepting !== false && (!business.pickupOnly || !deliveryAddress),'Fulfillment method unavailable.',409);
+          const terms=deliveryTerms(input,business);
+          if(terms.deliverAt)await create('delivery_slots',stableId('delivery',businessId,terms.deliverAt),{orderId:rowId,businessId,deliverAt:terms.deliverAt},[],tx);
           const destination = deliveryAddress ? deliveryFields(input,business,await get('businesses',businessId,tx)) : {};
           let totalMinor = lines.reduce((sum, line) => sum + line.priceMinor * line.quantity, 0);
           requireValue(totalMinor <= 2147483647, 'Order exceeds the supported total.');
@@ -589,16 +627,22 @@ export default async function marketplace({ req, res, error }) {
             await create('coupon_claims',stableId(couponId,uid),{couponId,userId:uid,orderId:rowId},read(uid),tx);
             totalMinor -= discountMinor;
           }
+          totalMinor+=terms.deliveryFeeMinor??0;
+          requireValue(totalMinor<=2147483647,'Order exceeds the supported total.');
           requireValue(input.expectedTotal === totalMinor, 'Prices changed. Refresh the cart before ordering.', 409);
           const row = await create('orders', rowId, {
             businessId: business.$id, customerId: uid, ownerId: business.ownerId,
             productId: lines[0].productId, name: lines.length === 1 ? lines[0].name : business.name,
             quantity: lines.reduce((sum, line) => sum + line.quantity, 0), items: JSON.stringify(lines), totalMinor, coupon, discountMinor,
-            status: 'pending', paymentMethod: input.paymentMethod, deliveryAddress, ...destination,
-            handoffRequired: input.verifyHandoff === true,
+            status: 'pending', paymentMethod: input.paymentMethod, deliveryAddress, ...destination, ...terms,requiresOffer:!!deliveryAddress&&input.workflows===true,
+            handoffRequired: input.workflows === true || input.verifyHandoff === true,
             policy: 'Cancel for no charge before acceptance. Contact the business after acceptance.',
             instructions: text(input.instructions ?? '', 'order instructions', 320, 0),
           }, permissions(uid, business.ownerId), tx);
+          for(const line of lines){
+            const product=await get('products',line.productId,tx);
+            if(product.stock<=(product.lowAt??5))await notification(business.ownerId,rowId,line.name+' · low stock',tx,'orders');
+          }
           if(row.handoffRequired)await create('handoff_codes',rowId,{code:String(randomInt(100000,1000000))},read(uid),tx);
           await history('orders', row, 'placed', tx);
           await notification(business.ownerId, rowId, 'New product order.', tx, 'orders');
@@ -698,11 +742,12 @@ export default async function marketplace({ req, res, error }) {
           const member = await get('business_members', stableId(row.businessId, staffId), tx);
           requireValue(staffId !== row.customerId && member.role === 'staff' && member.online!==false, 'Choose an available team member in this business.', 403);
           if (row.staffId === staffId) return row;
+          if(table==='bookings')requireValue(staffAvailable(member,row.startAt,row.durationMinutes),'This staff member is not available for the appointment.',409);
           await guardRecord(row, tx);
           await history(table, row, 'staff_assigned', tx);
           await notifyBusiness(row.businessId, tx);
           await notification(staffId, row.$id, 'New work assigned.', tx, table);
-          return update(table, row.$id, { staffId, version: ID.unique() }, tx);
+          return update(table, row.$id, { staffId, ...(table==='bookings'?{staffName:member.displayName||'Team member'}:{}), version: ID.unique() }, tx);
         });
         break;
       }
@@ -734,6 +779,20 @@ export default async function marketplace({ req, res, error }) {
           }
           const needsDelivery = table === 'orders' && row.paymentMethod === 'cash_on_delivery';
           requireValue(canTransition(table, row.status, input.status, actor, needsDelivery), 'This status change is unavailable.', 403);
+          if(table==='orders'&&row.deliverAt&&['cancelled','rejected'].includes(input.status)){
+            await remove('delivery_slots',stableId('delivery',row.businessId,new Date(row.deliverAt).toISOString()),tx);
+          }
+          if(table==='orders'&&row.requiresOffer){
+            requireValue(input.status!=='out_for_delivery','Send an offer to the courier first.',409);
+            if(['completed','delivery_failed','returned'].includes(input.status)){
+              const task=await get('dispatches',row.$id,tx);
+              const valid=input.status==='completed'?task.stage==='arrived':input.status==='returned'?task.stage==='back_at_shop':['en_route','arrived'].includes(task.stage);
+              requireValue(valid && task.driverId===row.deliveryId,'Finish the delivery checkpoints first.',409);
+              await guardRecord(task,tx);
+              await update('dispatches',row.$id,{stage:input.status==='delivery_failed'?'failed':input.status,
+                ...(input.status==='completed'?{earnedAt:new Date().toISOString()}:{}),version:ID.unique()},tx);
+            }
+          }
           if(table==='orders'&&row.handoffRequired){
             if(input.status==='completed'){
               const proof=await get('handoff_codes',row.$id,tx);
@@ -747,7 +806,7 @@ export default async function marketplace({ req, res, error }) {
           const deliveryId = input.status === 'out_for_delivery' ? id(input.deliveryId) : row.deliveryId;
           if (input.status === 'out_for_delivery') {
             const assignment = await optional('business_members', stableId(row.businessId, deliveryId), tx);
-            requireValue(deliveryId !== row.customerId && assignment?.role === 'delivery' && assignment.online!==false, 'Choose an available delivery member for this business.');
+            requireValue(deliveryId !== row.customerId && assignment?.role === 'delivery' && assignment.online!==false && !['pending','rejected'].includes(assignment.verification), 'Choose an available delivery member for this business.');
           }
           await guardRecord(row, tx);
           const note = ['rejected', 'delivery_failed', 'no_show'].includes(input.status) || (input.status === 'cancelled' && input.reason) ? text(input.reason, 'reason', 500) : undefined;
@@ -768,7 +827,9 @@ export default async function marketplace({ req, res, error }) {
             await remove('live_locations', row.$id, tx);
           }
           const next = { status: input.status, version: ID.unique() };
-          const data = table === 'orders' ? { ...next, deliveryId } : next;
+          const finalStage = row.requiresOffer && ['completed','delivery_failed','returned'].includes(input.status)
+            ? {deliveryStage:input.status==='delivery_failed'?'failed':input.status} : {};
+          const data = table === 'orders' ? { ...next, deliveryId, ...finalStage } : next;
           await notification(actor === 'customer' ? row.ownerId : row.customerId, row.$id, `Status updated to ${input.status.replaceAll('_', ' ')}.`, tx, table);
           if (input.status === 'out_for_delivery') await notification(deliveryId, row.$id, 'New delivery assignment.', tx, table);
           await notifyBusiness(row.businessId, tx);
@@ -795,6 +856,10 @@ export default async function marketplace({ req, res, error }) {
           }
           const business = await get('business_private', row.businessId, tx);
           const newSlots = occupied(row, business, input.startAt);
+          if(row.staffId){
+            const member=await optional('business_members',stableId(row.businessId,row.staffId),tx);
+            requireValue(staffAvailable(member,input.startAt,row.durationMinutes),'This staff member is not available.',409);
+          }
           const diff = changes(interval(row), newSlots);
           if (!diff.add.length && !diff.remove.length) return row;
           await guardRecord(row, tx);
@@ -979,7 +1044,7 @@ export default async function marketplace({ req, res, error }) {
         break;
       }
       default:
-        result = await tools({ input, uid, db, databaseId, admin, idempotent:once, transaction, get, optional,
+        result = await workflow({ history, allowMessage, input, uid, db, databaseId, admin, idempotent:once, transaction, get, optional,
           create, update, remove, keyFor, read, permissions, businessAccess, manage, guardRecord, notification, notifyBusiness, touchAvailability });
     }
     return res.json({ data: result });

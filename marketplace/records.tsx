@@ -1,3 +1,5 @@
+import { DispatchBoard, OfferDelivery, useWorkflows } from './dispatch';
+import { DirectMessage, RatePurchase, Receipt, ReturnOrder } from './purchase';
 import { PhotoPicker, Attachment, Photos } from './media';
 import { matches } from './activity';
 import { Choice, Strip, Badge } from './elements';
@@ -21,6 +23,7 @@ export function MyRecords({ uid, delivery, open, money=false,initialOrders=false
   initialOrders?:boolean;
   money?:boolean; uid: string; delivery?: boolean; open: (row: MarketRecord, kind: RecordKind) => void;
 }) {
+  const enhanced=useWorkflows();
   const [history,showHistory]=useState(false);
   const [key,choose]=useState(reviews?'Completed':money?'Received':'All');
   const [kind,setKind]=useState<RecordKind>(delivery||initialOrders?'orders':'bookings');
@@ -31,6 +34,7 @@ export function MyRecords({ uid, delivery, open, money=false,initialOrders=false
   return <>
     <Title>{reviews?'Reviews & feedback':money?'Transactions':delivery?'Assigned deliveries':kind==='bookings'?'My bookings':'My orders'}</Title>
     {!delivery&&<Strip>{(['bookings','orders'] as const).map(k=><Choice key={k} selected={kind===k} label={k==='bookings'?'Bookings':'Orders'} choose={()=>setKind(k)}/>)}</Strip>}
+    {delivery&&enhanced&&<DispatchBoard uid={uid}/>}
     {delivery&&<Button label="Delivery history & cash" secondary onPress={()=>showHistory(true)}/>}
     {!delivery&&!reviews&&<Strip>{(money?['Received','Outstanding']:['All','Upcoming','Active','Completed','Cancelled','Exceptions']).map(k=><Choice key={k} selected={key===k} label={k} choose={()=>choose(k)}/>)}</Strip>}
     <Rows query={{...records,data}} empty={records.hasNextPage?'No matches yet. Load more records.':delivery?'No deliveries assigned.':'No matching records.'} render={row=>reviews?<><Subtitle>{row.name}</Subtitle><ReviewForm row={row} kind={kind}/></>:<RecordCard row={row} open={()=>open(row,kind)}/>}/>
@@ -210,6 +214,7 @@ function LiveLocation({ row, canShare }: { row: MarketRecord; canShare: boolean 
 function CashRefund({ row, kind, customer }: { row: MarketRecord; kind: RecordKind; customer: boolean }) {
   const filter = Query.equal('recordId', row.$id);
   const query = useRows<Refund>('refund_requests', [filter, Query.equal('kind', kind)], true, filter);
+  const enhanced=useWorkflows();
   const refund = query.data?.pages[0].rows[0];
   const [note, setNote] = useState('');
   const action = useAction();
@@ -222,7 +227,11 @@ function CashRefund({ row, kind, customer }: { row: MarketRecord; kind: RecordKi
       <Copy>{price(refund.amountMinor)} ({refund.status})</Copy>
       <Copy>{refund.reason}</Copy>
       {refund.decisionNote && <Copy>Business response: {refund.decisionNote}</Copy>}
-      {refund.status === 'approved' && <Copy>Contact the business to arrange cash repayment.</Copy>}
+      {refund.status === 'approved' && <>
+        <Copy>{refund.receivedAt?'Customer confirmed the refund.':refund.repaidAt?'Business recorded repayment. Waiting for customer confirmation.':'Arrange cash repayment with the business.'}</Copy>
+        {enhanced&&!refund.receivedAt&&customer===!!refund.repaidAt&&<Button disabled={action.busy}
+          label={customer?'I received my refund':'I returned the cash'} onPress={()=>void action.send('refundTransfer',{refundId:refund.$id})}/>}
+      </>}
     </>}
     {customer && !refund && <>
       <Field label="Reason for requesting a full refund" value={note} onChangeText={setNote} maxLength={500} multiline />
@@ -278,6 +287,7 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
   again?: (row:MarketRecord)=>void; initial: MarketRecord; kind: RecordKind; uid: string; businessMode: boolean; back: () => void;
   initialMessageId?: string; onFocusMessageUnavailable?: () => void;
 }) {
+  const enhanced=useWorkflows();
   const customer = initial.customerId === uid && !businessMode;
   const assigned = initial.deliveryId === uid && !businessMode;
   const directlyReadable = initial.ownerId === uid || customer || assigned;
@@ -325,6 +335,14 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       <Title>{row.name}</Title>
       <Timeline row={row} kind={kind}/>
       <Copy>Reference · {row.$id}</Copy>
+      {!!row.staffName&&<Copy>Professional · {row.staffName}</Copy>}
+      {row.deliverAt&&<Copy>Scheduled delivery · {new Date(row.deliverAt).toLocaleString()}</Copy>}
+      {!!row.deliveryStage&&['ready','out_for_delivery','delivery_failed'].includes(row.status)&&<Copy>Courier · {row.deliveryStage.replaceAll('_',' ')}</Copy>}
+      {!!row.deliveryFeeMinor&&<Copy>Delivery fee · {price(row.deliveryFeeMinor)}</Copy>}
+      {row.cashReceivedAt&&(customer||row.ownerId===uid)&&<Receipt row={row}/>}
+      {(assignedStaff||customer)&&!!row.staffId&&['confirmed','preparing','ready','in_progress'].includes(row.status)&&
+        <DirectMessage kind={kind} recordId={row.$id} label={customer?'Message assigned staff':'Message customer'}/>}
+
       {customer&&row.handoffRequired&&['ready','out_for_delivery'].includes(row.status)&&<>
         <Subtitle>{isDelivery?'Delivery':'Pickup'} verification</Subtitle>
         <Copy>Share this code only when you have the order.</Copy>
@@ -333,7 +351,7 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       {row.address&&<><Copy>{row.address}</Copy>{businessMode&&<Directions destination={row.address}/>}</>}
       {row.discountMinor ? <Copy>Discount · {price(row.discountMinor)}</Copy> : null}
       {assigned&&row.deliveryAddress&&row.status==='out_for_delivery'&&<Directions destination={row.deliveryAddress}/>}
-      {customer&&again&&['completed','cancelled','returned','rejected'].includes(row.status)&&<Button secondary label={kind==='orders'?'Shop again':'Rebook service'} onPress={()=>again(row)}/>}
+      {customer&&again&&['completed','cancelled','returned','rejected'].includes(row.status)&&<Button secondary label={kind==='orders'?'Reorder':'Rebook service'} onPress={()=>again(row)}/>}
       {(customer||businessMode)&&row.cashReceivedAt&&<Button secondary label="Share cash receipt" onPress={()=>void action.run(()=>Share.share({message:['TownTap • Cash receipt',row.name,row.$id,price(row.totalMinor??row.priceMinor??0),new Date(row.cashReceivedAt!).toLocaleString(),row.paymentMethod.replaceAll('_',' ')].join('\n')}))}/>}
       {kind==='bookings'&&(customer||row.ownerId===uid)&&<Photos label="Reference images" kind="reference" recordId={row.$id} change={customer&&['pending','confirmed'].includes(row.status)}/>}
       {isDelivery&&(assigned||customer||row.ownerId===uid)&&['out_for_delivery','completed'].includes(row.status)&&(!assigned||row.status==='out_for_delivery')&&<Photos label="Proof of delivery" kind="proof" recordId={row.$id} change={assigned}/>}
@@ -394,13 +412,14 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       {businessMode && row.status === 'confirmed' && kind === 'orders' &&
         <Button label="Start preparing" disabled={action.busy} onPress={() => void change('preparing')} />}
       {businessMode && row.status === 'preparing' && <Button label="Ready for handoff" disabled={action.busy} onPress={() => void change('ready')} />}
-      {businessMode && row.status === 'ready' && !assignedStaff && (isDelivery ? <>
+      {businessMode && row.status === 'ready' && !assignedStaff && (isDelivery ? enhanced?<OfferDelivery row={row}/>:<>
         <Field label="Delivery member account ID" value={deliveryId} onChangeText={setDeliveryId} autoCapitalize="none" />
         <Button label="Assign and dispatch" disabled={action.busy || !deliveryId.trim()} onPress={() => void change('out_for_delivery')} />
       </> : <Button label="Confirm pickup" disabled={action.busy} onPress={() => setConfirming('completed')} />)}
       {assigned && row.status === 'out_for_delivery' &&
         <>
-          <Button label="Complete delivery" disabled={action.busy} onPress={() => setConfirming('completed')} />
+          {row.requiresOffer&&row.deliveryStage!=='arrived'&&<Copy>Mark arrival in delivery requests first.</Copy>}
+          <Button label="Complete delivery" disabled={action.busy||!!row.requiresOffer&&row.deliveryStage!=='arrived'} onPress={() => setConfirming('completed')} />
           <Button label="Report failed delivery" secondary onPress={() => setConfirming('delivery_failed')} />
         </>}
       {businessMode && row.status === 'delivery_failed' &&
@@ -425,6 +444,8 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       focusMessageId={initialMessageId} onFocusMessageUnavailable={onFocusMessageUnavailable} />}
     {row.cashReceivedAt && (row.totalMinor ?? row.priceMinor ?? 0) > 0 && (customer || (row.ownerId === uid && uid !== row.customerId)) &&
       <CashRefund key={row.$id} row={row} kind={kind} customer={customer} />}
+    {enhanced&&kind==='orders'&&row.status==='completed'&&(customer||row.ownerId===uid)&&<ReturnOrder row={row} customer={customer}/>}
+    {enhanced&&customer&&row.status==='completed'&&<RatePurchase row={row} kind={kind}/>}
     {customer && row.status === 'completed' && <ReviewForm row={row} kind={kind} />}
   </>;
 }

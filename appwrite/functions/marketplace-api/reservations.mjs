@@ -43,6 +43,7 @@ export function occupied(service, business, startAt, now = Date.now()) {
   const holidays = new Set(business.holidays ? JSON.parse(business.holidays) : []);
   requireValue(business.accepting !== false && times.every(time => {
     const local = new Date(Date.parse(time) + 330 * 60000);
+    if(service.weekdays&&!service.weekdays.includes(String(local.getUTCDay())))return false;
     const minutes = local.getUTCHours() * 60 + local.getUTCMinutes();
     return !holidays.has(local.toISOString().slice(0,10)) &&
       (business.breakStart == null || minutes < business.breakStart || minutes >= business.breakEnd);

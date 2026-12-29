@@ -42,6 +42,17 @@ export async function photoAudience(get,kind,recordId,uid) {
     requireValue(shop.status==='approved','Shop approval required.',403);
     return {published:true};
   }
+  if(kind==='review'){
+    const record=await get('feedback_owners',recordId);
+    requireValue(record.userId===uid&&record.kind!=='delivery','Only the reviewer can add public photos.',403);
+    return {published:true};
+  }
+  if(kind==='courierDoc'){
+    const member=await get('business_members',recordId);
+    requireValue(member.role==='delivery'&&member.userId===uid&&!['pending','approved'].includes(member.verification),'Courier document locked.',403);
+    const shop=await get('business_private',member.businessId);
+    return {users:[uid,shop.ownerId]};
+  }
   if(kind==='ticket'){
     const ticket=await get('support_tickets',recordId);
     requireValue(ticket.userId===uid&&ticket.status==='open','Open support ticket required.',403);

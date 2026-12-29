@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePendingForm } from './changes';
 import { Photos } from './media';
 import type { Row } from './backend';
 import { useRow, useRows } from './realtime';
@@ -39,13 +40,15 @@ function TicketDetail({ ticket, reviewing, openOnMount = false }: { ticket: Tick
   </Card>;
 }
 
-export function Support({ uid, admin, selectedTicketId, onSelectedTicketFailure }: {
-  uid: string; admin: boolean; selectedTicketId?: string; onSelectedTicketFailure?: () => void;
+export function Support({ uid, admin, rating=false, selectedTicketId, onSelectedTicketFailure }: {
+  uid: string; admin: boolean; rating?: boolean; selectedTicketId?: string; onSelectedTicketFailure?: () => void;
 }) {
   const [reviewing, setReviewing] = useState(false);
   const [subject, setSubject] = useState('');
   const [detail, setDetail] = useState('');
   const action = useAction();
+  const [stars,rate]=useState(0);
+  usePendingForm(!!(stars||subject||detail));
   const queue = admin && reviewing;
   const filter = queue ? Query.equal('status', 'open') : Query.equal('userId', uid);
   const tickets = useRows<Ticket>('support_tickets', [filter], true, filter);
@@ -64,20 +67,24 @@ export function Support({ uid, admin, selectedTicketId, onSelectedTicketFailure 
     })) },
   } : tickets;
   async function submit() {
-    if (await action.send('openSupportTicket', { subject, detail }, 'Ticket submitted.')) {
+    if (await action.send('openSupportTicket', { subject:rating?'TownTap rating '+stars+'/5':subject, detail:detail.trim()||stars+' out of 5' }, rating?'Thank you for rating TownTap.':'Ticket submitted.')) {
+      rate(0);
       setSubject('');
       setDetail('');
     }
   }
   return <>
-    <Title>Support</Title>
+    <Title>{rating?'Rate TownTap':'Support'}</Title>
     {admin && <Button secondary label={queue ? 'View my tickets' : 'Review open tickets'} onPress={() => setReviewing(!queue)} />}
     {!queue && <Card>
+      {rating?<><Subtitle>How was your experience?</Subtitle>
+        <Copy>This feedback is private and goes directly to TownTap support.</Copy>
+        {[5,4,3,2,1].map(n=><Button key={n} label={'★'.repeat(n)+' · '+n+' out of 5'} secondary={stars!==n} onPress={()=>rate(n)}/>)}</>:<>
       <Subtitle>Contact TownTap</Subtitle>
       {['Booking dispute','Return request','Report a bug','Delivery issue','Suggest a category','Feedback'].map(s=><Button key={s} secondary={subject!==s} label={s} onPress={()=>setSubject(s)}/>)}
-      <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={100} />
-      <Field label="What happened?" value={detail} onChangeText={setDetail} maxLength={1500} multiline />
-      <Button label="Submit ticket" disabled={action.busy || !subject.trim() || !detail.trim()} onPress={() => void submit()} />
+      <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={100} /></>}
+      <Field label={rating?'Comments (optional)':subject==='Report a bug'?'What did you do, what happened and what did you expect?':subject==='Feedback'?'What would make TownTap better?':'What happened?'} value={detail} onChangeText={setDetail} maxLength={1500} multiline />
+      <Button label={rating?"Send rating":"Submit ticket"} disabled={action.busy || (rating?!stars:!subject.trim() || !detail.trim())} onPress={() => void submit()} />
       {action.feedback}
     </Card>}
     <Subtitle>{queue ? 'Open tickets' : 'My tickets'}</Subtitle>

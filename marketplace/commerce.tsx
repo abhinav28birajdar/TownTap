@@ -1,3 +1,4 @@
+import {OptionLinks,useOptions} from './options';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { useQuery } from '@tanstack/react-query';
@@ -34,7 +35,7 @@ export function Quotes({id,owner=false}:{id:string;owner?:boolean}) {
     <Strip><Choice label="Open" selected={!history} choose={()=>set(false)}/><Choice label="History" selected={history} choose={()=>set(true)}/></Strip>
     <Rows query={{...rows,data}} empty="No matching quotes." render={quote=><QuoteCard quote={quote} owner={owner}/>}/></>;
 }
-export function ListingDetails({item,service,guest}:{item:Offering;service?:boolean;guest:boolean}) {
+export function ListingDetails({item,service,guest,all,select}:{all:Offering[];select:(o:Offering)=>void;item:Offering;service?:boolean;guest:boolean}) {
   const [show,set]=useState(false);
   const [description,change]=useState('');
   const a=useAction();
@@ -43,6 +44,7 @@ export function ListingDetails({item,service,guest}:{item:Offering;service?:bool
     <Button secondary label={show?'Hide details':service?'Service details':'Product details'} onPress={()=>set(!show)}/>
     {show && <>
       <Photos label={service?'Service photos':'Product photos'} kind={service?'services':'products'} recordId={item.$id}/>
+      <OptionLinks item={item} all={all} service={!!service} select={select} guest={guest}/>
       {item.description ? <Copy>{item.description}</Copy> : null}
       <Copy>{service?'Preparation '+(item.beforeMinutes??0)+' min · Cleanup '+(item.afterMinutes??0)+' min':item.stock?'Available to order':'Sold out'}</Copy>
       {!guest && <Button secondary label={service?'Save service':'Save product'} disabled={a.busy} onPress={()=>void a.send('saveItem',{kind:service?'services':'products',itemId:item.$id})}/>}
@@ -53,6 +55,7 @@ export function ListingDetails({item,service,guest}:{item:Offering;service?:bool
   </>;
 }
 export function EditListing({item,kind}:{item:Offering;kind:string}) {
+  const options=useOptions(item);
   const [editing,edit]=useState(false);
   const [name,setName]=useState(item.name);
   const [description,setDescription]=useState(item.description??'');
@@ -65,6 +68,7 @@ export function EditListing({item,kind}:{item:Offering;kind:string}) {
   if(!editing)return <Button secondary label="Edit listing" onPress={()=>edit(true)}/>;
   return <><Field label="Name" value={name} onChangeText={setName} maxLength={120}/>
     <Field label={kind==='services'?'Package name':'Variant name'} value={variant} onChangeText={setVariant} maxLength={100}/>
+    {options.fields(kind==='services')}
     <Field label="Description" multiline value={description} onChangeText={setDescription} maxLength={1200}/>
     <Field label="Price in paise" value={amount} onChangeText={setAmount} keyboardType="number-pad"/>
     {kind==='services'&&<>
@@ -72,7 +76,7 @@ export function EditListing({item,kind}:{item:Offering;kind:string}) {
       <Field label="Preparation" value={before} onChangeText={setBefore} keyboardType="number-pad"/>
       <Field label="Cleanup" value={after} onChangeText={setAfter} keyboardType="number-pad"/></>}
     <Button label="Save changes" disabled={a.busy||!name.trim()||!/^\d+$/.test(amount)} onPress={()=>void a.send('editOffering',{kind,itemId:item.$id,revision:item.$updatedAt,
-      name,description,variant,priceMinor:Number(amount),durationMinutes:Number(duration),beforeMinutes:Number(before),afterMinutes:Number(after)}).then(ok=>{if(ok)edit(false);})}/>
+      ...options.data,name,description,variant,priceMinor:Number(amount),durationMinutes:Number(duration),beforeMinutes:Number(before),afterMinutes:Number(after)}).then(ok=>{if(ok)edit(false);})}/>
     <Button label="Cancel" secondary onPress={()=>edit(false)}/>{a.feedback}</>;
 }
 export type Coupon = Row & {code:string;enabled:boolean;businessId:string;minimumMinor:number;discountMinor:number;expiresAt:string};

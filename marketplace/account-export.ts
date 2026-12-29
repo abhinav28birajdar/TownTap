@@ -1,5 +1,5 @@
 import { Platform, Share } from 'react-native';
-import { account, databaseId, tables } from './backend';
+import { account, execute, databaseId, tables } from './backend';
 import { Query } from './sdk';
 
 const sections = [
@@ -25,11 +25,24 @@ const sections = [
   ['booking_holds', 'customerId', ['businessId', 'serviceId', 'status', 'startAt', 'expiresAt']],
 ] as const;
 
+const workflowSections=[
+  ['dispatches','driverId',['businessId','ownerId','orderId','stage','feeMinor','reason','name','version','settlement','paidAt','cashMinor','earnedAt']],
+  ['feedback_owners','userId',['businessId','purchaseId','targetId','kind']],
+  ['returns','customerId',['orderId','ownerId','businessId','reason','decision','stage','version']],
+  ['stock_watches','userId',['productId','name']],
+  ['team_notes','senderId',['recipientId','threadId','body','businessId','topic','recordId']],
+  ['staff_tasks','staffId',['businessId','ownerId','description','dueAt','status','version']],
+  ['privacy_requests','userId',['requestedAt','kind','status']],
+  ['session_events','userId',['device','provider','started']],
+  ['delivery_messages','senderId',['orderId','deliveryId','body']]
+] as const;
+
 export async function exportAccountData() {
   const user = await account.get();
   const createdAt = new Date().toISOString();
   const records: Record<string, Record<string, unknown>[]> = {};
-  for (const [tableId, owner, columns] of sections) {
+  const capabilities=await execute<{workflows?:boolean}>('capabilities');
+  for (const [tableId, owner, columns] of capabilities.workflows?[...sections,...workflowSections]:sections) {
     const rows: Record<string, unknown>[] = [];
     let cursor = '';
     for (;;) {

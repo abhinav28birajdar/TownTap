@@ -5,16 +5,16 @@
     "indexes": {"names": ["key", "name"], "parent": ["key", "parentId"]}
   },
   "business_private": {
-    "columns": {"ownerId": "string:36", "name": "string:120", "description": "string:1200", "categoryId": "string:36", "status": "string:24", "decisionReason": "string:500?", "hours": "string:512?", "timeZone": "string:64?", "area": "string:120?", "visit": "string:12?", "experience": "integer?", "accepting": "boolean?", "holidays": "string:1800?", "breakStart": "integer?", "breakEnd": "integer?", "radius": "integer?", "businessType": "string:64?", "pickupOnly": "boolean?", "contact": "string:120?", "acceptedAt": "datetime?", "latitude": "float?", "longitude": "float?"},
+    "columns": {"ownerId": "string:36", "name": "string:120", "description": "string:1200", "categoryId": "string:36", "status": "string:24", "decisionReason": "string:500?", "hours": "string:512?", "timeZone": "string:64?", "area": "string:120?", "visit": "string:12?", "experience": "integer?", "accepting": "boolean?", "holidays": "string:1800?", "breakStart": "integer?", "breakEnd": "integer?", "radius": "integer?", "businessType": "string:64?", "pickupOnly": "boolean?", "contact": "string:120?", "acceptedAt": "datetime?", "latitude": "float?", "longitude": "float?", "deliveryFeeMinor": "integer?"},
     "indexes": {"owner": ["key", "ownerId"], "status": ["key", "status"]}
   },
   "businesses": {
     "public": true,
-    "columns": {"name": "string:120", "description": "string:1200", "categoryId": "string:36", "latitude": "float?", "longitude": "float?", "hours": "string:512?", "timeZone": "string:64?", "area": "string:120?", "visit": "string:12?", "experience": "integer?", "accepting": "boolean?", "holidays": "string:1800?", "breakStart": "integer?", "breakEnd": "integer?", "radius": "integer?", "businessType": "string:64?", "pickupOnly": "boolean?"},
+    "columns": {"name": "string:120", "description": "string:1200", "categoryId": "string:36", "latitude": "float?", "longitude": "float?", "hours": "string:512?", "timeZone": "string:64?", "area": "string:120?", "visit": "string:12?", "experience": "integer?", "accepting": "boolean?", "holidays": "string:1800?", "breakStart": "integer?", "breakEnd": "integer?", "radius": "integer?", "businessType": "string:64?", "pickupOnly": "boolean?", "deliveryFeeMinor": "integer?"},
     "indexes": {"category": ["key", "categoryId"], "search": ["fulltext", "name"], "latitude": ["key", "latitude"]}
   },
   "business_members": {
-    "columns": {"businessId": "string:36", "userId": "string:36", "role": "string:24", "availability": "string:320?", "workSchedule": "string:320?", "vehicle": "string:80?", "displayName":"string:80?", "online":"boolean?"},
+    "columns": {"businessId": "string:36", "userId": "string:36", "role": "string:24", "availability": "string:320?", "workSchedule": "string:320?", "vehicle": "string:80?", "displayName": "string:80?", "online": "boolean?", "bio": "string:320?", "workDays": "string:7?", "startMinute": "integer?", "endMinute": "integer?", "vehicleNumber": "string:30?", "verification": "string:24?", "decision": "string:200?"},
     "indexes": {"user": ["key", "userId"], "business": ["key", "businessId", "role"], "member": ["unique", "businessId", "userId"]}
   },
   "business_invites": {
@@ -27,16 +27,16 @@
   },
   "services": {
     "public": true,
-    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "durationMinutes": "integer", "active": "boolean", "beforeMinutes": "integer?", "afterMinutes": "integer?", "description": "string:1200?", "variant": "string:100?"},
+    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "durationMinutes": "integer", "active": "boolean", "beforeMinutes": "integer?", "afterMinutes": "integer?", "description": "string:1200?", "variant": "string:100?", "groupLabel": "string:80?", "categoryLabel": "string:80?", "retailMinor": "integer?", "removed": "boolean?", "weekdays": "string:7?"},
     "indexes": {"business": ["key", "businessId", "active"], "by_name": ["fulltext", "name"]}
   },
   "products": {
     "public": true,
-    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "stock": "integer", "active": "boolean", "description": "string:1200?", "variant": "string:100?"},
+    "columns": {"businessId": "string:36", "name": "string:120", "priceMinor": "integer", "stock": "integer", "active": "boolean", "description": "string:1200?", "variant": "string:100?", "groupLabel": "string:80?", "categoryLabel": "string:80?", "retailMinor": "integer?", "removed": "boolean?", "lowAt": "integer?"},
     "indexes": {"business": ["key", "businessId", "active"], "by_name": ["fulltext", "name"]}
   },
   "bookings": {
-    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "serviceId": "string:36", "name": "string:120", "startAt": "datetime", "durationMinutes": "integer", "priceMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "cashReceivedAt": "datetime?", "cashReceivedBy": "string:36?", "version": "string:36?", "beforeMinutes": "integer?", "afterMinutes": "integer?", "timeZone": "string:64?", "policy": "string:240?", "proposedAt": "datetime?", "staffId": "string:36?", "visit": "string:12?", "address": "string:500?", "instructions": "string:320?"},
+    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "serviceId": "string:36", "name": "string:120", "startAt": "datetime", "durationMinutes": "integer", "priceMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "cashReceivedAt": "datetime?", "cashReceivedBy": "string:36?", "version": "string:36?", "beforeMinutes": "integer?", "afterMinutes": "integer?", "timeZone": "string:64?", "policy": "string:240?", "proposedAt": "datetime?", "staffId": "string:36?", "visit": "string:12?", "address": "string:500?", "instructions": "string:320?", "staffName": "string:80?", "visitLatitude": "float?", "visitLongitude": "float?"},
     "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"], "agenda": ["key", "businessId", "status", "startAt"], "state": ["key", "customerId", "status"], "assigned": ["key", "staffId", "businessId", "status"]}
   },
   "slot_locks": {
@@ -48,7 +48,7 @@
     "columns": {"version": "string:36"}
   },
   "orders": {
-    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "items": "string:8192?", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "cashReceivedAt": "datetime?", "cashReceivedBy": "string:36?", "deliveryAddress": "string:500?", "handoffRequired": "boolean?", "deliveryLatitude": "float?", "deliveryLongitude": "float?", "deliveryId": "string:36?", "version": "string:36?", "instructions": "string:320?", "policy": "string:240?", "staffId": "string:36?", "stoppedAt": "datetime?", "coupon": "string:24?", "discountMinor": "integer?"},
+    "columns": {"businessId": "string:36", "customerId": "string:36", "ownerId": "string:36", "productId": "string:36", "items": "string:8192?", "name": "string:120", "quantity": "integer", "totalMinor": "integer", "status": "string:24", "paymentMethod": "string:24", "cashReceivedAt": "datetime?", "cashReceivedBy": "string:36?", "deliveryAddress": "string:500?", "handoffRequired": "boolean?", "deliveryLatitude": "float?", "deliveryLongitude": "float?", "deliveryId": "string:36?", "version": "string:36?", "instructions": "string:320?", "policy": "string:240?", "staffId": "string:36?", "stoppedAt": "datetime?", "coupon": "string:24?", "discountMinor": "integer?", "deliveryFeeMinor": "integer?", "deliverAt": "datetime?", "requiresOffer": "boolean?", "atDestination": "boolean?", "deliveryStage": "string:32?"},
     "indexes": {"customer": ["key", "customerId"], "business": ["key", "businessId"], "delivery": ["key", "deliveryId"], "fulfillment": ["key", "businessId", "status"], "state": ["key", "customerId", "status"], "assigned": ["key", "staffId", "businessId", "status"]}
   },
   "chat_activity": {
@@ -64,8 +64,8 @@
     "indexes": {}
   },
   "push_preferences": {
-    "columns": {"userId":"string:36","messages":"boolean","purchases":"boolean","support":"boolean","business":"boolean"},
-    "indexes": {"recipient":["unique","userId"]}
+    "columns": {"userId": "string:36", "messages": "boolean", "purchases": "boolean", "support": "boolean", "business": "boolean"},
+    "indexes": {"recipient": ["unique", "userId"]}
   },
   "notifications": {
     "columns": {"userId": "string:36", "recordId": "string:36", "body": "string:200", "read": "boolean", "kind": "string:32?", "messageId": "string:36?"},
@@ -103,7 +103,7 @@
     "indexes": {"requester": ["key", "userId"], "status": ["key", "status"]}
   },
   "refund_requests": {
-    "columns": {"recordId": "string:36", "kind": "string:12", "customerId": "string:36", "businessId": "string:36", "amountMinor": "integer", "reason": "string:500", "status": "string:16", "decisionNote": "string:500?", "decidedBy": "string:36?"},
+    "columns": {"recordId": "string:36", "kind": "string:12", "customerId": "string:36", "businessId": "string:36", "amountMinor": "integer", "reason": "string:500", "status": "string:16", "decisionNote": "string:500?", "decidedBy": "string:36?", "repaidAt": "datetime?", "receivedAt": "datetime?"},
     "indexes": {"purchase": ["unique", "recordId", "kind"], "customer": ["key", "customerId"]}
   },
   "audit_logs": {
@@ -115,11 +115,11 @@
     "indexes": {"expiry": ["key", "status", "expiresAt"], "mine": ["key", "customerId", "status"]}
   },
   "delivery_messages": {
-    "columns": {"orderId":"string:36","deliveryId":"string:36","senderId":"string:36","body":"string:500"},
-    "indexes": {"assignment":["key","orderId","deliveryId"]}
+    "columns": {"orderId": "string:36", "deliveryId": "string:36", "senderId": "string:36", "body": "string:500"},
+    "indexes": {"assignment": ["key", "orderId", "deliveryId"]}
   },
   "handoff_codes": {
-    "columns": {"code":"string:6"},
+    "columns": {"code": "string:6"},
     "indexes": {}
   },
   "record_events": {
@@ -181,16 +181,16 @@
     "indexes": {}
   },
   "record_photos": {
-    "columns": {"recordId":"string:36","kind":"string:16"},
-    "indexes": {"parent":["key","recordId","kind"]}
+    "columns": {"recordId": "string:36", "kind": "string:16"},
+    "indexes": {"parent": ["key", "recordId", "kind"]}
   },
   "media_grants": {
-    "columns": {"userId":"string:36","purpose":"string:24","expiresAt":"datetime","recordId":"string:36?","kind":"string:16?","messageId":"string:36?"},
-    "indexes": {"expiry":["key","expiresAt"]}
+    "columns": {"userId": "string:36", "purpose": "string:24", "expiresAt": "datetime", "recordId": "string:36?", "kind": "string:16?", "messageId": "string:36?"},
+    "indexes": {"expiry": ["key", "expiresAt"]}
   },
   "chat_photos": {
-    "columns": {"userId":"string:36","recordId":"string:36","kind":"string:16","messageId":"string:36?","expiresAt":"datetime?"},
-    "indexes": {"expiry":["key","expiresAt"]}
+    "columns": {"userId": "string:36", "recordId": "string:36", "kind": "string:16", "messageId": "string:36?", "expiresAt": "datetime?"},
+    "indexes": {"expiry": ["key", "expiresAt"]}
   },
   "avatar_profiles": {
     "columns": {"userId": "string:36", "fileId": "string:36"},
@@ -199,5 +199,45 @@
   "avatar_locks": {
     "columns": {"userId": "string:36", "token": "string:36"},
     "indexes": {}
+  },
+  "dispatches": {
+    "columns": {"businessId": "string:36", "ownerId": "string:36", "driverId": "string:36", "orderId": "string:36", "stage": "string:36", "feeMinor": "integer", "reason": "string:320?", "name": "string:120", "version": "string:36", "settlement": "string:20?", "paidAt": "datetime?", "cashMinor": "integer?", "earnedAt": "datetime?"},
+    "indexes": {"driver": ["key", "driverId", "stage"], "store": ["key", "businessId", "stage"]}
+  },
+  "item_feedback": {
+    "columns": {"targetId": "string:36", "kind": "string:16", "rating": "integer", "body": "string:700", "reply": "string:500?"},
+    "indexes": {"target": ["key", "kind", "targetId"]}
+  },
+  "feedback_owners": {
+    "columns": {"userId": "string:36", "businessId": "string:36", "purchaseId": "string:36", "targetId": "string:36", "kind": "string:16"},
+    "indexes": {"writer": ["key", "userId", "purchaseId"]}
+  },
+  "returns": {
+    "columns": {"orderId": "string:36", "customerId": "string:36", "ownerId": "string:36", "businessId": "string:36", "reason": "string:700", "decision": "string:500?", "stage": "string:36", "version": "string:36"},
+    "indexes": {"shop": ["key", "businessId", "stage"], "buyer": ["key", "customerId"]}
+  },
+  "stock_watches": {
+    "columns": {"userId": "string:36", "productId": "string:36", "name": "string:120"},
+    "indexes": {"product": ["key", "productId"], "watcher": ["key", "userId"]}
+  },
+  "delivery_slots": {
+    "columns": {"orderId": "string:36", "businessId": "string:36", "deliverAt": "datetime"},
+    "indexes": {"schedule": ["key", "businessId", "deliverAt"]}
+  },
+  "team_notes": {
+    "columns": {"senderId": "string:36", "recipientId": "string:36", "threadId": "string:36", "body": "string:1000", "businessId": "string:36", "topic": "string:120", "recordId": "string:36?"},
+    "indexes": {"thread": ["key", "threadId"], "outbox": ["key", "senderId"], "inbox": ["key", "recipientId"]}
+  },
+  "staff_tasks": {
+    "columns": {"businessId": "string:36", "ownerId": "string:36", "staffId": "string:36", "description": "string:500", "dueAt": "datetime", "status": "string:36", "version": "string:36"},
+    "indexes": {"assignee": ["key", "staffId"], "shop": ["key", "businessId"]}
+  },
+  "privacy_requests": {
+    "columns": {"userId": "string:36", "requestedAt": "datetime", "kind": "string:36", "status": "string:36"},
+    "indexes": {"owner": ["key", "userId"]}
+  },
+  "session_events": {
+    "columns": {"userId": "string:36", "device": "string:150", "provider": "string:40", "started": "datetime"},
+    "indexes": {"user": ["key", "userId"]}
   }
 }

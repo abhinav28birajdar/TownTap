@@ -1,3 +1,4 @@
+import {LockGate,AccountGate,SocialButtons} from '../security';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
@@ -93,6 +94,7 @@ function Authentication({ refresh, initialPath }: { refresh: () => Promise<void>
       <Copy>{path==='Business'?'Create an account, then submit your shop for approval. Staff and delivery partners can accept invitations here.':'Save favourite shops, order products and book local services.'}</Copy>
       <Field label="Name" value={name} onChangeText={setName} maxLength={128} autoComplete="name" />
     </>}
+    {!otpId&&(creating||mode==='sign-in')&&<SocialButtons refresh={refresh} start={creating?path:undefined}/>}
     {otpId ? <><Copy>Enter the code sent to {email.trim()}.</Copy>
       <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />
     </> : <Field label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
@@ -141,7 +143,7 @@ function Verification({ refresh, logout,uid }: { uid:string; refresh: () => Prom
 function AccountSession({ user, logout, refreshAccount }: { user: User; refreshAccount: () => Promise<void>; logout: (all?: boolean) => Promise<void> }) {
   const [query] = useState(() => new QueryClient({ defaultOptions: { queries: { staleTime: 10000, retry: 1 } } }));
   useEffect(() => () => query.clear(), [query]);
-  return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider refreshAccount={refreshAccount}><Marketplace user={user} logout={logout} /></RealtimeProvider></QueryClientProvider>;
+  return <QueryClientProvider client={query}><CatalogCache /><RealtimeProvider refreshAccount={refreshAccount}><AccountGate uid={user.$id} logout={logout}><Marketplace user={user} logout={logout} /></AccountGate></RealtimeProvider></QueryClientProvider>;
 }
 
 function SecondFactor({ refresh, cancel }: { refresh: () => Promise<void>; cancel: () => Promise<void> }) {
@@ -242,7 +244,7 @@ export default function Home() {
   };
   const canvas = useCanvas();
   if (!loading && !challenge && !sessionError && user?.emailVerification) {
-    return <SafeAreaView style={canvas}><AccountSession key={user.$id} user={user} logout={logout} refreshAccount={refreshAccount} /></SafeAreaView>;
+    return <SafeAreaView style={canvas}><LockGate key={user.$id} uid={user.$id} logout={logout}><AccountSession user={user} logout={logout} refreshAccount={refreshAccount} /></LockGate></SafeAreaView>;
   }
   return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">

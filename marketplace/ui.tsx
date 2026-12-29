@@ -33,6 +33,17 @@ export function DisplaySettings({ expanded = false }: {expanded?:boolean} = {}) 
 }
 export type Payload = Record<string, string | number | boolean>;
 
+export function requestMessage(cause:unknown,fallback='Something went wrong. Try again.'){
+  const code=Number((cause as {code?:number})?.code);
+  const message=cause instanceof Error?cause.message:'';
+  if(code===408||code===504||/timed? ?out|timeout/i.test(message))return 'This took too long. Refresh your records before trying again to avoid a duplicate.';
+  if(code===403)return 'Access denied. Check your role or switch to the account that owns this item.';
+  if(code===429)return 'Too many requests. Wait a moment and try again.';
+  if(code>=500)return 'TownTap could not reach the service. Check for saved changes before retrying.';
+  if(/network request failed|failed to fetch/i.test(message))return 'Could not sync. Check your connection and try again.';
+  return message||fallback;
+}
+
 export function useAction() {
   const { dark, t } = usePreferences();
   const query = useQueryClient();
@@ -60,7 +71,7 @@ export function useAction() {
       return result;
     } catch (cause) {
       setFailed(true);
-      setMessage(cause instanceof Error ? cause.message : 'Request failed. Try again.');
+      setMessage(requestMessage(cause));
       return undefined;
     } finally {
       running.current = false;
@@ -147,7 +158,7 @@ export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<
   if (query.isPending) return <Skeleton />;
   return <>
     {query.error ? <View style={styles.field}>
-      <Copy>Could not refresh this list.</Copy>
+      <Copy>{requestMessage(query.error,'Could not refresh this list.')}</Copy>
       <Button secondary label="Retry" onPress={() => { void query.refetch(); }} />
     </View> : null}
     {rows.length ? rows.map(row => <View key={row.$id}>{render(row)}</View>) : !query.error && <View style={{alignItems:'center',paddingVertical:20,paddingHorizontal:12,gap:9}}>

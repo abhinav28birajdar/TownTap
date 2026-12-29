@@ -8,7 +8,7 @@ import { useRows } from './realtime';
 import { client, execute, type Row, type RecordKind } from './backend';
 import { Button, Card, Copy, Rows, styles, Subtitle, useAction } from './ui';
 
-type AlbumKind='logo'|'cover'|'gallery'|'services'|'products'|'document'|'ticket'|'reference'|'proof';
+type AlbumKind='review'|'courierDoc'|'logo'|'cover'|'gallery'|'services'|'products'|'document'|'ticket'|'reference'|'proof';
 type Album = { kind:AlbumKind;recordId:string };
 type Thread = { kind:RecordKind;recordId:string };
 async function authorize(purpose:string,details:Record<string,string>){
@@ -133,7 +133,7 @@ export function Photos({kind,recordId,change=false,label}:{kind:AlbumKind;record
   const proof=kind==='proof'&&change;
   const photos=useRows<Row>('record_photos',[filter,Query.equal('kind',kind)],open&&!proof,filter);
   const a=useAction();
-  const published=['logo','cover','gallery','products','services'].includes(kind);
+  const published=['review','logo','cover','gallery','products','services'].includes(kind);
   return <>
     <Button secondary label={open?'Hide · '+label:label} onPress={()=>show(!open)}/>
     {open&&<>
@@ -143,7 +143,7 @@ export function Photos({kind,recordId,change=false,label}:{kind:AlbumKind;record
           onPress={()=>remove===item.$id?void a.send('removeRecordPhoto',{photoId:item.$id}):ask(item.$id)}/>}
       </View>}/>}
       {change&&(proof?!sent:photos.isSuccess)&&<>
-        <Copy>{published?'Published on your shop. Only upload images you have permission to share.':kind==='ticket'||kind==='document'?'Shared privately with TownTap support.':'Only the buyer and business owner can view this image.'}</Copy>
+        <Copy>{kind==='courierDoc'?'Only you and your business owner can view this document.':published?'Public image. Only upload images you have permission to share.':kind==='ticket'||kind==='document'?'Shared privately with TownTap support.':'Only the buyer and business owner can view this image.'}</Copy>
         <PhotoPicker album={{kind,recordId}} onSaved={()=>{if(proof)done(true);else void photos.refetch();}}/>
       </>}
       {sent&&<Copy>Delivery evidence uploaded.</Copy>}

@@ -20,6 +20,7 @@ export function Availability({business:b}:{business:Business}) {
   const [from,setFrom]=useState(b.breakStart!=null?clock(b.breakStart):'');
   const [to,setTo]=useState(b.breakEnd!=null?clock(b.breakEnd):'');
   const [area,setArea]=useState(b.area??'');
+  const [fee,deliveryFee]=useState(String(b.deliveryFeeMinor??0));
   const [radius,setRadius]=useState(String(b.radius??10));
   const [years,setYears]=useState(String(b.experience??0));
   const [type,setType]=useState(b.businessType??'');
@@ -35,7 +36,7 @@ export function Availability({business:b}:{business:Business}) {
       if (from||to) { values.breakStart=minutes(from); values.breakEnd=minutes(to); }
       return values;
     });
-    if(details)await a.send('storePreferences',{businessId:b.$id,area,businessType:type,experience:Number(years),visit,radius:Number(radius),
+    if(details)await a.send('storePreferences',{businessId:b.$id,area,businessType:type,experience:Number(years),visit,radius:Number(radius),deliveryFeeMinor:Number(fee),
       hours:JSON.stringify(hours),holidays,accepting:online,pickupOnly:pickup,...details},'Business settings saved.');
   };
   return <><Card><Title>Availability</Title><Choice selected={online} choose={()=>setOnline(!online)} label={online?'Accepting requests':'New requests paused'}/>
@@ -53,6 +54,7 @@ export function Availability({business:b}:{business:Business}) {
     <Field label="Business type" value={type} onChangeText={setType} maxLength={64}/>
     <Field label="Years of experience" value={years} onChangeText={setYears} keyboardType="number-pad"/>
     <Field label="City and service area" maxLength={120} value={area} onChangeText={setArea}/>
+    {!pickup&&<Field label="Delivery fee in paise" value={fee} keyboardType="number-pad" onChangeText={deliveryFee}/>}
     <Field label="Coverage in km" value={radius} onChangeText={setRadius} keyboardType="number-pad"/>
     <Strip>{['store','home','both'].map(v=><Choice key={v} selected={visit===v} label={v==='home'?'Home visits':v==='store'?'In store':'Both'} choose={()=>setVisit(v)}/>)}</Strip>
     <Choice selected={pickup} label={pickup?'Pickup only':'Pickup and delivery'} choose={()=>setPickup(!pickup)}/>

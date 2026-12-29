@@ -3,7 +3,7 @@ import * as GPS from 'expo-location';
 import { coordinate, type Point } from './map-model';
 import PinMap from './pin-map';
 import { Button, Copy, Field, styles } from './ui';
-import { View } from 'react-native';
+import { Linking, Platform, View } from 'react-native';
 
 export function Place({value,change,initial}:{value?:Point;change:(p?:Point)=>void;initial?:Point}){
   const [open,setOpen]=useState(!!value);
@@ -19,9 +19,15 @@ export function Place({value,change,initial}:{value?:Point;change:(p?:Point)=>vo
   async function locate(){
     wait(true);
     try {
+      if(Platform.OS==='android'&&!await GPS.hasServicesEnabledAsync()){
+        await GPS.enableNetworkProviderAsync().catch(()=>{});
+      }
       if(!await GPS.hasServicesEnabledAsync())throw new Error('Location is off. Turn it on or choose a point on the map.');
       if(!(await GPS.requestForegroundPermissionsAsync()).granted)throw new Error('Permission denied. You can place a pin manually.');
-      const {coords}=await GPS.getCurrentPositionAsync({accuracy:GPS.Accuracy.High});
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const {coords}=await Promise.race([GPS.getCurrentPositionAsync({accuracy:GPS.Accuracy.High}),
+        new Promise<never>((_,reject)=>{timer=setTimeout(()=>reject(new Error('Location timed out. Move near a window, retry or place a pin.')),18000);})])
+        .finally(()=>clearTimeout(timer));
       const point=coordinate(coords.longitude,coords.latitude);
       if(!point)throw new Error('No valid GPS reading. Choose the point manually.');
       choose(point);setOpen(true);
@@ -33,7 +39,7 @@ export function Place({value,change,initial}:{value?:Point;change:(p?:Point)=>vo
       <Button secondary disabled={working} label={working?'Locating…':'Use my location'} onPress={()=>void locate()}/>
       <Button secondary label={open?'Hide map':'Choose on map'} onPress={()=>setOpen(!open)}/>
     </View>
-    {notice&&<Copy>{notice}</Copy>}
+    {!!notice&&<><Copy>{notice}</Copy>{Platform.OS!=='web'&&<Button secondary label="Open device settings" onPress={()=>void Linking.openSettings().catch(()=>show('Open device settings to check location permission.'))}/>}</>}
     {open&&<>
       <Copy>{value?'Tap to move your pin.':'Pan and zoom, then tap your exact location. The blue marker is only a starting point.'}</Copy>
       <PinMap select={choose} height={245} zoom={value?16:initial?13:4}

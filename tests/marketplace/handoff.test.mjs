@@ -18,6 +18,7 @@ async function fixture(t) {
     businessId: 'shop', role: 'delivery', displayName: 'Rider', userId: 'courier', online: true,
   });
   let pending;
+  let revision=Date.now();
   const faults = [];
   const server = createServer(async (req, res) => {
     const reply = (data, status = 200) => {
@@ -32,6 +33,9 @@ async function fixture(t) {
       const body = JSON.parse(Buffer.concat(parts).toString() || '{}');
       if (pathname === '/v1/account') {
         return reply({ $id: req.headers['x-appwrite-jwt'], labels: [], status: true, emailVerification: true });
+      }
+      if(pathname==='/v1/account/sessions/current'){
+        return reply({$id:'session',userId:req.headers['x-appwrite-jwt'],deviceName:'Phone',provider:'email',$createdAt:'2026-12-12T06:00:00Z'});
       }
       assert.equal(req.headers['x-appwrite-key'], 'fixture');
       if (pathname === '/v1/tablesdb/transactions') {
@@ -56,7 +60,7 @@ async function fixture(t) {
       const key = table + '/' + id;
       const row = db.get(key);
       if (pathId === 'query' || (!pathId && method === 'GET')) {
-        const queries = body.queries ?? [...searchParams.values()];
+        const queries = body.queries ?? [...searchParams].filter(([k])=>k.startsWith('queries')).map(([,value])=>value);
         let matches = [...db].filter(([k]) => k.startsWith(table + '/')).map(([, data]) => data);
         for (const encoded of queries) {
           const query = JSON.parse(encoded);
@@ -78,7 +82,7 @@ async function fixture(t) {
         return reply(row);
       }
       if (method === 'POST' && row) return reply({ code: 409, message: 'Existing row' }, 409);
-      const next = { ...row, $id: id, ...body.data, $permissions: body.permissions ?? row?.$permissions };
+      const next = { ...row, $id: id, ...body.data, $updatedAt:new Date(++revision).toISOString(), $permissions: body.permissions ?? row?.$permissions };
       db.set(key, next);
       return reply(next);
     } catch (err) {
@@ -223,4 +227,234 @@ test('changing the shop pin updates both records and removing it cannot bypass a
   await request('buyer', checkout, 409);
   assert.equal(tables.get('products/bread').stock, 4);
   await request('buyer', { ...checkout, paymentMethod: 'pay_at_store' });
+});
+async function offeredDelivery(t) {
+  const tools = await fixture(t);
+  const { request, tables } = tools;
+  const { $id: recordId } = await request('buyer', { ...checkout, workflows: true });
+  const code = tables.get('handoff_codes/' + recordId).code;
+  for (const stage of ['confirmed', 'preparing', 'ready']) await request('owner', status(recordId, stage));
+  const offer = { action: 'offerDelivery', recordId, driverId: 'courier', feeMinor: 800 };
+  const step = stage => ({ action: 'dispatchStep', recordId, revision:tables.get('dispatches/'+recordId).$updatedAt, stage, reason: 'Unable to collect' });
+  await request('owner', status(recordId, 'out_for_delivery', { deliveryId: 'courier' }), 409);
+  await request('other', offer, 403);
+  const task = await request('owner', offer);
+  assert.equal(task.stage, 'offered');
+  assert.equal(task.deliveryAddress, undefined);
+  assert.deepEqual(task.$permissions.sort(), ['read("user:courier")', 'read("user:owner")']);
+  await request('owner', offer, 409);
+  return { ...tools, recordId, offer, step, code };
+}
+
+test('delivery offers are private, sequenced, revocable and retryable after refusal', async t => {
+  const { request, tables, step, offer, recordId } = await offeredDelivery(t);
+  await request('other', step('accepted'), 403);
+  await request('owner', step('accepted'), 403);
+  await request('courier', step('picked_up'), 409);
+  await request('courier', {...step('accepted'), revision:'stale'}, 409);
+  await request('courier', step('declined'));
+  await request('owner', offer);
+  await request('owner', step('withdrawn'));
+  await request('owner', offer);
+  await request('courier', step('accepted'));
+  await request('courier', step('at_shop'));
+  await request('courier', step('picked_up'));
+  await request('owner', step('withdrawn'), 409);
+  assert.ok(!tables.get('orders/'+recordId).$permissions.includes('read("user:courier")'));
+  await request('courier', step('en_route'));
+  assert.ok(tables.get('orders/'+recordId).$permissions.includes('read("user:courier")'));
+});
+
+test('arrival, handoff code, receipt, settlement, ratings and returns require the right parties', async t => {
+  const { request, tables, step, code, recordId } = await offeredDelivery(t);
+  for(const stage of ['accepted','at_shop','picked_up','en_route'])await request('courier',step(stage));
+  await request('courier', status(recordId, 'completed', {code}), 409);
+  await request('courier', step('arrived'));
+  await request('courier', status(recordId, 'completed', {code:'000000'}), 403);
+  await request('courier', status(recordId, 'completed', {code}));
+  const settlement={ action:'settlement',recordId, get revision(){return tables.get('dispatches/'+recordId).$updatedAt;} };
+  await request('courier',settlement,409);
+  await request('owner',{action:'acknowledgeCash',kind:'orders',recordId});
+  await request('owner',settlement,403);
+  assert.equal((await request('courier',settlement)).settlement,'submitted');
+  await request('courier',settlement,403);
+  assert.ok((await request('owner',settlement)).paidAt);
+  const rate={action:'rateItem',kind:'orders',target:'products',targetId:'bread',recordId,rating:4,body:'Lovely'};
+  await request('other',rate,403);
+  await request('buyer',{...rate,targetId:'unrelated'},403);
+  const rating=await request('buyer',rate);
+  assert.deepEqual(rating.$permissions,['read("any")']);
+  assert.equal(rating.userId,undefined);
+  assert.equal((await request('buyer',{...rate,rating:5})).$id,rating.$id);
+  const privateRating=await request('buyer',{...rate,target:'delivery'});
+  assert.ok(!privateRating.$permissions.includes('read("any")'));
+  assert.equal(privateRating.targetId,'courier');
+  const start={action:'requestReturn',recordId,reason:'Wrong item'};
+  await request('other',start,403);
+  await request('buyer',start);
+  const accept={action:'decideReturn',recordId,get revision(){return tables.get('returns/'+recordId).$updatedAt;},stage:'approved',note:'Bring the item to the shop.'};
+  await request('buyer',accept,403);
+  await request('owner',{...accept,stage:'received'},409);
+  await request('owner',accept);
+  await request('owner',{...accept,stage:'received'});
+  assert.equal(tables.get('returns/'+recordId).stage,'received');
+});
+
+test('profile pause preserves restoration access and prevents new purchases', async t => {
+  const {request,tables}=await fixture(t);
+  const privacy=kind=>({action:'accountRequest',kind});
+  await request('buyer',privacy('restore'),409);
+  await request('buyer',privacy('deactivate'));
+  assert.equal((await request('buyer',{action:'capabilities'})).workflows,true);
+  assert.equal((await request('buyer',{action:'accessState'})).paused,true);
+  await request('buyer',checkout,403);
+  await request('buyer',privacy('restore'));
+  assert.equal((await request('buyer',{action:'accessState'})).paused,false);
+  await request('buyer',privacy('delete'));
+  await request('buyer',privacy('delete'),409);
+  assert.equal([...tables.keys()].filter(k=>k.startsWith('support_tickets/')).length,1);
+});
+
+test('scheduled orders reserve one delivery window and release it on cancellation',async t=>{
+  const { request,tables }=await fixture(t);
+  const business=tables.get('business_private/shop');
+  business.hours=JSON.stringify(Array(7).fill([540,1080]));
+  business.deliveryFeeMinor=500;
+  const day=new Date(Date.now()+2*86400000).toISOString().slice(0,10);
+  const deliverAt=day+'T06:00:00.000Z';
+  const order={...checkout,deliverAt,workflows:true,expectedTotal:16500};
+  await request('buyer',{...order,expectedTotal:16000},409);
+  const first=await request('buyer',order);
+  assert.equal(first.totalMinor,16500);
+  assert.equal(first.deliverAt,deliverAt);
+  const another={...order,requestId:'second'};
+  await request('other',another,409);
+  assert.equal(tables.get('products/bread').stock,2);
+  await request('buyer',status(first.$id,'cancelled'));
+  await request('other',another);
+});
+test('failed delivery returns to stock only once after courier and owner checks',async t=>{
+  const {request,tables,step,recordId}=await offeredDelivery(t);
+  for(const stage of ['accepted','at_shop','picked_up','en_route'])await request('courier',step(stage));
+  await request('courier',{action:'accountRequest',kind:'deactivate'},409);
+  await request('courier',status(recordId,'delivery_failed',{reason:'Customer unavailable'}));
+  assert.equal(tables.get('orders/'+recordId).deliveryStage,'failed');
+  assert.equal(tables.has('handoff_codes/'+recordId),false);
+  await request('owner',status(recordId,'returned'),409);
+  await request('courier',step('returning'));
+  await request('courier',step('back_at_shop'));
+  await request('owner',status(recordId,'returned'));
+  await request('owner',status(recordId,'returned'),403);
+  assert.equal(tables.get('products/bread').stock,4);
+  assert.equal(tables.get('dispatches/'+recordId).stage,'returned');
+});
+
+test('cash refund transfer cannot be self-confirmed or repeated',async t=>{
+  const {request,tables}=await fixture(t);
+  const {$id:recordId}=await request('buyer',{...checkout,paymentMethod:'pay_at_store',deliveryAddress:''});
+  const code=tables.get('handoff_codes/'+recordId).code;
+  for(const stage of ['confirmed','preparing','ready','completed'])await request('owner',status(recordId,stage,{code}));
+  const ref={kind:'orders',recordId};
+  await request('owner',{...ref,action:'acknowledgeCash'});
+  const refund=await request('buyer',{...ref,action:'requestRefund',reason:'Incorrect item'});
+  const refundId=refund.$id;
+  const transfer={action:'refundTransfer',refundId};
+  await request('owner',transfer,409);
+  await request('owner',{action:'decideRefund',refundId,status:'approved',note:'Bring your receipt.'});
+  await request('buyer',transfer,403);
+  assert.ok((await request('owner',transfer)).repaidAt);
+  await request('owner',transfer,403);
+  await request('other',transfer,403);
+  assert.ok((await request('buyer',transfer)).receivedAt);
+  await request('buyer',transfer,409);
+});
+
+test('storefront questions and replies stay private and respect either party blocking contact',async t=>{
+  const {request,tables}=await fixture(t);
+  const ask={action:'teamNote',requestId:'question',businessId:'shop',body:'Are you open tomorrow?'};
+  const first=await request('buyer',ask);
+  assert.deepEqual(first.$permissions.sort(),['read("user:buyer")','read("user:owner")']);
+  assert.equal((await request('buyer',ask)).$id,first.$id);
+  const reply={action:'teamNote',requestId:'reply',replyId:first.$id,body:'Yes'};
+  await request('other',reply,403);
+  const response=await request('owner',reply);
+  assert.equal(response.threadId,first.threadId);
+  assert.equal(response.recipientId,'buyer');
+  tables.set('account_blocks/'+stableId('owner','buyer'),{userId:'owner',peerId:'buyer'});
+  await request('buyer',{...ask,requestId:'blocked'},403);
+  await request('owner',{...reply,requestId:'notallowed'},403);
+});
+
+test('staff schedule, assigned task, role change and completion use current membership',async t=>{
+  const {request,tables}=await fixture(t);
+  const key=stableId('shop','worker');
+  const member={$id:key,businessId:'shop',userId:'worker',role:'staff',$updatedAt:new Date().toISOString()};
+  tables.set('business_members/'+key,member);
+  const schedule={action:'staffSchedule',recordId:key,revision:member.$updatedAt,displayName:'Aditi',workDays:'12345',startMinute:540,endMinute:1080};
+  await request('other',schedule,403);
+  await request('owner',schedule);
+  const assign={action:'assignWork',requestId:'task',recordId:key,description:'Prepare pickup',dueAt:new Date(Date.now()+86400000).toISOString()};
+  await request('other',assign,403);
+  const task=await request('owner',assign);
+  const finish={action:'finishWork',recordId:task.$id,revision:task.$updatedAt};
+  await request('other',finish,403);
+  const started=await request('worker',finish);
+  assert.equal(started.status,'started');
+  await request('worker',finish,409);
+  const complete=await request('worker',{...finish,revision:started.$updatedAt});
+  assert.equal(complete.status,'completed');
+  await request('worker',{...finish,revision:complete.$updatedAt},403);
+});
+
+test('restock subscriptions notify the subscriber and preserve a single inventory adjustment on replay',async t=>{
+  const {request,tables}=await fixture(t);
+  tables.get('products/bread').stock=0;
+  const watch={action:'stockWatch',productId:'bread'};
+  assert.equal((await request('buyer',watch)).enabled,true);
+  const restock={action:'restock',offeringId:'bread',quantity:4,reason:'Delivery',requestId:'restock'};
+  await request('owner',restock);
+  await request('owner',restock);
+  assert.equal(tables.get('products/bread').stock,4);
+  assert.equal([...tables.keys()].filter(k=>k.startsWith('stock_watches/')).length,0);
+  assert.equal([...tables.values()].filter(row=>row.userId==='buyer'&&/back in stock/.test(row.body)).length,1);
+  await request('buyer',watch,409);
+});
+
+test('one sign-in event per session creates one private security notice',async t=>{
+  const {request,tables}=await fixture(t);
+  for(let n=0;n<2;n++)await request('buyer',{action:'recordLogin'});
+  const events=[...tables].filter(([key])=>key.startsWith('session_events/'));
+  assert.equal(events.length,1);
+  assert.equal(events[0][1].provider,'email');
+  assert.deepEqual(events[0][1].$permissions,['read("user:buyer")']);
+  assert.equal([...tables.values()].filter(row=>row.userId==='buyer'&&/Security/.test(row.body)).length,1);
+});
+
+test('courier evidence is required, only owners review it and changed identities need a fresh decision',async t=>{
+  const {request,tables}=await fixture(t);
+  const recordId=stableId('shop','courier');
+  const key='business_members/'+recordId;
+  Object.assign(tables.get(key),{vehicle:'Bike',vehicleNumber:'MH-01', $updatedAt:'2026-12-12T06:00:00Z'});
+  const command=(status)=>({action:'verifyCourier',status,recordId,revision:tables.get(key).$updatedAt,note:'Checked'});
+  await request('courier',command('pending'),400);
+  tables.set('record_photos/photo',{kind:'courierDoc',recordId});
+  await request('courier',command('pending'));
+  await request('courier',command('approved'),403);
+  await request('other',command('approved'),403);
+  await request('owner',command('approved'));
+  const profile={action:'memberProfile',recordId,revision:tables.get(key).$updatedAt,displayName:'Rider',online:true,
+    vehicle:'Scooter',vehicleNumber:'MH-02',availability:'Weekdays'};
+  await request('courier',profile);
+  assert.equal(tables.get(key).verification,'pending');
+});
+
+test('shop closure is owner-only, stops checkout and does not duplicate the support ticket',async t=>{
+  const {request,tables}=await fixture(t);
+  const close={action:'accountRequest',kind:'close_shop',businessId:'shop'};
+  await request('other',close,403);
+  await request('owner',close);
+  await request('owner',close);
+  assert.equal(tables.get('businesses/shop').accepting,false);
+  assert.equal([...tables.keys()].filter(k=>k.startsWith('support_tickets/')).length,1);
+  await request('buyer',checkout,409);
 });

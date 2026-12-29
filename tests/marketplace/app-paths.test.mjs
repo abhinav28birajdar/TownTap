@@ -100,7 +100,7 @@ function teamContext(action,uid='member',role='staff'){
 
 test('member profile cannot set roles, schedule or delivery details and checks the revision',async()=>{
   const context=teamContext('memberProfile');
-  assert.deepEqual(await tools(context),{displayName:'Aditi',availability:'weekdays',online:true,vehicle:null});
+  assert.deepEqual(await tools(context),{displayName:'Aditi',availability:'weekdays',online:true,bio:'',vehicleNumber:null,vehicle:null});
   await assert.rejects(tools(teamContext('memberProfile','other')),{code:403});
   context.input.revision='outdated';
   await assert.rejects(tools(context),{code:409});

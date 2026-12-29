@@ -1,3 +1,5 @@
+import {DirectMessage,linesOf} from './purchase';
+import {DeliveryWindows,Professionals,Provider} from './options';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Coupons, ListingDetails, Ratings, ReviewItem, Slots, type Coupon } from './commerce';
 import { coordinate, type Point } from './map-model';
@@ -64,15 +66,19 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   const remaining = hold ? Math.max(0, Math.ceil((Date.parse(hold.expiresAt) - now) / 1000)) : 0;
   const [quantity, setQuantity] = useState('1');
   const [address, setAddress] = useState('');
+  const [deliverAt,reserve]=useState('');
+  const [staffKey,assign]=useState('');
+  const [failed,markFailed]=useState(false);
   const [pin, setPin] = useState<Point>();
   const shop=coordinate(business.longitude,business.latitude);
   const km=pin && shop?distanceKm(business,{latitude:pin[1],longitude:pin[0]}):undefined;
-  const destination=():Payload=>({...features.data?.handoff&&{verifyHandoff:true},...delivery && pin && features.data?.mapPins ? {deliveryLatitude:pin[1],deliveryLongitude:pin[0]} : {}});
+  const destination=():Payload=>({...features.data?.workflows&&{workflows:true},...delivery&&deliverAt&&{deliverAt},...features.data?.handoff&&{verifyHandoff:true},...delivery && pin && features.data?.mapPins ? {deliveryLatitude:pin[1],deliveryLongitude:pin[0]} : {}});
   const [visit,setVisit]=useState(business.visit==='home'?'home':'store');
   const [offers,toggleOffers]=useState(false);
   const subtotal=cart?.reduce((sum,line)=>sum+line.quantity*line.offering.priceMinor,0)??0;
   const discount=coupon && coupon.enabled && coupon.businessId===business.$id && subtotal>=coupon.minimumMinor && coupon.discountMinor>0 && coupon.discountMinor<subtotal && Date.parse(coupon.expiresAt)>Date.now()?coupon.discountMinor:0;
   const [delivery, setDelivery] = useState(false);
+  const fee=delivery?(business.deliveryFeeMinor??0):0;
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const action = useAction();
   const service = kind === 'services';
@@ -84,7 +90,7 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     scheduleError = cause instanceof Error ? cause.message : 'Check the date and time.';
   }
   const features = useQuery({ queryKey: ['capabilities'], staleTime: 300000,
-    queryFn: () => execute<{ contract: number; addressSearch: boolean; mapPins?:boolean; handoff?:boolean }>('capabilities'), retry: false });
+    queryFn: () => execute<{ contract: number; workflows?:boolean; addressSearch: boolean; mapPins?:boolean; handoff?:boolean }>('capabilities'), retry: false });
   const schedule = useRow<Row & { version: string }>('availability', offering.businessId, service);
   const connection = useConnection();
   const availability = useQuery({
@@ -93,11 +99,12 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     queryFn: () => execute<{ available: boolean }>('availability', { serviceId: offering.$id, startAt: requested }),
   });
   const submit = async () => {
+    markFailed(false);
     const record = await action.run(async (): Promise<{ action: string; input: Payload }> => {
       if (service) {
         if (!offering.durationMinutes) throw new Error('Service duration unavailable. Return to the business to refresh.');
         return { action: hold ? 'book' : 'holdBooking', input: {
-          ...(hold ? { holdId: hold.$id, visit, address, instructions } : {}),
+          ...(hold ? { holdId: hold.$id, visit, address, instructions,...(staffKey?{staffKey}:{}),...(visit==='home'&&pin?{deliveryLatitude:pin[1],deliveryLongitude:pin[0]}:{}) } : {}),
           serviceId: offering.$id, expectedPrice: offering.priceMinor,
           expectedDuration: offering.durationMinutes, startAt: appointmentTime(date, time),
         } };
@@ -105,11 +112,11 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
       if (cart && coupon && (!discount || Date.parse(coupon.expiresAt)<=Date.now())) throw new Error('Remove the expired or invalid coupon to continue.');
       if (cart) return { action: 'order', input: {
         instructions: instructions.trim(), items: JSON.stringify(cart.map(line => ({ productId: line.offering.$id, quantity: line.quantity }))),
-        expectedTotal: subtotal-discount, ...(coupon && discount ? {coupon:coupon.code}:{}),
+        expectedTotal: subtotal-discount+fee, ...(coupon && discount ? {coupon:coupon.code}:{}),
         paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(), ...destination(),
       } };
       if (!/^\d+$/.test(quantity) || Number(quantity) < 1) throw new Error('Enter a whole quantity greater than zero.');
-      return { action: 'order', input: { productId: offering.$id, quantity: Number(quantity), expectedTotal: offering.priceMinor * Number(quantity), instructions, paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(), ...destination() } };
+      return { action: 'order', input: { productId: offering.$id, quantity: Number(quantity), expectedTotal: offering.priceMinor * Number(quantity)+fee, instructions, paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(), ...destination() } };
     });
     if (!record) return;
     const result = await action.send<MarketRecord>(record.action, record.input);
@@ -117,29 +124,32 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
       setNow(Date.now());
       setHold(result as unknown as { $id: string; expiresAt: string; startAt: string });
     } else if (result) completed(result);
-    else if (service && !hold) void availability.refetch();
+    else { markFailed(true); if(service&&!hold)void availability.refetch(); }
   };
   return <Card>
     <Title>{cart ? 'Review order' : offering.name}</Title>
     {cart ? <>{cart.map(line => <Copy key={line.offering.$id}>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>)}
-      {discount>0 && <Copy>Discount · −{price(discount)}</Copy>}<Subtitle>Total {price(subtotal-discount)}</Subtitle>
+      {discount>0 && <Copy>Discount · −{price(discount)}</Copy>}<Copy>Items · {price(subtotal)}</Copy><Copy>{delivery?'Delivery':'Pickup'} · {price(fee)}</Copy>
+      <Subtitle>Total {price(subtotal-discount+fee)}</Subtitle>
       <Button secondary label={coupon?'Remove coupon':offers?'Hide offers':'Apply coupon'} onPress={()=>{setCoupon(undefined);toggleOffers(!coupon&&!offers);}}/>
       {coupon&&!discount ? <Copy>Coupon not applicable. Remove it or change your cart.</Copy> : null}
       {offers&&<Coupons businessId={business.$id} choose={item=>{setCoupon(item);toggleOffers(false);}}/>}</>
       : <Copy>{price(offering.priceMinor)} {service ? '· Cash on service' : 'each'}</Copy>}
     {service ? <>
+      <Provider business={business}/>
       <Copy>{offering.durationMinutes} min · Asia/Kolkata · Pay after service</Copy>
       {hold ? <>
         <Subtitle>{date} · {time} IST</Subtitle>
         <Copy>{remaining ? 'Held for ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0') : 'This hold expired. Select another time.'}</Copy>
         <Button label="Choose another time" secondary disabled={action.busy} onPress={() => void (async () => {
-          if (!remaining || await action.send('releaseHold', { holdId: hold.$id }, '')) { setHold(undefined); setTime(''); }
+          if (!remaining || await action.send('releaseHold', { holdId: hold.$id }, '')) { setHold(undefined); setTime('');assign(''); }
         })()} />
       </> : <ScheduleFields date={date} time={time} setDate={setDate} setTime={setTime} />}
       {!hold && features.data?.contract===2 && <Slots day={date} version={schedule.data?.version} time={time} choose={setTime} serviceId={offering.$id}/>}
+      {hold&&features.data?.workflows&&<Professionals serviceId={offering.$id} startAt={hold.startAt} selected={staffKey} select={assign}/>}
       {business.visit==='both' && <Strip>{['store','home'].map(type=><Choice key={type} label={type==='store'?'At business':'Home visit'} selected={visit===type} choose={()=>setVisit(type)}/>)}</Strip>}
-      {visit==='home'&&<><Field label="Visit address" value={address} onChangeText={setAddress} multiline maxLength={500}/>
-        {userId && <Addresses uid={userId} choose={setAddress}/>}</>}
+      {visit==='home'&&<><Field label="Visit address" value={address} onChangeText={v=>{setAddress(v);setPin(undefined)}} multiline maxLength={500}/>
+        {userId && <Addresses uid={userId} choose={(v,p)=>{setAddress(v);setPin(p)}}/>}{features.data?.workflows&&<><Place initial={shop} value={pin} change={setPin}/>{!!business.radius&&<Copy>{km==null?"Pin your address to check service coverage.":km<=business.radius?"Inside the service area":"Outside the service area"}</Copy>}</>}</>}
       <Field label="Service requirements" multiline maxLength={320} value={instructions} onChangeText={setInstructions}/>
       <Copy>Cancel free while pending or before a confirmed visit starts. The business must confirm your request.</Copy>
     </> : <>
@@ -152,6 +162,8 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
         <Button label="Cash on delivery" disabled={business.pickupOnly} secondary={!delivery} onPress={() => setDelivery(true)} />
       </View>
       {delivery && <>
+        {features.data?.workflows&&<DeliveryWindows businessId={business.$id} selected={deliverAt} select={reserve}/>}
+        {features.data?.workflows&&!!business.radius&&!shop&&<Copy>Delivery unavailable until the business adds a location. Choose pickup.</Copy>}
         <Field label="Delivery address" value={address} onChangeText={value => { setAddress(value); setPin(undefined); setSuggestions([]); }} multiline maxLength={500} />
         {userId && <Addresses uid={userId} choose={(address,selected)=>{setAddress(address);setPin(selected);}}/>}
         {features.data?.mapPins && <>
@@ -172,9 +184,11 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
       ? <Button label="Retry availability check" secondary onPress={() => void availability.refetch()} />
       : <Copy>{availability.isFetching ? 'Checking availability…'
         : availability.data?.available ? 'Time is available' : 'Time already reserved. Try the next quarter hour.'}</Copy> : null}
+    {action.busy&&<Copy>{service?'Checking your appointment…':'Processing your order…'}</Copy>}
+    {failed&&<Subtitle>{service?'Booking unsuccessful':'Order unsuccessful'}</Subtitle>}
     {action.feedback}
-    <Button label={service ? hold ? 'Request booking' : 'Hold time for 5 minutes' : 'Place order'}
-      disabled={features.data?.contract !== 2 || business.accepting===false || Boolean(coupon&&!discount) || (service&&visit==='home'&&address.trim().length<4) || action.busy || connection === 'offline' || (service ? hold ? !remaining : !requested || availability.isFetching || availability.isError || !availability.data?.available : delivery && (!address.trim() || Boolean(features.data?.mapPins && shop && business.radius && (km==null||km>business.radius))))}
+    <Button label={service ? hold ? 'Request booking' : 'Hold time for 5 minutes' : failed?'Retry order':'Place order'}
+      disabled={delivery&&deliverAt==='pending'||!!(features.data?.workflows&&business.radius&&(delivery||service&&hold&&visit==='home')&&(km==null||km>business.radius))||features.data?.contract !== 2 || business.accepting===false || Boolean(coupon&&!discount) || (service&&visit==='home'&&address.trim().length<4) || action.busy || connection === 'offline' || (service ? hold ? !remaining : !requested || availability.isFetching || availability.isError || !availability.data?.available : delivery && (!address.trim() || Boolean(features.data?.mapPins && shop && business.radius && (km==null||km>business.radius))))}
       onPress={() => void submit()} />
     <Button label="Back to business" secondary disabled={action.busy} onPress={() => {
       if (hold && remaining) void action.send('releaseHold', { holdId: hold.$id }, '').then(ok => { if (ok) close(); });
@@ -183,8 +197,9 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   </Card>;
 }
 
-export function BusinessDetail({ business, initialTab, back, openRecord, signIn, userId, initialServiceId, onCheckout }: {
+export function BusinessDetail({ business, previous, initialTab, back, openRecord, signIn, userId, initialServiceId, onCheckout }: {
   onCheckout?: () => void;
+  previous?:MarketRecord;
   initialServiceId?:string;
   initialTab?:string;
   userId?: string; signIn?: () => void;
@@ -201,6 +216,7 @@ export function BusinessDetail({ business, initialTab, back, openRecord, signIn,
   const products = useRows<Offering>('products', filters, true, idFilter);
   const reviews = useRows<Review>('reviews', [idFilter], true, idFilter);
   const [selectedId, setSelectedId] = useState<string | undefined>(initialServiceId);
+  const [repeat,offerRepeat]=useState(previous);
   const [cart, setCart] = useState<CartLine[]>([]);
   const storage = userId ? [catalogKey(), 'cart', userId, business.$id].join('|') : '';
   const [restored, setRestored] = useState('');
@@ -232,7 +248,8 @@ export function BusinessDetail({ business, initialTab, back, openRecord, signIn,
   }
   const favorite = useAction();
   const catalog = new Map(products.data?.pages.flatMap(page => page.rows.map(item => [item.$id, item] as const)));
-  const missing = cart.map(line=>line.offering.$id).filter(id=>!catalog.has(id)).sort();
+  const againLines=repeat?linesOf(repeat):[];
+  const missing = [...new Set([...againLines.map(line=>line.productId),...cart.map(line=>line.offering.$id)])].filter(id=>!catalog.has(id)).sort();
   // A cart restored on another page still needs current prices and inventory.
   const extra = useRows<Offering>('products', missing.length ? [...filters, Query.equal('$id',missing)] : [],
     missing.length>0 && !products.isPending, idFilter);
@@ -277,6 +294,12 @@ export function BusinessDetail({ business, initialTab, back, openRecord, signIn,
         <Badge icon="storefront-outline" size={53}/>
         <View style={{flex:1,gap:5}}>
           <Title>{current.name}</Title>
+      {!signIn&&<DirectMessage businessId={current.$id} label="Contact business"/>}
+      {repeat&&<Card><Subtitle>Reorder at current prices</Subtitle>
+        {againLines.map(l=>{const p=catalog.get(l.productId);return <Copy key={l.productId}>{l.quantity} × {l.name} · {p&&p.stock!>=l.quantity?price(p.priceMinor*l.quantity):'Unavailable'}</Copy>})}
+        <Button label={cart.length?'Replace cart with this order':'Add previous order to cart'} disabled={!againLines.length||restored!==storage||againLines.some(l=>(catalog.get(l.productId)?.stock??0)<l.quantity)}
+          onPress={()=>{setCart(againLines.map(l=>({offering:catalog.get(l.productId)!,quantity:l.quantity})));offerRepeat(undefined);setCheckout(true)}}/>
+        <Button label="Keep shopping" secondary onPress={()=>offerRepeat(undefined)}/></Card>}
           {!!current.area && <Text style={{color:palette.note,fontSize:15}}>{current.area}</Text>}
         </View>
       </View>
@@ -292,14 +315,15 @@ export function BusinessDetail({ business, initialTab, back, openRecord, signIn,
     {currentTab==='Services'&&<>
     <Rows query={services} empty="No bookable services." render={offering => <Card>
       <Subtitle>{offering.name}</Subtitle><Copy>{price(offering.priceMinor)} · {offering.durationMinutes} min</Copy>
-      <ListingDetails item={offering} service guest={Boolean(signIn)}/>
+      <ListingDetails item={offering} service all={services.data?.pages.flatMap(p=>p.rows)??[]} select={o=>{if(signIn)signIn();else if(available){setSelectedId(o.$id);onCheckout?.()}}} guest={Boolean(signIn)}/>
       <Button disabled={!available} label={signIn ? 'Sign in to book' : 'Book service'} onPress={signIn ?? (() => { setSelectedId(offering.$id); onCheckout?.(); })} />
     </Card>} />
     </>}
     {currentTab==='Products'&&<>
+      {!signIn&&!cart.length&&!repeat&&<Copy>Your cart is empty. Add a product to get started.</Copy>}
     <Rows query={products} empty="No products listed." render={offering => <Card>
       <Subtitle>{offering.name}</Subtitle><Copy>{price(offering.priceMinor)} · {offering.stock} in stock</Copy>
-      <ListingDetails item={offering} guest={Boolean(signIn)}/>
+      <ListingDetails item={offering} all={[...catalog.values()]} select={o=>{if(signIn)signIn();else if(available&&restored===storage&&(cart.length<12||cart.some(l=>l.offering.$id===o.$id)))changeQuantity(o,1)}} guest={Boolean(signIn)}/>
       <Button label={signIn ? 'Sign in to buy' : 'Add to cart'} disabled={!available || restored !== storage || !offering.stock || (cart.find(line=>line.offering.$id===offering.$id)?.quantity??0)>=Math.min(offering.stock??0,100) || (!cart.some(line => line.offering.$id === offering.$id) && cart.length >= 12)}
         onPress={signIn ?? (() => changeQuantity(offering, 1))} />
     </Card>} />

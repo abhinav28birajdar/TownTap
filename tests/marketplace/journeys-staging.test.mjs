@@ -111,7 +111,7 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   assert.ok(Number.isFinite(shop.latitude) && Number.isFinite(shop.longitude),
     'Pin the dedicated staging storefront before testing delivery coverage.');
   const bids = ['customer', 'other'].map(role => ({ role, args: { requestId: randomUUID(), productId,
-    quantity: 1, expectedTotal: product.priceMinor, paymentMethod: 'cash_on_delivery',
+    quantity: 1, expectedTotal: product.priceMinor+(shop.deliveryFeeMinor??0), workflows:true, paymentMethod: 'cash_on_delivery',
     deliveryAddress: 'Isolated staging handoff', verifyHandoff: true,
     deliveryLatitude: shop.latitude, deliveryLongitude: shop.longitude } }));
   const outcomes = await Promise.all(bids.map(bid => actor(bid.role).invoke('order', bid.args, [200,409])));
@@ -127,10 +127,22 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const sellerClient = actor('owner');
   const transition = status => sellerClient.invoke('changeStatus', { ...ref, status, deliveryId: courier.$id });
   await observe(role, 'orders', order.$id, 'confirmed', () => transition('confirmed'));
-  for (const status of ['preparing', 'ready', 'out_for_delivery']) await transition(status);
+  for (const status of ['preparing', 'ready']) await transition(status);
   const driver = actor('driver');
   const outsider = actor(bids[1 - i].role);
   const denied = error => [401, 403, 404].includes(error.code);
+  const offer={recordId:order.$id,driverId:courier.$id,feeMinor:500};
+  await sellerClient.invoke('offerDelivery',offer);
+  for(const peer of [buyer,outsider])await assert.rejects(peer.get('dispatches',order.$id),denied);
+  await assert.rejects(driver.get('orders',order.$id),denied);
+  for(const stage of ['accepted','at_shop','picked_up','en_route','arrived']){
+    const task=await driver.get('dispatches',order.$id);
+    assert.ok(!task.deliveryAddress && !task.customerId);
+    const args={recordId:order.$id,revision:task.$updatedAt,stage};
+    await outsider.invoke('dispatchStep',args,[403]);
+    await driver.invoke('dispatchStep',args);
+  }
+  assert.equal((await buyer.get('orders',order.$id)).deliveryStage,'arrived');
   const { code } = await buyer.get('handoff_codes', order.$id);
   assert.ok(typeof code === 'string' && /^[1-9]\d{5}$/.test(code), 'Buyer handoff code missing.');
   for (const peer of [sellerClient, driver, outsider]) {
@@ -154,6 +166,14 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const receipt = (await sellerClient.invoke('acknowledgeCash', ref)).row;
   assert.equal(receipt.cashReceivedBy, seller.$id);
   assert.equal((await sellerClient.invoke('acknowledgeCash', ref)).row.cashReceivedAt, receipt.cashReceivedAt);
+  for(const peer of [driver,sellerClient]){
+    const task=await peer.get('dispatches',order.$id);
+    await peer.invoke('settlement',{recordId:order.$id,revision:task.$updatedAt});
+  }
+  assert.equal((await driver.get('dispatches',order.$id)).settlement,'settled');
+  const {row:rating}=await buyer.invoke('rateItem',{...ref,target:'delivery',rating:4,body:'Private handoff feedback'});
+  await assert.rejects(outsider.get('item_feedback',rating.$id),denied);
+  assert.equal((await driver.get('item_feedback',rating.$id)).rating,4);
   const review = { ...ref, rating: 4, body: 'Isolated workflow verification' };
   await buyer.invoke('review', review);
   await buyer.invoke('review', review, [409]);

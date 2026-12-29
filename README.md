@@ -20,6 +20,10 @@ Choose **Shop & book** to start as a customer or **Run a business** to open the 
 
 ![TownTap in dark mode showing the customer home, business dashboard and account settings](showcase/towntap-dark.png)
 
+### Delivery and returns
+
+![TownTap build 20 showing a courier offer, a shop return and cash settlement](showcase/towntap-workflow.png)
+
 These phone mockups use screenshots from TownTap running in Expo Web at 390 × 844 with sample accounts and shops. Map tiles by [OpenFreeMap](https://openfreemap.org/), design and data from [OpenMapTiles](https://openmaptiles.org/) and [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
 
 ## Android installation
@@ -32,7 +36,22 @@ The current preview uses email codes and in-app updates. Device push and passwor
 
 TownTap supports cash on service, pay at store and cash on delivery. A refund approval records the decision. The business and customer arrange the cash return directly.
 
+## Workspaces in build 20
+
+| Who | Available with the matching Appwrite deployment |
+| --- | --- |
+| Customers | Ask a shop a question, compare variants, subscribe to restock alerts, choose service staff, reserve delivery windows and review individual purchases. |
+| Business owners | Configure delivery fees and weekly availability, assign tasks, review courier documents, offer deliveries and track returns. |
+| Staff | See scheduled work, update assigned tasks and message the customer during an active assignment. |
+| Couriers | Accept or decline a request, navigate to pickup, confirm arrival and handoff, return failed deliveries and review earnings. |
+
+Cash receipts, courier settlements and refund confirmations record offline exchanges. TownTap does not move funds. Private delivery ratings are visible to the buyer, courier and business owner. Product and service reviews and their attached photos are public.
+
+The optional biometric lock is local to the device. Enroll a fingerprint or face in the device settings before enabling it in **Profile → Security**. Sign-in history needs the new function. Google and Apple buttons appear only for providers listed in `EXPO_PUBLIC_SOCIAL_PROVIDERS` after the matching Appwrite provider and callback setup. Test each enabled provider on the installed app.
+
 ## Running the marketplace
+
+Develop, build and release from [`master`](https://github.com/abhinav28birajdar/TownTap/tree/master). The [`main`](https://github.com/abhinav28birajdar/TownTap/tree/main) branch stores a source snapshot. It has no separate release process.
 
 The active Expo Router entry points live in `marketplace/routes`. Use Node 22.18+ with the lockfiles, run `npm ci` and `npm run appwrite:install`, then start the web app with `npm run web`. The mobile app uses a custom development build. Use `npm run android` on an Android development machine or `npm run ios` on macOS with Xcode.
 
@@ -41,6 +60,8 @@ Set the public endpoint and project ID from `.env.example` for an authorized dev
 Discovery groups public services, products and ratings by shop. Category and latitude narrow the server query. Search, opening hours, price and rating filters apply to loaded pages. Load more shops to extend the results. The schedule follows the booking API’s Asia/Kolkata calendar.
 
 ## Backend requirements
+
+Build 20 is an internal preview. The new function advertises its features through the `workflows` capability. Connected to an earlier deployment, the app continues to use the existing purchase and delivery flows.
 
 Use the matching `appwrite/schema.json` and `marketplace-api` function for delivery conversations, handoff codes, team availability and photo attachments. Verify the schema changes, file permissions and function together on isolated staging before upgrading the permanent project.
 

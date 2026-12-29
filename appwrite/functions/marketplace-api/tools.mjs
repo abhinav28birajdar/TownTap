@@ -165,12 +165,15 @@ export async function tools(ctx) {
         data.afterMinutes=integer(input.afterMinutes,'Cleanup',0,90);
         await touchAvailability(row.businessId,tx);
       }
+      if(input.groupLabel!==undefined)Object.assign(data,ctx.listingExtras(input));
+      requireValue(!row.removed,'Listing removed.',409);
       return update(input.kind,row.$id,data,tx);
     });
     case 'storePreferences': return transaction(async tx => {
       const access = await businessAccess(input.businessId,tx);
       manage(access);
       const data=businessPreferences(input);
+      if(input.deliveryFeeMinor!==undefined)data.deliveryFeeMinor=integer(input.deliveryFeeMinor,'Delivery fee',0,1000000);
       const key=access.business.$id;
       await update('business_private',key,{...data,...(input.contact!==undefined?{contact:text(input.contact,'contact',120,0)}:{})},tx);
       await touchAvailability(key,tx);
@@ -189,7 +192,17 @@ export async function tools(ctx) {
       }
       owns(row);
       const data={displayName:text(input.displayName,'Team name',80),availability:text(input.availability,'Availability',320,0),
-        online:input.online===true,vehicle:row.role==='delivery'?text(input.vehicle,'Vehicle',80,0):null};
+        online:input.online===true,bio:text(input.bio??'','Profile',320,0),
+        vehicleNumber:row.role==='delivery'?text(input.vehicleNumber??'','Vehicle registration',30,0):null,vehicle:row.role==='delivery'?text(input.vehicle,'Vehicle',80,0):null};
+      if(row.role==='delivery'&&['approved','pending'].includes(row.verification)){
+        const changed=['vehicle','vehicleNumber','displayName'].some(field=>(data[field]??'')!==(row[field]??''));
+        if(changed){
+          requireValue(row.verification!=='pending','Wait for the document decision before changing your identity.',409);
+          data.verification='pending';
+          data.decision='';
+          await notification(access.business.ownerId,row.businessId,'Courier identity changed. Review the new details.',tx);
+        }
+      }
       return update('business_members',row.$id,data,tx);
     });
     case 'leaveBusiness':
@@ -215,13 +228,25 @@ export async function tools(ctx) {
       const shift=await optional('active_shifts',stableId('shift',row.userId),tx);
       requireValue(shift?.businessId!==row.businessId,'End the active shift before changing roles.',409);
       for(const [kind,field,statuses] of [
-        ['bookings','staffId',['confirmed','in_progress']],
+        ['bookings','staffId',['pending','confirmed','in_progress']],
         ['orders','staffId',['confirmed','preparing','ready']],
         ['orders','deliveryId',['out_for_delivery']]
       ]){
         const active=await db.listRows({databaseId,tableId:kind,transactionId:tx,total:false,
           queries:[Query.equal('businessId',row.businessId),Query.equal(field,row.userId),Query.equal('status',statuses),Query.limit(1),Query.select(['$id'])]});
         requireValue(!active.rows.length,'Finish or reassign active work first.',409);
+      }
+      if(row.role==='staff'){
+        const active=await db.listRows({databaseId,tableId:'staff_tasks',transactionId:tx,total:false,queries:[
+          Query.equal('staffId',row.userId),Query.equal('businessId',row.businessId),
+          Query.equal('status',['assigned','started']),Query.limit(1)]});
+        requireValue(!active.rows.length,'Finish assigned tasks before changing roles.',409);
+      }
+      if(row.role==='delivery'){
+        const pending=await db.listRows({databaseId,tableId:'dispatches',transactionId:tx,total:false,queries:[
+          Query.equal('driverId',row.userId),Query.equal('businessId',row.businessId),
+          Query.equal('stage',['offered','accepted','at_shop','picked_up','en_route','arrived','failed','returning']),Query.limit(1)]});
+        requireValue(!pending.rows.length,'Finish active deliveries before changing roles.',409);
       }
       await audit(row.$id,tx,row.role+' to '+input.role);
       await notification(leaving?access.business.ownerId:row.userId,row.businessId,leaving?'A team member left your business.':'Your access to '+access.business.name+' has changed.',tx);

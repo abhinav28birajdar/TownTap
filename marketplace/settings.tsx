@@ -32,6 +32,7 @@ export function Settings({go}:{go:(name:string)=>void}){
     </Card>
     <Card>
       <Line icon="information-circle-outline" label="About TownTap" hint="Help, policies, updates and licences" onPress={()=>go('Help')}/>
+      <Line icon="star-outline" label="Rate TownTap" hint="Send a private rating to the TownTap team" onPress={()=>go('Rate TownTap')}/>
       <Line icon="share-outline" label="Share TownTap" onPress={()=>void Share.share({message:'TownTap · https://github.com/abhinav28birajdar/TownTap'}).catch(()=>set('Sharing is unavailable on this device.'))}/>
     </Card>
   </>;
@@ -101,10 +102,19 @@ export function RecoveryCodes(){
   </Card>;
 }
 export function LinkedAccounts(){
+  const a=useAction();
+  const [removing,ask]=useState('');
   const identities=useQuery({queryKey:['linked-identities'],queryFn:()=>account.listIdentities()});
   return <Card><Subtitle>Connected accounts</Subtitle>
     {identities.isError?<Button label="Retry" onPress={()=>void identities.refetch()}/>:identities.isPending?<Copy>Loading accounts…</Copy>:
       !identities.data.identities.length?<Copy>No social accounts linked.</Copy>:
-        identities.data.identities.map(item=><View style={styles.row} key={item.$id}><Copy>{item.provider} · {item.providerEmail}</Copy></View>)}
+        identities.data.identities.map(item=><View style={styles.row} key={item.$id}><Copy>{item.provider} · {item.providerEmail}</Copy>
+        <Button secondary label={removing===item.$id?'Confirm unlink':'Unlink account'} disabled={a.busy} onPress={()=>{
+          if(removing!==item.$id){ask(item.$id);return}
+          void a.run(async()=>{await account.deleteIdentity({identityId:item.$id});ask('');await identities.refetch()},'Unlinked.')
+        }}/>
+        {removing===item.$id&&<><Copy>Check your email sign-in before removing this provider.</Copy><Button secondary label="Keep linked" onPress={()=>ask('')}/></>}
+      </View>)}
+    {a.feedback}
   </Card>;
 }

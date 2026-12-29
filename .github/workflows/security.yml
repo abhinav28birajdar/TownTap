@@ -1,6 +1,7 @@
 name: TownTap security checks
 on:
   pull_request:
+    branches: [master]
   push:
     branches: [master]
 permissions:
