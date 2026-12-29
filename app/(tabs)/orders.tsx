@@ -1,5 +1,4 @@
 import { ThemedText } from '@/components/ui';
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -69,7 +68,6 @@ const mockOrders = [
 
 export default function OrdersTabScreen() {
   const colors = useColors();
-  const { user } = useAuth();
   const [selectedStatus, setSelectedStatus] = useState('all');
   const [refreshing, setRefreshing] = useState(false);
   const [orders, setOrders] = useState(mockOrders);

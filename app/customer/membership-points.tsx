@@ -180,7 +180,7 @@ export default function MembershipPointsScreen() {
       duration: 1500,
       useNativeDriver: false,
     }).start();
-  }, [progressToNext]);
+  }, [progressAnim, progressToNext]);
 
   const handleRedeem = (reward: (typeof rewardItems)[0]) => {
     if (currentPoints >= reward.points) {

@@ -50,28 +50,6 @@ export default function BusinessDashboard() {
     setRefreshing(false);
   };
 
-  const StatCard = ({ title, value, icon, colors, index }: any) => (
-    <MotiView
-      from={{ opacity: 0, scale: 0.9 }}
-      animate={{ opacity: 1, scale: 1 }}
-      transition={{ delay: index * 100 }}
-      style={styles.statCard}
-    >
-      <LinearGradient
-        colors={colors}
-        style={styles.statGradient}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-      >
-        <View style={styles.statIconContainer}>
-          <Ionicons name={icon} size={20} color={Colors.white} />
-        </View>
-        <Text style={styles.statValue}>{value}</Text>
-        <Text style={styles.statTitle}>{title}</Text>
-      </LinearGradient>
-    </MotiView>
-  );
-
   const BookingItem = ({ booking, index }: any) => (
     <MotiView
       from={{ opacity: 0, translateX: -20 }}

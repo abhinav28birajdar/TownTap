@@ -41,7 +41,7 @@ interface PerformanceStats {
 export default function AdvancedSettingsScreen() {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   const [loading, setLoading] = useState(true);
   const [securitySettings, setSecuritySettings] = useState<SecuritySettings>({
     biometricEnabled: false,
@@ -49,7 +49,7 @@ export default function AdvancedSettingsScreen() {
     secureStorageEnabled: true,
     performanceMonitoring: true,
   });
-  
+
   const [performanceStats, setPerformanceStats] = useState<PerformanceStats>({
     cacheSize: 0,
     memoryUsage: 0,
@@ -61,26 +61,26 @@ export default function AdvancedSettingsScreen() {
   const { isAvailable: biometricAvailable, authTypes } = useBiometricAuth();
 
   useEffect(() => {
+    const loadSettings = async () => {
+      try {
+        // In a real app, you'd load these from secure storage
+        setSecuritySettings({
+          biometricEnabled: biometricAvailable,
+          autoLockEnabled: true,
+          secureStorageEnabled: true,
+          performanceMonitoring: true,
+        });
+      } catch (error) {
+        console.error('Failed to load settings:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadSettings();
     loadPerformanceStats();
     performSecurityValidation();
-  }, []);
-
-  const loadSettings = async () => {
-    try {
-      // In a real app, you'd load these from secure storage
-      setSecuritySettings({
-        biometricEnabled: biometricAvailable,
-        autoLockEnabled: true,
-        secureStorageEnabled: true,
-        performanceMonitoring: true,
-      });
-    } catch (error) {
-      console.error('Failed to load settings:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [biometricAvailable]);
 
   const loadPerformanceStats = async () => {
     try {
@@ -124,7 +124,7 @@ export default function AdvancedSettingsScreen() {
         const result = await securityService.authenticateWithBiometrics({
           reason: 'Please authenticate to enable biometric sign-in',
         });
-        
+
         if (result.success) {
           setSecuritySettings(prev => ({ ...prev, biometricEnabled: true }));
           Alert.alert('Success', 'Biometric authentication enabled successfully!');
@@ -154,7 +154,7 @@ export default function AdvancedSettingsScreen() {
               await imageCacheService.clearCache();
               await loadPerformanceStats();
               Alert.alert('Success', 'Image cache cleared successfully');
-            } catch (error) {
+            } catch {
               Alert.alert('Error', 'Failed to clear cache');
             }
           },
@@ -177,7 +177,7 @@ export default function AdvancedSettingsScreen() {
               await performanceMonitor.clearMetrics();
               await loadPerformanceStats();
               Alert.alert('Success', 'Performance data cleared successfully');
-            } catch (error) {
+            } catch {
               Alert.alert('Error', 'Failed to clear performance data');
             }
           },
@@ -191,7 +191,7 @@ export default function AdvancedSettingsScreen() {
     try {
       const validation = await securityService.validateAppSecurity();
       setSecurityValidation(validation);
-      
+
       Alert.alert(
         'Security Audit Complete',
         `Security Score: ${validation.score}/100\n\n${
@@ -200,7 +200,7 @@ export default function AdvancedSettingsScreen() {
             : 'No security issues found!'
         }`
       );
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Failed to run security audit');
     } finally {
       setLoading(false);
@@ -216,7 +216,7 @@ export default function AdvancedSettingsScreen() {
         'Report Generated',
         'Performance report has been generated and logged to console. In a production app, this would be shared or saved.'
       );
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Failed to generate performance report');
     }
   };
@@ -334,7 +334,7 @@ export default function AdvancedSettingsScreen() {
                   Cache Size
                 </Text>
               </View>
-              
+
               <View style={styles.statItem}>
                 <Text variant="title-small" style={styles.statValue}>
                   {performanceStats.apiResponseTime}ms
@@ -343,7 +343,7 @@ export default function AdvancedSettingsScreen() {
                   Avg Response
                 </Text>
               </View>
-              
+
               <View style={styles.statItem}>
                 <Text variant="title-small" style={styles.statValue}>
                   {performanceStats.errorRate.toFixed(1)}%
@@ -381,7 +381,7 @@ export default function AdvancedSettingsScreen() {
               >
                 Clear Cache
               </Button>
-              
+
               <Button
                 variant="outline"
                 size="sm"

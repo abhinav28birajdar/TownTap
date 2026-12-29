@@ -4,7 +4,6 @@
  */
 
 import { GlassBackground, GlassCard } from "@/components/ui/glassmorphism";
-import { useAuth } from "@/contexts/auth-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
@@ -77,10 +76,9 @@ const DEMO_OFFERS = [
 ];
 
 export default function HyperlocalFeedScreen() {
-  const { user } = useAuth();
 
   const [posts, setPosts] = useState(DEMO_FEED_POSTS);
-  const [offers, setOffers] = useState(DEMO_OFFERS);
+  const [offers] = useState(DEMO_OFFERS);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState<"feed" | "offers" | "trending">(
     "feed",

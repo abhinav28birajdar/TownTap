@@ -5,7 +5,6 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-  Dimensions,
   FlatList,
   Modal,
   RefreshControl,
@@ -13,11 +12,9 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  View
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface ServiceHistory {
   id: string;
@@ -128,7 +125,7 @@ const mockHistory: ServiceHistory[] = [
 
 export default function ServiceHistoryScreen() {
   const colors = useColors();
-  const [history, setHistory] = useState<ServiceHistory[]>(mockHistory);
+  const [history] = useState<ServiceHistory[]>(mockHistory);
   const [selectedService, setSelectedService] = useState<ServiceHistory | null>(null);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);

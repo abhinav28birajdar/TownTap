@@ -1,10 +1,5 @@
 import React from "react";
-import {
-    Text as RNText,
-    TextProps as RNTextProps,
-    StyleSheet,
-    TextStyle,
-} from "react-native";
+import { Text as RNText, TextProps as RNTextProps, TextStyle } from "react-native";
 import { Typography } from "../../constants/theme";
 import { getThemeColors, useTheme } from "../../hooks/use-theme";
 
@@ -152,9 +147,5 @@ export const Caption: React.FC<Omit<TextProps, "variant">> = (props) => (
 export const Label: React.FC<Omit<TextProps, "variant">> = (props) => (
   <Text variant="label-medium" {...props} />
 );
-
-const styles = StyleSheet.create({
-  // Additional styles can be added here if needed
-});
 
 export default Text;

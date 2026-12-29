@@ -39,31 +39,10 @@ export default function NotificationsPage() {
 
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [filter, setFilter] = useState<'all' | 'unread'>('all');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadNotifications();
-
-    // Subscribe to real-time notifications
-    const subscription = supabase
-      .channel('notifications')
-      .on('postgres_changes', {
-        event: 'INSERT',
-        schema: 'public',
-        table: 'notifications',
-        filter: `user_id=eq.${user?.id}`,
-      }, (payload) => {
-        setNotifications((prev) => [payload.new as Notification, ...prev]);
-      })
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [filter]);
-
-  const loadNotifications = async () => {
+  const loadNotifications = React.useCallback(async () => {
     try {
       let query = supabase
         .from('notifications')
@@ -86,7 +65,28 @@ export default function NotificationsPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [filter, user?.id]);
+
+  useEffect(() => {
+    loadNotifications();
+
+    // Subscribe to real-time notifications
+    const subscription = supabase
+      .channel('notifications')
+      .on('postgres_changes', {
+        event: 'INSERT',
+        schema: 'public',
+        table: 'notifications',
+        filter: `user_id=eq.${user?.id}`,
+      }, (payload) => {
+        setNotifications((prev) => [payload.new as Notification, ...prev]);
+      })
+      .subscribe();
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [filter, loadNotifications, user?.id]);
 
   const onRefresh = () => {
     setRefreshing(true);

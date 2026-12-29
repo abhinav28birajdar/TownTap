@@ -45,25 +45,8 @@ export function SearchBar({
 }: SearchBarProps) {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
-  const {
-    query,
-    results,
-    suggestions,
-    isLoading,
-    isLoadingSuggestions,
-    error,
-    userLocation,
-    isLoadingLocation,
-    filters,
-    setQuery,
-    search,
-    updateFilters,
-    clearFilters,
-    requestLocation,
-    selectSuggestion,
-    formatDistance,
-  } = useSearch({
+
+  const { query, results, suggestions, error, userLocation, isLoadingLocation, filters, setQuery, search, updateFilters, clearFilters, requestLocation, selectSuggestion, formatDistance } = useSearch({
     enableLocation,
     enableSuggestions: true,
     enableHistory: true,
@@ -80,9 +63,9 @@ export function SearchBar({
   const handleSearch = async () => {
     setShowSuggestions(false);
     Keyboard.dismiss();
-    
+
     await search();
-    
+
     if (onSearch) {
       onSearch(query, results);
     }
@@ -93,7 +76,7 @@ export function SearchBar({
     selectSuggestion(suggestion);
     setShowSuggestions(false);
     Keyboard.dismiss();
-    
+
     if (onSearch) {
       onSearch(suggestion.text, []);
     }

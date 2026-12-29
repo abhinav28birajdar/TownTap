@@ -14,7 +14,7 @@ import {
 
 export default function BookingTrackScreen() {
   const [notes, setNotes] = useState('Please ring the doorbell twice');
-  const [currentLocation, setCurrentLocation] = useState('Fetching location...');
+  const [, setCurrentLocation] = useState('Fetching location...');
 
   const handleGetCurrentLocation = () => {
     setCurrentLocation('123 Main Street, Mumbai, Maharashtra');
@@ -57,7 +57,7 @@ export default function BookingTrackScreen() {
             <Text style={styles.mapText}>Provider is on the way</Text>
             <Text style={styles.mapSubtext}>Estimated arrival: 15 mins</Text>
           </View>
-          
+
           {/* Current Location Button */}
           <TouchableOpacity 
             style={styles.currentLocationButton}

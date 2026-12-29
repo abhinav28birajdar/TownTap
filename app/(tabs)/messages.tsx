@@ -1,5 +1,4 @@
 import { ThemedText } from '@/components/ui';
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -46,9 +45,8 @@ const mockMessages = [
 
 export default function MessagesTabScreen() {
   const colors = useColors();
-  const { user } = useAuth();
   const [refreshing, setRefreshing] = useState(false);
-  const [messages, setMessages] = useState(mockMessages);
+  const [messages] = useState(mockMessages);
 
   const onRefresh = async () => {
     setRefreshing(true);

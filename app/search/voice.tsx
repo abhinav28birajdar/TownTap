@@ -24,13 +24,13 @@ export default function VoiceSearchScreen() {
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [error, setError] = useState<string | null>(null);
-  
+
   // Animation values
-  const pulseAnim = new Animated.Value(1);
-  const waveAnim1 = new Animated.Value(0);
-  const waveAnim2 = new Animated.Value(0);
-  const waveAnim3 = new Animated.Value(0);
-  const fadeAnim = new Animated.Value(0);
+  const pulseAnim = React.useRef(new Animated.Value(1)).current;
+  const waveAnim1 = React.useRef(new Animated.Value(0)).current;
+  const waveAnim2 = React.useRef(new Animated.Value(0)).current;
+  const waveAnim3 = React.useRef(new Animated.Value(0)).current;
+  const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     // Fade in animation
@@ -39,61 +39,61 @@ export default function VoiceSearchScreen() {
       duration: 400,
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [fadeAnim]);
 
   useEffect(() => {
+    const startPulseAnimation = () => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.2,
+            duration: 800,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 800,
+            easing: Easing.inOut(Easing.ease),
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    };
+
+    const startWaveAnimation = () => {
+      const createWave = (anim: Animated.Value, delay: number) => {
+        return Animated.loop(
+          Animated.sequence([
+            Animated.delay(delay),
+            Animated.timing(anim, {
+              toValue: 1,
+              duration: 500,
+              easing: Easing.linear,
+              useNativeDriver: true,
+            }),
+            Animated.timing(anim, {
+              toValue: 0,
+              duration: 500,
+              easing: Easing.linear,
+              useNativeDriver: true,
+            }),
+          ])
+        );
+      };
+
+      Animated.parallel([
+        createWave(waveAnim1, 0),
+        createWave(waveAnim2, 150),
+        createWave(waveAnim3, 300),
+      ]).start();
+    };
+
     if (isListening) {
       startPulseAnimation();
       startWaveAnimation();
     }
-  }, [isListening]);
-
-  const startPulseAnimation = () => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.2,
-          duration: 800,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 800,
-          easing: Easing.inOut(Easing.ease),
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  };
-
-  const startWaveAnimation = () => {
-    const createWave = (anim: Animated.Value, delay: number) => {
-      return Animated.loop(
-        Animated.sequence([
-          Animated.delay(delay),
-          Animated.timing(anim, {
-            toValue: 1,
-            duration: 500,
-            easing: Easing.linear,
-            useNativeDriver: true,
-          }),
-          Animated.timing(anim, {
-            toValue: 0,
-            duration: 500,
-            easing: Easing.linear,
-            useNativeDriver: true,
-          }),
-        ])
-      );
-    };
-
-    Animated.parallel([
-      createWave(waveAnim1, 0),
-      createWave(waveAnim2, 150),
-      createWave(waveAnim3, 300),
-    ]).start();
-  };
+  }, [isListening, pulseAnim, waveAnim1, waveAnim2, waveAnim3]);
 
   const handleStartListening = async () => {
     setIsListening(true);
@@ -105,12 +105,12 @@ export default function VoiceSearchScreen() {
       // Note: For actual voice recognition, you would integrate with
       // expo-speech-recognition or @react-native-voice/voice
       // This is a simulation for demo purposes
-      
+
       // Simulate voice recognition
       setTimeout(() => {
         const mockTranscript = 'Find plumber near me';
         setTranscript(mockTranscript);
-        
+
         setTimeout(() => {
           setIsListening(false);
           router.push(`/search/results?q=${encodeURIComponent(mockTranscript)}` as any);
@@ -187,7 +187,7 @@ export default function VoiceSearchScreen() {
               />
             </>
           )}
-          
+
           <TouchableOpacity
             style={[
               styles.micButton,

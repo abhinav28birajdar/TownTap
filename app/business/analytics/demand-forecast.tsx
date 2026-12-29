@@ -5,7 +5,7 @@ import { getThemeColors, useTheme } from '@/hooks/use-theme';
 import { DemandForecast, PredictionService } from '@/services/ai/prediction.service';
 import { Ionicons } from '@expo/vector-icons';
 import React, { useEffect, useState } from 'react';
-import { Dimensions, ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
 export default function DemandForecastScreen() {
     const { colorScheme } = useTheme();
@@ -26,7 +26,6 @@ export default function DemandForecastScreen() {
     };
 
     const maxBookings = Math.max(...forecasts.map(f => f.predictedBookings), 1);
-    const screenWidth = Dimensions.get('window').width;
 
     return (
         <ScrollView style={[styles.container, { backgroundColor: colors.background }]}>

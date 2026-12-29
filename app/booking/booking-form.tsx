@@ -35,7 +35,7 @@ export default function BookingFormPage() {
   const colors = Colors[colorScheme ?? 'light'];
   const { user } = useAuthStore();
 
-  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedDate] = useState(new Date());
   const [selectedTimeSlot, setSelectedTimeSlot] = useState('');
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
   const [specialInstructions, setSpecialInstructions] = useState('');
@@ -43,23 +43,23 @@ export default function BookingFormPage() {
   const services = JSON.parse(servicesParam as string);
 
   useEffect(() => {
+    const loadAddresses = async () => {
+      if (!user?.id) return;
+
+      const { data } = await supabase
+        .from('addresses')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('is_default', { ascending: false });
+
+      if (data) {
+        setAddresses(data);
+        if (data.length > 0) setSelectedAddress(data[0]);
+      }
+    };
+
     loadAddresses();
-  }, []);
-
-  const loadAddresses = async () => {
-    if (!user?.id) return;
-
-    const { data } = await supabase
-      .from('addresses')
-      .select('*')
-      .eq('user_id', user.id)
-      .order('is_default', { ascending: false });
-
-    if (data) {
-      setAddresses(data);
-      if (data.length > 0) setSelectedAddress(data[0]);
-    }
-  };
+  }, [user?.id]);
 
   const timeSlots = [
     '09:00 AM', '10:00 AM', '11:00 AM', '12:00 PM',

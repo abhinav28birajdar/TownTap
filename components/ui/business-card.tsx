@@ -20,7 +20,7 @@ import { Button } from './button';
 
 type Business = Database['public']['Tables']['businesses']['Row'] & {
   categories?: { name: string; icon: string | null } | null;
-  services?: Array<{ name: string; price: number }>;
+  services?: { name: string; price: number }[];
 };
 
 interface BusinessCardProps {
@@ -46,9 +46,9 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
   const colors = getThemeColors(colorScheme);
   const { isFavorite, toggleFavorite } = useBusinessStore();
   const [imageError, setImageError] = useState(false);
-  
+
   const isBusinessFavorited = isFavorite(business.id);
-  
+
   const getCategoryIcon = (categoryName?: string): keyof typeof Ionicons.glyphMap => {
     const icons: Record<string, keyof typeof Ionicons.glyphMap> = {
       carpenter: 'hammer',
@@ -72,16 +72,12 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
     const key = categoryName?.toLowerCase() || '';
     return icons[key] || 'briefcase';
   };
-  
-  const getStatusColor = (isOpen?: boolean) => {
-    return isOpen ? colors.success : colors.error;
-  };
-  
+
   const getRatingStars = useCallback((rating: number) => {
     return Array.from({ length: 5 }, (_, index) => {
       const filled = index < Math.floor(rating);
       const halfFilled = index === Math.floor(rating) && rating % 1 !== 0;
-      
+
       return (
         <Ionicons
           key={index}
@@ -93,15 +89,15 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
       );
     });
   }, [colors.warning]);
-  
+
   const handleFavoriteToggle = useCallback(() => {
     toggleFavorite(business.id);
   }, [business.id, toggleFavorite]);
-  
+
   const handleImageError = useCallback(() => {
     setImageError(true);
   }, []);
-  
+
   if (variant === 'compact') {
     return (
       <Card
@@ -130,7 +126,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               </View>
             )}
           </View>
-          
+
           <View style={styles.compactContent}>
             <Text variant="title-small" numberOfLines={1}>
               {business.name}
@@ -142,7 +138,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               </Text>
             </View>
           </View>
-          
+
           <TouchableOpacity
             onPress={handleFavoriteToggle}
             style={styles.favoriteButton}
@@ -157,7 +153,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
       </Card>
     );
   }
-  
+
   if (variant === 'featured') {
     return (
       <Card
@@ -184,7 +180,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               />
             </View>
           )}
-          
+
           {business.is_verified && (
             <MotiView
               from={{ scale: 0, opacity: 0 }}
@@ -195,7 +191,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               <Ionicons name="checkmark-circle" size={24} color={colors.success} />
             </MotiView>
           )}
-          
+
           <TouchableOpacity
             onPress={handleFavoriteToggle}
             style={[styles.favoriteButton, styles.featuredFavoriteButton]}
@@ -207,7 +203,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
             />
           </TouchableOpacity>
         </View>
-        
+
         <View style={styles.featuredContent}>
           <View style={styles.featuredHeader}>
             <Text variant="headline-small" numberOfLines={1}>
@@ -221,7 +217,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               </View>
             )}
           </View>
-          
+
           {business.description && (
             <Text
               variant="body-medium"
@@ -232,7 +228,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               {business.description}
             </Text>
           )}
-          
+
           <View style={styles.featuredMetrics}>
             <View style={styles.ratingContainer}>
               {getRatingStars(business.rating || 0)}
@@ -243,7 +239,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
                 ({business.total_reviews} reviews)
               </Text>
             </View>
-            
+
             {distance !== undefined && (
               <View style={styles.distanceContainer}>
                 <Ionicons name="location" size={16} color={colors.textSecondary} />
@@ -255,7 +251,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               </View>
             )}
           </View>
-          
+
           {showBookButton && (
             <Button
               variant="primary"
@@ -270,7 +266,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
       </Card>
     );
   }
-  
+
   // Default variant
   return (
     <Card
@@ -297,7 +293,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               />
             </View>
           )}
-          
+
           {business.is_verified && (
             <View style={styles.verifiedBadge}>
               <Ionicons name="checkmark-circle" size={20} color={colors.success} />
@@ -310,7 +306,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
             <Text variant="title-medium" numberOfLines={1} style={{ flex: 1 }}>
               {business.name}
             </Text>
-            
+
             <TouchableOpacity
               onPress={handleFavoriteToggle}
               style={styles.favoriteButton}
@@ -373,7 +369,7 @@ const BusinessCardComponent: React.FC<BusinessCardProps> = ({
               </Text>
             </View>
           )}
-          
+
           {showBookButton && (
             <Button
               variant="outline"
@@ -398,7 +394,7 @@ const styles = StyleSheet.create({
   defaultContainer: {
     flexDirection: 'row',
   },
-  
+
   // Compact variant styles
   compactCard: {
     marginRight: Spacing.md,
@@ -425,7 +421,7 @@ const styles = StyleSheet.create({
     marginTop: 2,
     gap: 4,
   },
-  
+
   // Featured variant styles
   featuredCard: {
     marginBottom: Spacing.lg,
@@ -460,7 +456,7 @@ const styles = StyleSheet.create({
     borderRadius: BorderRadius.full,
     padding: Spacing.xs,
   },
-  
+
   // Common styles
   imageContainer: {
     position: 'relative',

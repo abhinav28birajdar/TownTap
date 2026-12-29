@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Download App
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function DownloadAppScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function DownloadAppScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>Download App</Text>
           <Text style={styles.description}>App download page</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

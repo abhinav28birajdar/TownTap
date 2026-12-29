@@ -51,13 +51,7 @@ export default function LoyaltyProgramPage() {
   const [transactions, setTransactions] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadLoyaltyData();
-    loadRewards();
-    loadTransactions();
-  }, []);
-
-  const loadLoyaltyData = async () => {
+  const loadLoyaltyData = React.useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('loyalty_accounts')
@@ -72,7 +66,29 @@ export default function LoyaltyProgramPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id]);
+
+  useEffect(() => {
+    const loadTransactions = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('loyalty_transactions')
+          .select('*')
+          .eq('user_id', user?.id || '')
+          .order('created_at', { ascending: false })
+          .limit(10);
+
+        if (error) throw error;
+        if (data) setTransactions(data);
+      } catch (error) {
+        console.error('Error loading transactions:', error);
+      }
+    };
+
+    loadLoyaltyData();
+    loadRewards();
+    loadTransactions();
+  }, [loadLoyaltyData, user?.id]);
 
   const loadRewards = async () => {
     try {
@@ -88,22 +104,6 @@ export default function LoyaltyProgramPage() {
     }
   };
 
-  const loadTransactions = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('loyalty_transactions')
-        .select('*')
-        .eq('user_id', user?.id || '')
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (error) throw error;
-      if (data) setTransactions(data);
-    } catch (error) {
-      console.error('Error loading transactions:', error);
-    }
-  };
-
   const handleRedeemReward = async (rewardId: string) => {
     try {
       const { error } = await ((supabase as any).rpc('redeem_loyalty_reward', {
@@ -112,7 +112,7 @@ export default function LoyaltyProgramPage() {
       }));
 
       if (error) throw error;
-      
+
       alert('Reward redeemed successfully!');
       loadLoyaltyData();
       loadRewards();
@@ -295,7 +295,7 @@ export default function LoyaltyProgramPage() {
 
 const styles = StyleSheet.create({
   // NOTE: Fixed duplicate pointsLabel/pointsValue properties
-  
+
   container: {
     flex: 1,
   },

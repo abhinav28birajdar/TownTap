@@ -52,7 +52,7 @@ export default function EditProfileScreen() {
   const [isLoading, setIsLoading] = useState(false);
   const [profileImage, setProfileImage] = useState<string | null>((user as any)?.avatar_url || null);
   const [activeTab, setActiveTab] = useState<'profile' | 'security' | 'notifications'>('profile');
-  
+
   // Security settings
   const { isAvailable: biometricAvailable, authTypes } = useBiometricAuth();
   const { store: storeSecure, retrieve: retrieveSecure } = useSecureStorage();
@@ -62,7 +62,7 @@ export default function EditProfileScreen() {
     sessionTimeout: 30,
     loginNotifications: true,
   });
-  
+
   // Notification settings
   const [notificationSettings, setNotificationSettings] = useState<NotificationSettings>({
     bookingUpdates: true,
@@ -82,32 +82,32 @@ export default function EditProfileScreen() {
   });
 
   useEffect(() => {
+    const loadSecuritySettings = async () => {
+      try {
+        const savedSettings = await retrieveSecure('security_preferences');
+        if (savedSettings) {
+          setSecuritySettings(JSON.parse(savedSettings));
+        }
+      } catch (error) {
+        console.error('Failed to load security settings:', error);
+      }
+    };
+
+    const loadNotificationSettings = async () => {
+      try {
+        const savedSettings = await retrieveSecure('notification_preferences');
+        if (savedSettings) {
+          setNotificationSettings(JSON.parse(savedSettings));
+        }
+      } catch (error) {
+        console.error('Failed to load notification settings:', error);
+      }
+    };
+
     performanceMonitor.trackNavigation('profile/edit');
     loadSecuritySettings();
     loadNotificationSettings();
-  }, []);
-
-  const loadSecuritySettings = async () => {
-    try {
-      const savedSettings = await retrieveSecure('security_preferences');
-      if (savedSettings) {
-        setSecuritySettings(JSON.parse(savedSettings));
-      }
-    } catch (error) {
-      console.error('Failed to load security settings:', error);
-    }
-  };
-
-  const loadNotificationSettings = async () => {
-    try {
-      const savedSettings = await retrieveSecure('notification_preferences');
-      if (savedSettings) {
-        setNotificationSettings(JSON.parse(savedSettings));
-      }
-    } catch (error) {
-      console.error('Failed to load notification settings:', error);
-    }
-  };
+  }, [retrieveSecure]);
 
   const saveSecuritySettings = async (newSettings: SecuritySettings) => {
     try {
@@ -132,7 +132,7 @@ export default function EditProfileScreen() {
   const handleImagePicker = async () => {
     try {
       const { status } = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      
+
       if (status !== 'granted') {
         Alert.alert('Permission Required', 'Please allow access to your photo library to update your profile picture.');
         return;
@@ -156,7 +156,7 @@ export default function EditProfileScreen() {
   const openCamera = async () => {
     try {
       const { status } = await ImagePicker.requestCameraPermissionsAsync();
-      
+
       if (status !== 'granted') {
         Alert.alert('Permission Required', 'Please allow camera access to take a photo.');
         return;
@@ -204,7 +204,7 @@ export default function EditProfileScreen() {
 
     const newSettings = { ...securitySettings, biometricEnabled: enabled };
     await saveSecuritySettings(newSettings);
-    
+
     if (enabled) {
       Alert.alert('Biometric Enabled', 'Biometric authentication has been enabled for secure login.');
     }
@@ -222,7 +222,7 @@ export default function EditProfileScreen() {
 
       const duration = Date.now() - startTime;
       performanceMonitor.trackUserInteraction('profile_update_success', 'profile_edit', true, duration);
-      
+
       Alert.alert('Success', 'Your profile has been updated successfully!', [
         { text: 'OK', onPress: () => router.back() }
       ]);
@@ -337,7 +337,7 @@ export default function EditProfileScreen() {
         <Text style={[styles.settingsSectionTitle, { color: colors.text }]}>
           Authentication
         </Text>
-        
+
         <View style={styles.settingItem}>
           <View style={styles.settingInfo}>
             <Ionicons name="finger-print" size={24} color={colors.primary} />
@@ -467,7 +467,7 @@ export default function EditProfileScreen() {
         <Text style={[styles.settingsSectionTitle, { color: colors.text }]}>
           Booking & Service Updates
         </Text>
-        
+
         <View style={styles.settingItem}>
           <View style={styles.settingInfo}>
             <Ionicons name="calendar" size={24} color={colors.primary} />
@@ -541,7 +541,7 @@ export default function EditProfileScreen() {
         <Text style={[styles.settingsSectionTitle, { color: colors.text }]}>
           Marketing & Security
         </Text>
-        
+
         <View style={styles.settingItem}>
           <View style={styles.settingInfo}>
             <Ionicons name="megaphone" size={24} color={colors.primary} />

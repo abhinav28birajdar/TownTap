@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     FlatList,
@@ -95,15 +95,9 @@ const servicesData: Service[] = [
 
 export default function CategoryServicesScreen() {
   const colors = useColors();
-  const { categoryId, subCategoryId } = useLocalSearchParams<{
-    categoryId: string;
-    subCategoryId: string;
-  }>();
-  
+
   const [sortBy, setSortBy] = useState<'relevance' | 'price-low' | 'price-high' | 'rating'>('relevance');
-  const [filterPriceRange, setFilterPriceRange] = useState<[number, number]>([0, 5000]);
-  const [filterRating, setFilterRating] = useState<number>(0);
-  const [showFilterModal, setShowFilterModal] = useState(false);
+  const [, setShowFilterModal] = useState(false);
 
   const sortOptions = [
     { key: 'relevance', label: 'Relevance' },
@@ -114,7 +108,7 @@ export default function CategoryServicesScreen() {
 
   const getSortedServices = () => {
     let sorted = [...servicesData];
-    
+
     switch (sortBy) {
       case 'price-low':
         sorted.sort((a, b) => a.basePrice - b.basePrice);
@@ -129,7 +123,7 @@ export default function CategoryServicesScreen() {
         // Keep original order for relevance
         break;
     }
-    
+
     return sorted;
   };
 
@@ -157,14 +151,14 @@ export default function CategoryServicesScreen() {
           </View>
         )}
       </View>
-      
+
       {/* Info Section */}
       <View style={styles.serviceInfo}>
         <ThemedText style={styles.serviceName}>{item.name}</ThemedText>
         <ThemedText style={[styles.serviceDescription, { color: colors.textSecondary }]} numberOfLines={2}>
           {item.description}
         </ThemedText>
-        
+
         {/* Rating & Duration */}
         <View style={styles.serviceStats}>
           <View style={styles.statItem}>
@@ -182,7 +176,7 @@ export default function CategoryServicesScreen() {
             </ThemedText>
           </View>
         </View>
-        
+
         {/* Includes */}
         <View style={styles.includesContainer}>
           {item.includes.slice(0, 3).map((include, index) => (
@@ -194,7 +188,7 @@ export default function CategoryServicesScreen() {
             </View>
           ))}
         </View>
-        
+
         {/* Price & Action */}
         <View style={styles.serviceFooter}>
           <View style={styles.priceContainer}>
@@ -207,7 +201,7 @@ export default function CategoryServicesScreen() {
               ₹{item.basePrice}
             </ThemedText>
           </View>
-          
+
           <TouchableOpacity
             style={[styles.addButton, { backgroundColor: colors.primary }]}
             onPress={() => router.push({
@@ -271,7 +265,7 @@ export default function CategoryServicesScreen() {
             </TouchableOpacity>
           ))}
         </ScrollView>
-        
+
         <TouchableOpacity
           style={[styles.filterButton, { backgroundColor: colors.card }]}
           onPress={() => setShowFilterModal(true)}
@@ -325,7 +319,7 @@ export default function CategoryServicesScreen() {
             <ThemedText style={[styles.cartPrice, { color: colors.primary }]}>₹199</ThemedText>
           </View>
         </View>
-        
+
         <TouchableOpacity
           style={[styles.viewCartButton, { backgroundColor: colors.primary }]}
           onPress={() => router.push('/booking/form')}

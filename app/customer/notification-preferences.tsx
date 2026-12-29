@@ -95,23 +95,23 @@ export default function NotificationPreferencesPage() {
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
+    const loadPreferences = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('notification_preferences')
+          .select('*')
+          .eq('user_id', user?.id || '')
+          .single();
+
+        if (error && error.code !== 'PGRST116') throw error;
+        if (data) setPreferences(data);
+      } catch (error) {
+        console.error('Error loading preferences:', error);
+      }
+    };
+
     loadPreferences();
-  }, []);
-
-  const loadPreferences = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('notification_preferences')
-        .select('*')
-        .eq('user_id', user?.id || '')
-        .single();
-
-      if (error && error.code !== 'PGRST116') throw error;
-      if (data) setPreferences(data);
-    } catch (error) {
-      console.error('Error loading preferences:', error);
-    }
-  };
+  }, [user?.id]);
 
   const updatePreference = (key: keyof NotificationPreferences, value: boolean) => {
     setPreferences((prev) => ({ ...prev, [key]: value }));

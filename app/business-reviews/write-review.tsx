@@ -1,7 +1,6 @@
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Alert,
@@ -17,9 +16,7 @@ import {
 } from 'react-native';
 
 export default function WriteReviewScreen() {
-  const { orderId } = useLocalSearchParams();
   const colors = useColors();
-  const { user } = useAuth();
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
   const [submitting, setSubmitting] = useState(false);

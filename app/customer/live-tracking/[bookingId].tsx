@@ -10,15 +10,7 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { supabase } from '@/lib/supabase';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useEffect, useState } from 'react';
-import {
-  Dimensions,
-  StyleSheet,
-  Text,
-  TouchableOpacity,
-  View,
-} from 'react-native';
-
-const { width, height } = Dimensions.get('window');
+import { StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 
 interface Location {
   latitude: number;
@@ -33,10 +25,48 @@ export default function LiveTrackingPage() {
 
   const [providerLocation, setProviderLocation] = useState<Location | null>(null);
   const [customerLocation, setCustomerLocation] = useState<Location | null>(null);
-  const [estimatedTime, setEstimatedTime] = useState('15 mins');
-  const [distance, setDistance] = useState('2.3 km');
+  const [estimatedTime] = useState('15 mins');
+  const [distance] = useState('2.3 km');
 
   useEffect(() => {
+    const loadLocations = async () => {
+      try {
+        // Load customer address
+        const { data: booking } = await supabase
+          .from('bookings')
+          .select('address:addresses(latitude, longitude)')
+          .eq('id', bookingId)
+          .single();
+
+        if (booking && typeof booking === 'object') {
+          const bookingData = booking as any;
+          if (bookingData?.address) {
+            setCustomerLocation({
+              latitude: bookingData.address.latitude,
+              longitude: bookingData.address.longitude,
+            });
+          }
+        }
+
+        // Load provider location
+        const { data: location } = await supabase
+          .from('service_provider_locations')
+          .select('latitude, longitude')
+          .eq('booking_id', bookingId)
+          .single();
+
+        if (location && typeof location === 'object') {
+          const locationData = location as any;
+          setProviderLocation({
+            latitude: locationData.latitude,
+            longitude: locationData.longitude,
+          });
+        }
+      } catch (error) {
+        console.error('Error loading locations:', error);
+      }
+    };
+
     loadLocations();
 
     // Subscribe to real-time location updates
@@ -62,44 +92,6 @@ export default function LiveTrackingPage() {
       subscription.unsubscribe();
     };
   }, [bookingId]);
-
-  const loadLocations = async () => {
-    try {
-      // Load customer address
-      const { data: booking } = await supabase
-        .from('bookings')
-        .select('address:addresses(latitude, longitude)')
-        .eq('id', bookingId)
-        .single();
-
-      if (booking && typeof booking === 'object') {
-        const bookingData = booking as any;
-        if (bookingData?.address) {
-          setCustomerLocation({
-            latitude: bookingData.address.latitude,
-            longitude: bookingData.address.longitude,
-          });
-        }
-      }
-
-      // Load provider location
-      const { data: location } = await supabase
-        .from('service_provider_locations')
-        .select('latitude, longitude')
-        .eq('booking_id', bookingId)
-        .single();
-
-      if (location && typeof location === 'object') {
-        const locationData = location as any;
-        setProviderLocation({
-          latitude: locationData.latitude,
-          longitude: locationData.longitude,
-        });
-      }
-    } catch (error) {
-      console.error('Error loading locations:', error);
-    }
-  };
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>

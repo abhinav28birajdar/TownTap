@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Help Center
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function HelpCenterScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function HelpCenterScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>Help Center</Text>
           <Text style={styles.description}>Help articles</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

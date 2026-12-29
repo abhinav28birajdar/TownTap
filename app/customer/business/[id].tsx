@@ -10,19 +10,16 @@ import { router, useLocalSearchParams } from "expo-router";
 import { MotiView } from "moti";
 import React, { useEffect, useState } from "react";
 import {
-    ActivityIndicator,
-    Dimensions,
-    Image,
-    SafeAreaView,
-    ScrollView,
-    StatusBar,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    View,
+  ActivityIndicator,
+  Image,
+  SafeAreaView,
+  ScrollView,
+  StatusBar,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-
-const { width } = Dimensions.get("window");
 
 const Colors = {
   primary: "#6366F1",
@@ -43,40 +40,40 @@ export default function BusinessDetailScreen() {
   const [services, setServices] = useState<any[]>([]);
 
   useEffect(() => {
+    const loadBusinessData = async () => {
+      try {
+        setLoading(true);
+
+        // 1. Fetch Business
+        const { data: biz, error: bizError } = await supabase
+          .from("businesses")
+          .select("*, categories(name)")
+          .eq("id", id)
+          .single();
+
+        if (bizError) throw bizError;
+        setBusiness(biz);
+
+        // 2. Fetch Services
+        const { data: svcs, error: svcsError } = await supabase
+          .from("services")
+          .select("*")
+          .eq("business_id", id)
+          .eq("is_active", true);
+
+        if (svcsError) throw svcsError;
+        setServices(svcs || []);
+      } catch (error) {
+        console.error("Error loading business detail:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     if (id) {
       loadBusinessData();
     }
   }, [id]);
-
-  const loadBusinessData = async () => {
-    try {
-      setLoading(true);
-
-      // 1. Fetch Business
-      const { data: biz, error: bizError } = await supabase
-        .from("businesses")
-        .select("*, categories(name)")
-        .eq("id", id)
-        .single();
-
-      if (bizError) throw bizError;
-      setBusiness(biz);
-
-      // 2. Fetch Services
-      const { data: svcs, error: svcsError } = await supabase
-        .from("services")
-        .select("*")
-        .eq("business_id", id)
-        .eq("is_active", true);
-
-      if (svcsError) throw svcsError;
-      setServices(svcs || []);
-    } catch (error) {
-      console.error("Error loading business detail:", error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   if (loading) {
     return (

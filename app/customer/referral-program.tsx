@@ -37,31 +37,31 @@ export default function ReferralProgramPage() {
   });
 
   useEffect(() => {
-    loadReferralData();
-  }, []);
+    const loadReferralData = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('referral_codes')
+          .select('code, total_referrals, successful_referrals, earnings')
+          .eq('user_id', user?.id || '')
+          .single();
 
-  const loadReferralData = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('referral_codes')
-        .select('code, total_referrals, successful_referrals, earnings')
-        .eq('user_id', user?.id || '')
-        .single();
+        if (error) throw error;
 
-      if (error) throw error;
-      
-      if (data) {
-        setReferralCode((data as any).code);
-        setReferralStats({
-          total_referrals: (data as any).total_referrals,
-          successful_referrals: (data as any).successful_referrals,
-          earnings: (data as any).earnings,
-        });
+        if (data) {
+          setReferralCode((data as any).code);
+          setReferralStats({
+            total_referrals: (data as any).total_referrals,
+            successful_referrals: (data as any).successful_referrals,
+            earnings: (data as any).earnings,
+          });
+        }
+      } catch (error) {
+        console.error('Error loading referral data:', error);
       }
-    } catch (error) {
-      console.error('Error loading referral data:', error);
-    }
-  };
+    };
+
+    loadReferralData();
+  }, [user?.id]);
 
   const handleShare = async () => {
     try {

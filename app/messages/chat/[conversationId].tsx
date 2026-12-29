@@ -41,10 +41,60 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [newMessage, setNewMessage] = useState('');
   const [otherUser, setOtherUser] = useState<any>(null);
-  const [isTyping, setIsTyping] = useState(false);
+  const [isTyping] = useState(false);
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
+    const loadMessages = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('messages')
+          .select('*')
+          .eq('conversation_id', conversationId)
+          .order('created_at', { ascending: false })
+          .limit(50);
+
+        if (error) throw error;
+        if (data) setMessages(data);
+
+        // Mark messages as read
+        await (supabase
+          .from('messages') as any)
+          .update({ is_read: true })
+          .eq('conversation_id', conversationId)
+          .eq('receiver_id', user?.id || '')
+          .eq('is_read', false);
+      } catch (error) {
+        console.error('Error loading messages:', error);
+      }
+    };
+
+    const loadOtherUser = async () => {
+      try {
+        const { data: conversation } = await supabase
+          .from('conversations')
+          .select('user1_id, user2_id')
+          .eq('id', conversationId)
+          .single();
+
+        if (conversation) {
+          const otherUserId = (conversation as any).user1_id === user?.id
+            ? (conversation as any).user2_id
+            : (conversation as any).user1_id;
+
+          const { data: userData } = await supabase
+            .from('users')
+            .select('full_name, user_type')
+            .eq('id', otherUserId)
+            .single();
+
+          if (userData) setOtherUser(userData);
+        }
+      } catch (error) {
+        console.error('Error loading other user:', error);
+      }
+    };
+
     loadMessages();
     loadOtherUser();
 
@@ -68,57 +118,7 @@ export default function ChatPage() {
     return () => {
       subscription.unsubscribe();
     };
-  }, [conversationId]);
-
-  const loadMessages = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('messages')
-        .select('*')
-        .eq('conversation_id', conversationId)
-        .order('created_at', { ascending: false })
-        .limit(50);
-
-      if (error) throw error;
-      if (data) setMessages(data);
-
-      // Mark messages as read
-      await (supabase
-        .from('messages') as any)
-        .update({ is_read: true })
-        .eq('conversation_id', conversationId)
-        .eq('receiver_id', user?.id || '')
-        .eq('is_read', false);
-    } catch (error) {
-      console.error('Error loading messages:', error);
-    }
-  };
-
-  const loadOtherUser = async () => {
-    try {
-      const { data: conversation } = await supabase
-        .from('conversations')
-        .select('user1_id, user2_id')
-        .eq('id', conversationId)
-        .single();
-
-      if (conversation) {
-        const otherUserId = (conversation as any).user1_id === user?.id
-          ? (conversation as any).user2_id
-          : (conversation as any).user1_id;
-
-        const { data: userData } = await supabase
-          .from('users')
-          .select('full_name, user_type')
-          .eq('id', otherUserId)
-          .single();
-
-        if (userData) setOtherUser(userData);
-      }
-    } catch (error) {
-      console.error('Error loading other user:', error);
-    }
-  };
+  }, [conversationId, user?.id]);
 
   const handleSend = async () => {
     if (!newMessage.trim() || sending) return;
@@ -205,7 +205,7 @@ export default function ChatPage() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Text style={styles.backIcon}>←</Text>
         </TouchableOpacity>
-        
+
         <View style={styles.headerCenter}>
           <View style={[styles.headerAvatar, { backgroundColor: colors.primary }]}>
             <Text style={styles.headerAvatarText}>

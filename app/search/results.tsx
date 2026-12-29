@@ -37,6 +37,70 @@ const filterOptions = [
   { id: 'nearby', label: 'Nearby', icon: 'location' },
 ];
 
+// Mock data - replace with actual API call
+const mockResults: Business[] = [
+  {
+    id: '1',
+    name: 'QuickFix Plumbing',
+    category: 'Plumber',
+    rating: 4.8,
+    reviewCount: 156,
+    distance: 1.2,
+    price: '₹299',
+    isAvailable: true,
+    image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=400',
+    description: 'Expert plumbing services with 10+ years of experience',
+  },
+  {
+    id: '2',
+    name: 'Pro Electric Solutions',
+    category: 'Electrician',
+    rating: 4.6,
+    reviewCount: 89,
+    distance: 2.5,
+    price: '₹349',
+    isAvailable: true,
+    image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400',
+    description: 'Certified electricians for all your electrical needs',
+  },
+  {
+    id: '3',
+    name: 'Cool Tech AC Services',
+    category: 'AC Repair',
+    rating: 4.9,
+    reviewCount: 234,
+    distance: 0.8,
+    price: '₹499',
+    isAvailable: false,
+    image: 'https://images.unsplash.com/photo-1631545806609-1d242e217cb5?w=400',
+    description: 'AC installation, repair and maintenance specialists',
+  },
+  {
+    id: '4',
+    name: 'Sparkle Clean Services',
+    category: 'Cleaning',
+    rating: 4.7,
+    reviewCount: 312,
+    distance: 3.1,
+    price: '₹599',
+    isAvailable: true,
+    image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=400',
+    description: 'Professional home and office cleaning services',
+  },
+  {
+    id: '5',
+    name: 'Master Carpenter Works',
+    category: 'Carpenter',
+    rating: 4.5,
+    reviewCount: 78,
+    distance: 4.2,
+    price: '₹449',
+    isAvailable: true,
+    image: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400',
+    description: 'Custom furniture and carpentry solutions',
+  },
+];
+
 export default function SearchResultsScreen() {
   const params = useLocalSearchParams<{ q: string }>();
   const colors = useColors();
@@ -46,123 +110,59 @@ export default function SearchResultsScreen() {
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortOption>('relevance');
   const [showSortModal, setShowSortModal] = useState(false);
-  const fadeAnim = new Animated.Value(0);
-
-  // Mock data - replace with actual API call
-  const mockResults: Business[] = [
-    {
-      id: '1',
-      name: 'QuickFix Plumbing',
-      category: 'Plumber',
-      rating: 4.8,
-      reviewCount: 156,
-      distance: 1.2,
-      price: '₹299',
-      isAvailable: true,
-      image: 'https://images.unsplash.com/photo-1621905251189-08b45d6a269e?w=400',
-      description: 'Expert plumbing services with 10+ years of experience',
-    },
-    {
-      id: '2',
-      name: 'Pro Electric Solutions',
-      category: 'Electrician',
-      rating: 4.6,
-      reviewCount: 89,
-      distance: 2.5,
-      price: '₹349',
-      isAvailable: true,
-      image: 'https://images.unsplash.com/photo-1621905252507-b35492cc74b4?w=400',
-      description: 'Certified electricians for all your electrical needs',
-    },
-    {
-      id: '3',
-      name: 'Cool Tech AC Services',
-      category: 'AC Repair',
-      rating: 4.9,
-      reviewCount: 234,
-      distance: 0.8,
-      price: '₹499',
-      isAvailable: false,
-      image: 'https://images.unsplash.com/photo-1631545806609-1d242e217cb5?w=400',
-      description: 'AC installation, repair and maintenance specialists',
-    },
-    {
-      id: '4',
-      name: 'Sparkle Clean Services',
-      category: 'Cleaning',
-      rating: 4.7,
-      reviewCount: 312,
-      distance: 3.1,
-      price: '₹599',
-      isAvailable: true,
-      image: 'https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=400',
-      description: 'Professional home and office cleaning services',
-    },
-    {
-      id: '5',
-      name: 'Master Carpenter Works',
-      category: 'Carpenter',
-      rating: 4.5,
-      reviewCount: 78,
-      distance: 4.2,
-      price: '₹449',
-      isAvailable: true,
-      image: 'https://images.unsplash.com/photo-1504148455328-c376907d081c?w=400',
-      description: 'Custom furniture and carpentry solutions',
-    },
-  ];
+  const fadeAnim = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
+    const fetchResults = async () => {
+      setLoading(true);
+      try {
+        // Simulate API delay
+        await new Promise(resolve => setTimeout(resolve, 800));
+
+        let filtered = [...mockResults];
+
+        // Apply filters
+        if (activeFilters.includes('rating')) {
+          filtered = filtered.filter(b => b.rating >= 4);
+        }
+        if (activeFilters.includes('available')) {
+          filtered = filtered.filter(b => b.isAvailable);
+        }
+        if (activeFilters.includes('nearby')) {
+          filtered = filtered.filter(b => b.distance <= 2);
+        }
+
+        // Apply sort
+        switch (sortBy) {
+          case 'rating':
+            filtered.sort((a, b) => b.rating - a.rating);
+            break;
+          case 'distance':
+            filtered.sort((a, b) => a.distance - b.distance);
+            break;
+          case 'price_low':
+            filtered.sort((a, b) => parseInt(a.price.replace(/\D/g, '')) - parseInt(b.price.replace(/\D/g, '')));
+            break;
+          case 'price_high':
+            filtered.sort((a, b) => parseInt(b.price.replace(/\D/g, '')) - parseInt(a.price.replace(/\D/g, '')));
+            break;
+        }
+
+        setResults(filtered);
+      } catch (error) {
+        console.error('Error fetching results:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     fetchResults();
     Animated.timing(fadeAnim, {
       toValue: 1,
       duration: 400,
       useNativeDriver: true,
     }).start();
-  }, [searchQuery, activeFilters, sortBy]);
-
-  const fetchResults = async () => {
-    setLoading(true);
-    try {
-      // Simulate API delay
-      await new Promise(resolve => setTimeout(resolve, 800));
-      
-      let filtered = [...mockResults];
-      
-      // Apply filters
-      if (activeFilters.includes('rating')) {
-        filtered = filtered.filter(b => b.rating >= 4);
-      }
-      if (activeFilters.includes('available')) {
-        filtered = filtered.filter(b => b.isAvailable);
-      }
-      if (activeFilters.includes('nearby')) {
-        filtered = filtered.filter(b => b.distance <= 2);
-      }
-      
-      // Apply sort
-      switch (sortBy) {
-        case 'rating':
-          filtered.sort((a, b) => b.rating - a.rating);
-          break;
-        case 'distance':
-          filtered.sort((a, b) => a.distance - b.distance);
-          break;
-        case 'price_low':
-          filtered.sort((a, b) => parseInt(a.price.replace(/\D/g, '')) - parseInt(b.price.replace(/\D/g, '')));
-          break;
-        case 'price_high':
-          filtered.sort((a, b) => parseInt(b.price.replace(/\D/g, '')) - parseInt(a.price.replace(/\D/g, '')));
-          break;
-      }
-      
-      setResults(filtered);
-    } catch (error) {
-      console.error('Error fetching results:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [searchQuery, activeFilters, sortBy, fadeAnim]);
 
   const toggleFilter = (filterId: string) => {
     setActiveFilters(prev =>
@@ -201,13 +201,13 @@ export default function SearchResultsScreen() {
           style={styles.businessImage}
           defaultSource={require('@/assets/images/icon.png')}
         />
-        
+
         {item.isAvailable && (
           <View style={[styles.availableBadge, { backgroundColor: colors.success }]}>
             <ThemedText style={styles.availableText}>Available Now</ThemedText>
           </View>
         )}
-        
+
         <View style={styles.businessInfo}>
           <View style={styles.businessHeader}>
             <ThemedText style={styles.businessName} numberOfLines={1}>
@@ -221,15 +221,15 @@ export default function SearchResultsScreen() {
               </ThemedText>
             </View>
           </View>
-          
+
           <ThemedText style={[styles.category, { color: colors.primary }]}>
             {item.category}
           </ThemedText>
-          
+
           <ThemedText style={[styles.description, { color: colors.textSecondary }]} numberOfLines={2}>
             {item.description}
           </ThemedText>
-          
+
           <View style={styles.businessFooter}>
             <View style={styles.distanceContainer}>
               <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
@@ -254,7 +254,7 @@ export default function SearchResultsScreen() {
           <Ionicons name="close" size={24} color={colors.text} />
         </TouchableOpacity>
       </View>
-      
+
       {[
         { id: 'relevance', label: 'Relevance' },
         { id: 'rating', label: 'Rating (High to Low)' },
@@ -294,7 +294,7 @@ export default function SearchResultsScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        
+
         <TouchableOpacity
           style={[styles.searchBar, { backgroundColor: colors.card }]}
           onPress={() => router.push('/search/index' as any)}
@@ -309,7 +309,7 @@ export default function SearchResultsScreen() {
             </TouchableOpacity>
           )}
         </TouchableOpacity>
-        
+
         <TouchableOpacity
           style={[styles.mapButton, { backgroundColor: colors.card }]}
           onPress={() => router.push('/customer/map-view')}
@@ -332,7 +332,7 @@ export default function SearchResultsScreen() {
             <Ionicons name="swap-vertical" size={18} color={colors.text} />
             <ThemedText style={styles.sortButtonText}>Sort</ThemedText>
           </TouchableOpacity>
-          
+
           {filterOptions.map((filter) => (
             <TouchableOpacity
               key={filter.id}

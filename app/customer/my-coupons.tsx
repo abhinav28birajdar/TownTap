@@ -5,18 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Modal,
-    Share,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Modal,
+  Share,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Coupon {
   id: string;

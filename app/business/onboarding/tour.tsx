@@ -20,7 +20,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Stack, router } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import { supabase } from '@/lib/supabase';
 
 // Color Constants
 const Colors = {
@@ -38,10 +37,10 @@ const Colors = {
 };
 
 export default function TourScreen() {
-  
+
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
-  const [data, setData] = useState<any>(null);
+  const [, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -54,7 +53,7 @@ export default function TourScreen() {
       // const { data, error } = await supabase
       //   .from('table_name')
       //   .select('*');
-      
+
       // Simulated data load
       await new Promise(resolve => setTimeout(resolve, 500));
       setData({});
@@ -93,7 +92,7 @@ export default function TourScreen() {
           headerTitleStyle: { fontWeight: '600' },
         }}
       />
-      
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.contentContainer}

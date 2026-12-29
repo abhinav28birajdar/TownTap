@@ -5,18 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Alert,
-    Clipboard,
-    Dimensions,
-    ScrollView,
-    Share,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  Alert,
+  Clipboard,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Referral {
   id: string;

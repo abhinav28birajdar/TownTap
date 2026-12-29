@@ -44,7 +44,7 @@ function SettingItem({ icon, title, subtitle, onPress, rightElement, variant = '
       <View style={[styles.iconContainer, { backgroundColor: colors.surfaceTertiary }]}>
         <Ionicons name={icon} size={20} color={iconColor} />
       </View>
-      
+
       <View style={styles.settingContent}>
         <ThemedText type="default" weight="medium" style={{ color: titleColor }}>
           {title}
@@ -55,7 +55,7 @@ function SettingItem({ icon, title, subtitle, onPress, rightElement, variant = '
           </ThemedText>
         )}
       </View>
-      
+
       {rightElement || (
         onPress && <Ionicons name="chevron-forward" size={20} color={colors.textTertiary} />
       )}
@@ -65,7 +65,7 @@ function SettingItem({ icon, title, subtitle, onPress, rightElement, variant = '
 
 export default function SettingsScreen() {
   const colors = useColors();
-  const { themeMode, setThemeMode, isDark } = useThemeContext();
+  const { themeMode, setThemeMode } = useThemeContext();
   const { signOut, profile, user } = useAuth();
   const [notificationsEnabled, setNotificationsEnabled] = React.useState(true);
   const [locationEnabled, setLocationEnabled] = React.useState(true);
@@ -111,7 +111,7 @@ export default function SettingsScreen() {
             try {
               await signOut();
               router.replace('/welcome');
-            } catch (error) {
+            } catch {
               Alert.alert('Error', 'Failed to sign out');
             }
           },
@@ -138,7 +138,7 @@ export default function SettingsScreen() {
           headerShadowVisible: false,
         }}
       />
-      
+
       <ScrollView
         style={styles.scrollView}
         contentContainerStyle={styles.scrollContent}

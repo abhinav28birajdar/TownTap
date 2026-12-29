@@ -77,7 +77,6 @@ export default function CompareServicesScreen() {
   const [selectedServices, setSelectedServices] = useState<string[]>(
     mockServices.slice(0, 2).map((s) => s.id)
   );
-  const [showAddModal, setShowAddModal] = useState(false);
 
   const selectedServiceObjects = mockServices.filter((s) =>
     selectedServices.includes(s.id)

@@ -15,13 +15,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import {
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    useWindowDimensions,
-    View
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 const DEMO_WALLET: Wallet = {
@@ -75,22 +74,17 @@ const DEMO_TRANSACTIONS: WalletTransaction[] = [
 
 export default function WalletScreen() {
   const { user } = useAuth();
-  const { width } = useWindowDimensions();
 
-  const [wallet, setWallet] = useState<Wallet | null>(DEMO_WALLET);
-  const [transactions, setTransactions] =
+  const [wallet] = useState<Wallet | null>(DEMO_WALLET);
+  const [transactions] =
     useState<WalletTransaction[]>(DEMO_TRANSACTIONS);
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<"wallet" | "cashback" | "points">(
     "wallet",
   );
 
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
+  const loadData = React.useCallback(async () => {
     try {
       if (user?.id) {
         // const userWallet = await walletService.getWallet(user.id);
@@ -103,7 +97,11 @@ export default function WalletScreen() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData, user]);
 
   const onRefresh = async () => {
     setRefreshing(true);

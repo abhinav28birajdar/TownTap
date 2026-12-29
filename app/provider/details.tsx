@@ -2,20 +2,10 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
-import {
-    Animated,
-    Dimensions,
-    Image,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { Animated, Image, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Provider {
   id: string;
@@ -131,7 +121,6 @@ const mockProvider: Provider = {
 
 export default function ProviderDetailScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams();
   const scrollY = useRef(new Animated.Value(0)).current;
   const [isSaved, setIsSaved] = useState(false);
 

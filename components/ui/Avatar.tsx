@@ -51,10 +51,10 @@ export const Avatar: React.FC<AvatarProps> = ({
   const colors = getThemeColors(colorScheme);
   const [imageError, setImageError] = useState(false);
   const [imageLoading, setImageLoading] = useState(true);
-  
+
   const getSizeValue = (sizeInput: typeof size): number => {
     if (typeof sizeInput === 'number') return sizeInput;
-    
+
     const sizes = {
       xs: 24,
       sm: 32,
@@ -63,15 +63,15 @@ export const Avatar: React.FC<AvatarProps> = ({
       xl: 80,
       '2xl': 96,
     };
-    
+
     return sizes[sizeInput] || sizes.md;
   };
-  
+
   const sizeValue = getSizeValue(size);
   const iconSize = Math.round(sizeValue * 0.5);
   const badgeDefaultSize = Math.round(sizeValue * 0.25);
   const finalBadgeSize = badgeSize || badgeDefaultSize;
-  
+
   const getBorderRadius = () => {
     switch (variant) {
       case 'square':
@@ -83,10 +83,10 @@ export const Avatar: React.FC<AvatarProps> = ({
         return sizeValue / 2;
     }
   };
-  
+
   const getBadgePosition = () => {
     const offset = finalBadgeSize / 2;
-    
+
     switch (badgePosition) {
       case 'top-left':
         return { top: -offset, left: -offset };
@@ -99,20 +99,19 @@ export const Avatar: React.FC<AvatarProps> = ({
         return { bottom: -offset, right: -offset };
     }
   };
-  
+
   const getInitials = (fullName: string): string => {
     const nameParts = fullName.trim().split(' ');
     if (nameParts.length === 0) return '';
     if (nameParts.length === 1) return nameParts[0].charAt(0).toUpperCase();
-    
+
     return (nameParts[0].charAt(0) + nameParts[nameParts.length - 1].charAt(0)).toUpperCase();
   };
-  
+
   const renderContent = () => {
     const showImage = source && !imageError && !loading;
     const showInitials = (name || fallbackText) && !showImage;
-    const showIcon = !showImage && !showInitials;
-    
+
     if (loading || imageLoading) {
       return (
         <MotiView
@@ -136,7 +135,7 @@ export const Avatar: React.FC<AvatarProps> = ({
         />
       );
     }
-    
+
     if (showImage) {
       return (
         <Image
@@ -155,7 +154,7 @@ export const Avatar: React.FC<AvatarProps> = ({
         />
       );
     }
-    
+
     if (showInitials) {
       const displayText = fallbackText || (name ? getInitials(name) : '');
       return (
@@ -185,7 +184,7 @@ export const Avatar: React.FC<AvatarProps> = ({
         </View>
       );
     }
-    
+
     return (
       <View
         style={[
@@ -207,10 +206,10 @@ export const Avatar: React.FC<AvatarProps> = ({
       </View>
     );
   };
-  
+
   const renderBadge = () => {
     if (!showBadge) return null;
-    
+
     return (
       <View
         style={[
@@ -227,14 +226,14 @@ export const Avatar: React.FC<AvatarProps> = ({
       />
     );
   };
-  
+
   const avatarContent = (
     <View style={[styles.container, style]}>
       {renderContent()}
       {renderBadge()}
     </View>
   );
-  
+
   if (onPress && !disabled) {
     return (
       <TouchableOpacity
@@ -255,17 +254,17 @@ export const Avatar: React.FC<AvatarProps> = ({
       </TouchableOpacity>
     );
   }
-  
+
   return avatarContent;
 };
 
 // Avatar Group Component
 interface AvatarGroupProps {
-  avatars: Array<{
+  avatars: {
     id: string;
     source?: { uri: string } | number;
     name?: string;
-  }>;
+  }[];
   size?: AvatarProps['size'];
   max?: number;
   overlap?: number;
@@ -289,14 +288,14 @@ export const AvatarGroup: React.FC<AvatarGroupProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   const sizeValue = typeof size === 'number' ? size : {
     xs: 24, sm: 32, md: 48, lg: 64, xl: 80, '2xl': 96
   }[size] || 48;
-  
+
   const visibleAvatars = avatars.slice(0, max);
   const remainingCount = Math.max(0, avatars.length - max);
-  
+
   return (
     <View style={[styles.groupContainer, style]}>
       {visibleAvatars.map((avatar, index) => (
@@ -317,7 +316,7 @@ export const AvatarGroup: React.FC<AvatarGroupProps> = ({
           ] as any}
         />
       ))}
-      
+
       {showMore && remainingCount > 0 && (
         <TouchableOpacity
           onPress={onMorePress}
@@ -379,7 +378,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     ...Shadows.small,
   },
-  
+
   // Avatar Group Styles
   groupContainer: {
     flexDirection: 'row',

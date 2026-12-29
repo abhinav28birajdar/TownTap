@@ -35,12 +35,28 @@ export default function ChatScreen() {
   const otherUserId = 'user-456'; // This should come from conversation data
 
   useEffect(() => {
+    const loadMessages = async () => {
+      if (!id) return;
+
+      try {
+        const data = await chatService.getMessages(id);
+        setMessages(data);
+
+        // Mark messages as read
+        await chatService.markMessagesAsRead(id, currentUserId);
+      } catch (error) {
+        console.error('Error loading messages:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     if (!id) return;
 
     loadMessages();
 
     // Subscribe to new messages
-    const messageChannel = chatService.subscribeToMessages(id, (message: Message) => {
+    chatService.subscribeToMessages(id, (message: Message) => {
       setMessages((prev) => {
         // Check if message already exists (avoid duplicates)
         if (prev.find((m) => m.id === message.id)) return prev;
@@ -59,7 +75,7 @@ export default function ChatScreen() {
     });
 
     // Subscribe to typing indicators
-    const typingChannel = chatService.subscribeToTyping(id, (status: TypingStatus) => {
+    chatService.subscribeToTyping(id, (status: TypingStatus) => {
       if (status.userId !== currentUserId) {
         setTypingUsers((prev) => {
           const newSet = new Set(prev);
@@ -78,22 +94,6 @@ export default function ChatScreen() {
       chatService.unsubscribe(`typing-${id}`);
     };
   }, [id]);
-
-  const loadMessages = async () => {
-    if (!id) return;
-
-    try {
-      const data = await chatService.getMessages(id);
-      setMessages(data);
-      
-      // Mark messages as read
-      await chatService.markMessagesAsRead(id, currentUserId);
-    } catch (error) {
-      console.error('Error loading messages:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleSend = async () => {
     if (!inputText.trim() || !id) return;
@@ -157,7 +157,7 @@ export default function ChatScreen() {
 
       if (!result.canceled && id) {
         const imageUri = result.assets[0].uri;
-        
+
         // Upload image (you'll need to implement this properly with file upload)
         // For now, send as message
         await chatService.sendMessage(
@@ -181,7 +181,7 @@ export default function ChatScreen() {
 
   const renderMessage = ({ item }: { item: Message }) => {
     const isMe = item.sender_id === currentUserId;
-    
+
     return (
       <View style={[styles.messageContainer, isMe ? styles.myMessageContainer : styles.otherMessageContainer]}>
         <View style={[styles.messageBubble, isMe ? styles.myMessage : styles.otherMessage, { backgroundColor: isMe ? colors.primary : colors.surface }]}>
@@ -230,12 +230,12 @@ export default function ChatScreen() {
           <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back" size={24} color={colors.text} />
           </TouchableOpacity>
-          
+
           <View style={styles.headerInfo}>
             <View style={[styles.avatar, { backgroundColor: colors.primary }]}>
               <Ionicons name="business" size={24} color="#fff" />
             </View>
-            
+
             <View style={styles.headerText}>
               <Text style={[styles.headerTitle, { color: colors.text }]}>Service Provider</Text>
               {typingUsers.size > 0 && (
@@ -269,7 +269,7 @@ export default function ChatScreen() {
           <TouchableOpacity style={styles.attachButton} onPress={handlePickImage}>
             <Ionicons name="add-circle" size={28} color={colors.primary} />
           </TouchableOpacity>
-          
+
           <View style={[styles.inputWrapper, { backgroundColor: colors.background }]}>
             <TextInput
               style={[styles.input, { color: colors.text }]}

@@ -4,19 +4,16 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    Switch,
-    TouchableOpacity,
-    View,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  Switch,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Notification {
   id: string;
@@ -101,7 +98,6 @@ const notificationSettings = [
 
 export default function NotificationsCenterScreen() {
   const colors = useColors();
-  const [selectedNotification, setSelectedNotification] = useState<Notification | null>(null);
   const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [settings, setSettings] = useState(notificationSettings);
   const [filter, setFilter] = useState<string>('all');

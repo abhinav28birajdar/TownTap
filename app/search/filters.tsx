@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ScrollView,
@@ -21,7 +21,6 @@ interface FilterOption {
 
 export default function SearchFiltersScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams();
 
   // Category Filters
   const [categories, setCategories] = useState<FilterOption[]>([
@@ -218,7 +217,7 @@ export default function SearchFiltersScreen() {
         {/* Price Range */}
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>Price Range</ThemedText>
-          
+
           {/* Quick Select */}
           <View style={styles.chipContainer}>
             {priceRanges.map((range) => (
@@ -358,7 +357,7 @@ export default function SearchFiltersScreen() {
         {/* Availability */}
         <View style={styles.section}>
           <ThemedText style={styles.sectionTitle}>Availability</ThemedText>
-          
+
           <View style={[styles.switchRow, { borderBottomColor: colors.border }]}>
             <View style={styles.switchLabel}>
               <Ionicons name="flash-outline" size={20} color={colors.primary} />

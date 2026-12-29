@@ -81,7 +81,7 @@ export default function ActiveOrdersScreen() {
   const colors = useColors();
   const [activeTab, setActiveTab] = useState<'upcoming' | 'in_progress'>('upcoming');
   const [refreshing, setRefreshing] = useState(false);
-  const [orders, setOrders] = useState(activeOrders);
+  const [orders] = useState(activeOrders);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -111,7 +111,7 @@ export default function ActiveOrdersScreen() {
 
   const renderOrderCard = ({ item }: { item: Order }) => {
     const status = statusConfig[item.status];
-    
+
     return (
       <TouchableOpacity
         style={[styles.orderCard, { backgroundColor: colors.card }]}
@@ -133,13 +133,13 @@ export default function ActiveOrdersScreen() {
             style={styles.businessImage}
             defaultSource={require('@/assets/images/icon.png')}
           />
-          
+
           <View style={styles.orderInfo}>
             <ThemedText style={styles.serviceName}>{item.service}</ThemedText>
             <ThemedText style={[styles.businessName, { color: colors.textSecondary }]}>
               {item.businessName}
             </ThemedText>
-            
+
             <View style={styles.orderMeta}>
               <View style={styles.metaItem}>
                 <Ionicons name="calendar-outline" size={14} color={colors.textSecondary} />
@@ -178,7 +178,7 @@ export default function ActiveOrdersScreen() {
               <ThemedText style={styles.actionButtonText}>Track</ThemedText>
             </TouchableOpacity>
           )}
-          
+
           <TouchableOpacity
             style={[
               styles.actionButton,

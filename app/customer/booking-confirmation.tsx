@@ -1,5 +1,4 @@
 import { ThemedButton, ThemedText } from '@/components/ui';
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -18,16 +17,15 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 export default function BookingConfirmationScreen() {
   const colors = useColors();
   const params = useLocalSearchParams();
-  const { user } = useAuth();
   const [isBooking, setIsBooking] = useState(false);
 
   const handleConfirmBooking = async () => {
     setIsBooking(true);
-    
+
     try {
       // Simulate booking API call
       await new Promise(resolve => setTimeout(resolve, 2000));
-      
+
       // Show success and navigate to tracking
       Alert.alert(
         'Booking Confirmed! 🎉',
@@ -43,7 +41,7 @@ export default function BookingConfirmationScreen() {
           },
         ]
       );
-    } catch (error) {
+    } catch {
       Alert.alert('Error', 'Failed to confirm booking. Please try again.');
     } finally {
       setIsBooking(false);
@@ -85,7 +83,7 @@ export default function BookingConfirmationScreen() {
           style={[styles.card, { backgroundColor: colors.card }]}
         >
           <ThemedText style={styles.cardTitle}>Service Details</ThemedText>
-          
+
           <View style={styles.detailRow}>
             <Ionicons name="briefcase" size={20} color={colors.textSecondary} />
             <View style={styles.detailContent}>
@@ -129,7 +127,7 @@ export default function BookingConfirmationScreen() {
           style={[styles.card, { backgroundColor: colors.card }]}
         >
           <ThemedText style={styles.cardTitle}>Payment Summary</ThemedText>
-          
+
           <View style={styles.priceRow}>
             <ThemedText style={styles.priceLabel}>Service Charge</ThemedText>
             <ThemedText style={styles.priceValue}>₹{params.serviceCharge || '500'}</ThemedText>

@@ -4,18 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import {
-    Dimensions,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { Image, Modal, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Subscription {
   id: string;
@@ -91,13 +81,6 @@ const mockSubscriptions: Subscription[] = [
     image: 'https://images.unsplash.com/photo-1585771724684-38269d6639fd?w=400',
     savingsPercent: 10,
   },
-];
-
-const frequencyOptions = [
-  { id: 'weekly', label: 'Weekly', description: 'Every week on the same day' },
-  { id: 'biweekly', label: 'Bi-weekly', description: 'Every 2 weeks' },
-  { id: 'monthly', label: 'Monthly', description: 'Once a month' },
-  { id: 'quarterly', label: 'Quarterly', description: 'Every 3 months' },
 ];
 
 export default function SubscriptionsScreen() {

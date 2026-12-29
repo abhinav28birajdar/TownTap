@@ -377,12 +377,12 @@ export const StatusBadge: React.FC<{
 
 // Badge Group Component
 export const BadgeGroup: React.FC<{
-  badges: Array<{
+  badges: {
     id: string;
     text: string;
     variant?: BadgeProps["variant"];
     onPress?: () => void;
-  }>;
+  }[];
   size?: BadgeProps["size"];
   shape?: BadgeProps["shape"];
   style?: ViewStyle;

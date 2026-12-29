@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import {
     FlatList,
@@ -88,7 +88,6 @@ const mockMessages: TicketMessage[] = [
 
 export default function TicketDetailScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams<{ id: string }>();
   const [messages, setMessages] = useState<TicketMessage[]>(mockMessages);
   const [inputText, setInputText] = useState('');
   const [showOptions, setShowOptions] = useState(false);

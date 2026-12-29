@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const { width, height } = Dimensions.get('window');
+const { height } = Dimensions.get('window');
 
 interface TrackingState {
   status: 'assigned' | 'on-the-way' | 'nearby' | 'arrived' | 'in-progress' | 'completed';
@@ -52,7 +52,7 @@ const booking = {
 export default function LiveTrackingScreen() {
   const colors = useColors();
   const [currentState, setCurrentState] = useState(1); // Start with 'on-the-way'
-  const [showProviderCard, setShowProviderCard] = useState(true);
+  const [showProviderCard] = useState(true);
   const pulseAnim = useRef(new Animated.Value(1)).current;
   const slideAnim = useRef(new Animated.Value(0)).current;
 
@@ -80,7 +80,7 @@ export default function LiveTrackingScreen() {
       friction: 8,
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [pulseAnim, slideAnim]);
 
   // Simulate progress (for demo)
   useEffect(() => {

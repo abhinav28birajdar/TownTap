@@ -4,17 +4,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Provider {
   id: string;
@@ -144,7 +141,7 @@ const sortOptions = [
 
 export default function ServiceProvidersScreen() {
   const colors = useColors();
-  const { service, category } = useLocalSearchParams();
+  const { service } = useLocalSearchParams();
   const [providers] = useState(mockProviders);
   const [searchQuery, setSearchQuery] = useState('');
   const [activeFilter, setActiveFilter] = useState('all');

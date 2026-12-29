@@ -1,23 +1,20 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Image,
-    KeyboardAvoidingView,
-    Modal,
-    Platform,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View,
+  FlatList,
+  Image,
+  KeyboardAvoidingView,
+  Modal,
+  Platform,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Message {
   id: string;
@@ -153,7 +150,6 @@ const quickReplies = [
 
 export default function ChatDetailScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams();
   const flatListRef = useRef<FlatList>(null);
   const [messageText, setMessageText] = useState('');
   const [showActionsModal, setShowActionsModal] = useState(false);
@@ -395,7 +391,7 @@ export default function ChatDetailScreen() {
         >
           <View style={[styles.actionsModalContent, { backgroundColor: colors.card }]}>
             <View style={[styles.modalHandle, { backgroundColor: colors.border }]} />
-            
+
             {[
               { icon: 'search-outline', label: 'Search in chat', action: () => {} },
               { icon: 'image-outline', label: 'Media & files', action: () => {} },

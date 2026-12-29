@@ -51,37 +51,37 @@ export default function WriteReviewPage() {
   const [categoryRatings, setCategoryRatings] = useState(ratingCategories);
 
   useEffect(() => {
+    const loadBookingInfo = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('bookings')
+          .select(`
+            id,
+            business_id,
+            service_provider_id,
+            business:businesses(business_name)
+          `)
+          .eq('id', bookingId)
+          .single();
+
+        if (error) throw error;
+
+        if (data && typeof data === 'object') {
+          const bookingData = data as any;
+          setBooking({
+            id: bookingData.id,
+            business_id: bookingData.business_id,
+            business_name: bookingData.business?.business_name || '',
+            service_provider_id: bookingData.service_provider_id,
+          });
+        }
+      } catch (error) {
+        console.error('Error loading booking:', error);
+      }
+    };
+
     loadBookingInfo();
   }, [bookingId]);
-
-  const loadBookingInfo = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select(`
-          id,
-          business_id,
-          service_provider_id,
-          business:businesses(business_name)
-        `)
-        .eq('id', bookingId)
-        .single();
-
-      if (error) throw error;
-      
-      if (data && typeof data === 'object') {
-        const bookingData = data as any;
-        setBooking({
-          id: bookingData.id,
-          business_id: bookingData.business_id,
-          business_name: bookingData.business?.business_name || '',
-          service_provider_id: bookingData.service_provider_id,
-        });
-      }
-    } catch (error) {
-      console.error('Error loading booking:', error);
-    }
-  };
 
   const handleCategoryRating = (index: number, newRating: number) => {
     const updated = [...categoryRatings];
@@ -102,7 +102,7 @@ export default function WriteReviewPage() {
     setSubmitting(true);
     try {
       // Insert review
-      const { data: reviewData, error: reviewError } = await supabase
+      const { error: reviewError } = await supabase
         .from('reviews')
         .insert({
           booking_id: bookingId as string,

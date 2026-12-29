@@ -114,7 +114,7 @@ type SortOption = 'relevance' | 'rating' | 'price_low' | 'price_high' | 'distanc
 export default function CompareProvidersScreen() {
   const colors = useColors();
   const params = useLocalSearchParams();
-  const [providers, setProviders] = useState<Provider[]>(mockProviders);
+  const [providers] = useState<Provider[]>(mockProviders);
   const [selectedProviders, setSelectedProviders] = useState<string[]>([]);
   const [showCompareModal, setShowCompareModal] = useState(false);
   const [showSortModal, setShowSortModal] = useState(false);
@@ -140,7 +140,7 @@ export default function CompareProvidersScreen() {
         useNativeDriver: true,
       }).start();
     }
-  }, [selectedProviders.length]);
+  }, [selectedProviders.length, slideAnim]);
 
   const onRefresh = () => {
     setRefreshing(true);

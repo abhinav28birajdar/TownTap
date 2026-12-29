@@ -40,7 +40,7 @@ export default function SearchScreen() {
   const [searchQuery, setSearchQuery] = useState('');
   const [recentSearches, setRecentSearches] = useState<string[]>([]);
   const [isFocused, setIsFocused] = useState(false);
-  const animatedValue = new Animated.Value(0);
+  const animatedValue = React.useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
     loadRecentSearches();
@@ -49,7 +49,7 @@ export default function SearchScreen() {
       duration: 300,
       useNativeDriver: true,
     }).start();
-  }, []);
+  }, [animatedValue]);
 
   const loadRecentSearches = async () => {
     try {
@@ -110,7 +110,7 @@ export default function SearchScreen() {
         <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
           <Ionicons name="arrow-back" size={24} color={colors.text} />
         </TouchableOpacity>
-        
+
         <View style={[
           styles.searchContainer,
           { 

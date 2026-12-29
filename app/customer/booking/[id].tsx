@@ -3,7 +3,7 @@
  */
 
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Alert,
@@ -48,7 +48,6 @@ const mockBooking = {
 };
 
 export default function BookingDetailScreen() {
-  const { id } = useLocalSearchParams();
   const [booking] = useState(mockBooking);
 
   const getStatusColor = (status: string) => {

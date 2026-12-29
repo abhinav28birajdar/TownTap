@@ -30,9 +30,9 @@ const Colors = {
 };
 
 export default function BusinessServices() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const [services, setServices] = useState<any[]>([]);
+  const [services] = useState<any[]>([]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -48,7 +48,7 @@ export default function BusinessServices() {
       <View style={styles.serviceImage}>
         <Ionicons name="image-outline" size={32} color={Colors.gray} />
       </View>
-      
+
       <View style={styles.serviceInfo}>
         <Text style={styles.serviceName}>{item.name}</Text>
         <Text style={styles.serviceCategory}>{item.category}</Text>
@@ -63,7 +63,7 @@ export default function BusinessServices() {
           </View>
         </View>
       </View>
-      
+
       <View style={styles.serviceActions}>
         <Text style={styles.servicePrice}>${item.price}</Text>
         <View style={[

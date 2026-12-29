@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Alert,
@@ -52,7 +52,6 @@ const bookingDetails = {
 
 export default function ReviewScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams();
   const [overallRating, setOverallRating] = useState(0);
   const [categoryRatings, setCategoryRatings] = useState<Rating[]>(ratingCategories);
   const [selectedTags, setSelectedTags] = useState<string[]>([]);

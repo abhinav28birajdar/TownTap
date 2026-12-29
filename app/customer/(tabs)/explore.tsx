@@ -45,10 +45,9 @@ const allCategories = [
 ];
 
 export default function CustomerExplore() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [businesses, setBusinesses] = useState<any[]>([]);
 
   const onRefresh = async () => {
     setRefreshing(true);

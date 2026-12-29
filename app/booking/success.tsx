@@ -46,29 +46,29 @@ export default function BookingSuccessPage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const loadBookingDetails = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('bookings')
+          .select(`
+            *,
+            business:businesses(business_name, phone),
+            address:addresses(address_line1, city)
+          `)
+          .eq('id', bookingId)
+          .single();
+
+        if (error) throw error;
+        if (data) setBooking(data);
+      } catch (error) {
+        console.error('Error loading booking:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadBookingDetails();
   }, [bookingId]);
-
-  const loadBookingDetails = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('bookings')
-        .select(`
-          *,
-          business:businesses(business_name, phone),
-          address:addresses(address_line1, city)
-        `)
-        .eq('id', bookingId)
-        .single();
-
-      if (error) throw error;
-      if (data) setBooking(data);
-    } catch (error) {
-      console.error('Error loading booking:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleGoHome = () => {
     router.replace('/customer/dashboard');

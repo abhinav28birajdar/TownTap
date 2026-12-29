@@ -33,7 +33,7 @@ const Colors = {
 const timeFilters = ['Today', 'This Week', 'This Month', 'This Year'];
 
 export default function BusinessAnalytics() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeFilter, setActiveFilter] = useState('This Week');
 

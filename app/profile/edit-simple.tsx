@@ -1,5 +1,4 @@
 import { Spacing } from '@/constants/spacing';
-import { useAuth } from '@/contexts/auth-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
@@ -13,7 +12,6 @@ import {
 } from 'react-native';
 
 export default function ProfileEditScreen() {
-  const { user, profile } = useAuth();
   const [firstName, setFirstName] = useState('');
   const [lastName, setLastName] = useState('');
   const [password, setPassword] = useState('');

@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
@@ -62,7 +62,6 @@ const mockOrder: OrderDetails = {
 };
 
 export default function OrderDetailsScreen() {
-  const params = useLocalSearchParams<{ id: string }>();
   const colors = useColors();
   const [order] = useState<OrderDetails>(mockOrder);
   const [showSupport, setShowSupport] = useState(false);
@@ -83,7 +82,7 @@ export default function OrderDetailsScreen() {
 
   const handleContactSupport = async () => {
     if (!supportMessage.trim()) return;
-    
+
     setSubmittingSupport(true);
     await new Promise(resolve => setTimeout(resolve, 1000));
     setSubmittingSupport(false);
@@ -238,21 +237,21 @@ export default function OrderDetailsScreen() {
         {/* Payment Summary */}
         <View style={[styles.section, { backgroundColor: colors.card }]}>
           <ThemedText style={styles.sectionTitle}>Payment Summary</ThemedText>
-          
+
           <View style={styles.paymentRow}>
             <ThemedText style={[styles.paymentLabel, { color: colors.textSecondary }]}>
               Service Charge
             </ThemedText>
             <ThemedText style={styles.paymentValue}>₹{order.serviceCharge}</ThemedText>
           </View>
-          
+
           <View style={styles.paymentRow}>
             <ThemedText style={[styles.paymentLabel, { color: colors.textSecondary }]}>
               Tax
             </ThemedText>
             <ThemedText style={styles.paymentValue}>₹{order.tax}</ThemedText>
           </View>
-          
+
           {order.discount > 0 && (
             <View style={styles.paymentRow}>
               <ThemedText style={[styles.paymentLabel, { color: colors.success }]}>
@@ -263,14 +262,14 @@ export default function OrderDetailsScreen() {
               </ThemedText>
             </View>
           )}
-          
+
           <View style={[styles.paymentRow, styles.totalRow, { borderTopColor: colors.border }]}>
             <ThemedText style={styles.totalLabel}>Total Amount</ThemedText>
             <ThemedText style={[styles.totalValue, { color: colors.primary }]}>
               ₹{order.totalAmount}
             </ThemedText>
           </View>
-          
+
           <View style={styles.paymentMethodRow}>
             <Ionicons name="card-outline" size={20} color={colors.textSecondary} />
             <ThemedText style={[styles.paymentMethodText, { color: colors.textSecondary }]}>
@@ -300,7 +299,7 @@ export default function OrderDetailsScreen() {
                   Reschedule
                 </ThemedText>
               </TouchableOpacity>
-              
+
               <TouchableOpacity
                 style={[styles.secondaryButton, { borderColor: colors.error }]}
                 onPress={handleCancelOrder}
@@ -325,11 +324,11 @@ export default function OrderDetailsScreen() {
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
-            
+
             <ThemedText style={[styles.modalDescription, { color: colors.textSecondary }]}>
               Describe your issue and we&apos;ll get back to you soon.
             </ThemedText>
-            
+
             <TextInput
               style={[styles.supportInput, { borderColor: colors.border, color: colors.text }]}
               placeholder="Type your message here..."
@@ -339,7 +338,7 @@ export default function OrderDetailsScreen() {
               multiline
               numberOfLines={4}
             />
-            
+
             <TouchableOpacity
               style={[
                 styles.submitButton,

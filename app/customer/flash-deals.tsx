@@ -5,18 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useEffect, useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface FlashDeal {
   id: string;
@@ -127,7 +124,7 @@ const mockDeals: FlashDeal[] = [
 
 export default function FlashDealsScreen() {
   const colors = useColors();
-  const [deals, setDeals] = useState<FlashDeal[]>(mockDeals);
+  const [deals] = useState<FlashDeal[]>(mockDeals);
   const [selectedDeal, setSelectedDeal] = useState<FlashDeal | null>(null);
   const [showDealModal, setShowDealModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -156,7 +153,7 @@ export default function FlashDealsScreen() {
     }, 1000);
 
     return () => clearInterval(interval);
-  }, []);
+  }, [deals]);
 
   const formatTime = (seconds: number): string => {
     const hours = Math.floor(seconds / 3600);

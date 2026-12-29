@@ -13,7 +13,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 interface OnboardingSlide {
   id: string;
@@ -91,7 +91,7 @@ export default function OnboardingScreen() {
 
   const renderSlide = ({ item, index }: { item: OnboardingSlide; index: number }) => {
     const inputRange = [(index - 1) * width, index * width, (index + 1) * width];
-    
+
     const scale = scrollX.interpolate({
       inputRange,
       outputRange: [0.8, 1, 0.8],
@@ -131,7 +131,7 @@ export default function OnboardingScreen() {
       <View style={styles.dotsContainer}>
         {slides.map((_, index) => {
           const inputRange = [(index - 1) * width, index * width, (index + 1) * width];
-          
+
           const dotWidth = scrollX.interpolate({
             inputRange,
             outputRange: [8, 24, 8],

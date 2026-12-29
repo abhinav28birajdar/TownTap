@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Change Password
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function ChangePasswordScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function ChangePasswordScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>Change Password</Text>
           <Text style={styles.description}>Password change</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

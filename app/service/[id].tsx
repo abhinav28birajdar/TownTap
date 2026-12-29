@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Dimensions,
@@ -14,19 +14,6 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 
 const { width } = Dimensions.get('window');
-
-interface Service {
-  id: string;
-  name: string;
-  description: string;
-  price: number;
-  originalPrice?: number;
-  duration: string;
-  rating: number;
-  reviews: number;
-  image: string;
-  popular?: boolean;
-}
 
 const serviceDetails = {
   id: 'deep-cleaning',
@@ -118,10 +105,9 @@ const serviceDetails = {
 
 export default function ServiceDetailScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams();
   const [selectedPackage, setSelectedPackage] = useState('standard');
   const [selectedAddons, setSelectedAddons] = useState<string[]>([]);
-  const [showAllReviews, setShowAllReviews] = useState(false);
+  const [, setShowAllReviews] = useState(false);
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);
 
   const toggleAddon = (addonId: string) => {

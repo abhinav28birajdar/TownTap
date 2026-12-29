@@ -5,19 +5,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface ServiceRequest {
   id: string;
@@ -162,7 +159,6 @@ const categories = [
 export default function ServiceRequestScreen() {
   const colors = useColors();
   const [requests, setRequests] = useState<ServiceRequest[]>(mockRequests);
-  const [activeTab, setActiveTab] = useState<'requests' | 'create'>('requests');
   const [selectedRequest, setSelectedRequest] = useState<ServiceRequest | null>(null);
   const [showQuotesModal, setShowQuotesModal] = useState(false);
   const [showCreateModal, setShowCreateModal] = useState(false);

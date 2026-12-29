@@ -59,57 +59,57 @@ export default function ServiceProviderProfilePage() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const loadProviderData = async () => {
+      try {
+        setLoading(true);
+
+        // Load provider profile
+        const { data: providerData, error: providerError } = await supabase
+          .from('service_providers')
+          .select('*')
+          .eq('id', providerId)
+          .single();
+
+        if (providerError) throw providerError;
+        if (providerData) setProvider(providerData);
+
+        // Load reviews
+        const { data: reviewsData, error: reviewsError } = await supabase
+          .from('reviews')
+          .select(`
+            id,
+            rating,
+            comment,
+            created_at,
+            customers (
+              full_name
+            )
+          `)
+          .eq('business_id', providerId)
+          .order('created_at', { ascending: false })
+          .limit(5);
+
+        if (reviewsError) throw reviewsError;
+        if (reviewsData) {
+          setReviews(
+            reviewsData.map((r: any) => ({
+              id: r.id,
+              customer_name: r.customers?.full_name || 'Anonymous',
+              rating: r.rating,
+              comment: r.comment,
+              created_at: r.created_at,
+            }))
+          );
+        }
+      } catch (error) {
+        console.error('Error loading provider data:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadProviderData();
   }, [providerId]);
-
-  const loadProviderData = async () => {
-    try {
-      setLoading(true);
-
-      // Load provider profile
-      const { data: providerData, error: providerError } = await supabase
-        .from('service_providers')
-        .select('*')
-        .eq('id', providerId)
-        .single();
-
-      if (providerError) throw providerError;
-      if (providerData) setProvider(providerData);
-
-      // Load reviews
-      const { data: reviewsData, error: reviewsError } = await supabase
-        .from('reviews')
-        .select(`
-          id,
-          rating,
-          comment,
-          created_at,
-          customers (
-            full_name
-          )
-        `)
-        .eq('business_id', providerId)
-        .order('created_at', { ascending: false })
-        .limit(5);
-
-      if (reviewsError) throw reviewsError;
-      if (reviewsData) {
-        setReviews(
-          reviewsData.map((r: any) => ({
-            id: r.id,
-            customer_name: r.customers?.full_name || 'Anonymous',
-            rating: r.rating,
-            comment: r.comment,
-            created_at: r.created_at,
-          }))
-        );
-      }
-    } catch (error) {
-      console.error('Error loading provider data:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleMessage = () => {
     router.push(`/messages/chat/${providerId}`);

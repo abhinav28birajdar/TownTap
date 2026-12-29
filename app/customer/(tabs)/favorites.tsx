@@ -30,7 +30,7 @@ const Colors = {
 };
 
 export default function CustomerFavorites() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [favorites, setFavorites] = useState<any[]>([]);
 
@@ -53,11 +53,11 @@ export default function CustomerFavorites() {
       <View style={styles.businessImage}>
         <Ionicons name="storefront-outline" size={32} color={Colors.gray} />
       </View>
-      
+
       <View style={styles.businessInfo}>
         <Text style={styles.businessName}>{item.name}</Text>
         <Text style={styles.businessCategory}>{item.category}</Text>
-        
+
         <View style={styles.businessStats}>
           <View style={styles.ratingContainer}>
             <Ionicons name="star" size={14} color={Colors.accent} />
@@ -72,7 +72,7 @@ export default function CustomerFavorites() {
           )}
         </View>
       </View>
-      
+
       <TouchableOpacity
         style={styles.favoriteBtn}
         onPress={() => removeFavorite(item.id)}

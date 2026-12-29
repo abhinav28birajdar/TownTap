@@ -5,19 +5,16 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import {
-    Animated,
-    Dimensions,
-    FlatList,
-    Modal,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View
+  Animated,
+  FlatList,
+  Modal,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Reward {
   id: string;
@@ -172,8 +169,8 @@ const mockHistory: RedemptionHistory[] = [
 
 export default function RewardsStoreScreen() {
   const colors = useColors();
-  const [rewards, setRewards] = useState<Reward[]>(mockRewards);
-  const [history, setHistory] = useState<RedemptionHistory[]>(mockHistory);
+  const [rewards] = useState<Reward[]>(mockRewards);
+  const [history] = useState<RedemptionHistory[]>(mockHistory);
   const [selectedReward, setSelectedReward] = useState<Reward | null>(null);
   const [showRewardModal, setShowRewardModal] = useState(false);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
@@ -208,7 +205,7 @@ export default function RewardsStoreScreen() {
     if (userPoints >= selectedReward.points) {
       setUserPoints((prev) => prev - selectedReward.points);
       setShowConfirmModal(false);
-      
+
       // Animate
       Animated.sequence([
         Animated.timing(scaleAnim, {
@@ -222,7 +219,7 @@ export default function RewardsStoreScreen() {
           useNativeDriver: true,
         }),
       ]).start();
-      
+
       setTimeout(() => {
         setShowSuccessModal(true);
       }, 300);
@@ -293,7 +290,7 @@ export default function RewardsStoreScreen() {
 
   const renderReward = ({ item }: { item: Reward }) => {
     const canAfford = userPoints >= item.points;
-    
+
     return (
       <TouchableOpacity
         style={[styles.rewardCard, { backgroundColor: colors.card }]}
@@ -305,7 +302,7 @@ export default function RewardsStoreScreen() {
         <View style={[styles.rewardIcon, { backgroundColor: getTypeColor(item.type) + '15' }]}>
           <Ionicons name={getTypeIcon(item.type) as any} size={22} color={getTypeColor(item.type)} />
         </View>
-        
+
         <View style={styles.rewardInfo}>
           <ThemedText style={styles.rewardName} numberOfLines={1}>
             {item.name}
@@ -325,7 +322,7 @@ export default function RewardsStoreScreen() {
             </ThemedText>
           </View>
         </View>
-        
+
         <TouchableOpacity
           style={[
             styles.redeemBtn,
@@ -344,7 +341,7 @@ export default function RewardsStoreScreen() {
 
   const renderHistoryItem = ({ item }: { item: RedemptionHistory }) => {
     const statusColor = item.status === 'active' ? colors.success : item.status === 'used' ? colors.info : colors.textSecondary;
-    
+
     return (
       <View style={[styles.historyCard, { backgroundColor: colors.card }]}>
         <View style={[styles.historyIcon, { backgroundColor: statusColor + '15' }]}>

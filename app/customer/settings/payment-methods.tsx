@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Payment Methods
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function PaymentMethodsScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function PaymentMethodsScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>Payment Methods</Text>
           <Text style={styles.description}>Saved cards</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

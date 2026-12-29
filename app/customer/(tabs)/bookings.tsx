@@ -35,10 +35,10 @@ const Colors = {
 const tabs = ['Upcoming', 'Completed', 'Cancelled'];
 
 export default function CustomerBookings() {
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [activeTab, setActiveTab] = useState('Upcoming');
-  const [bookings, setBookings] = useState<any[]>([]);
+  const [bookings] = useState<any[]>([]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -63,7 +63,7 @@ export default function CustomerBookings() {
 
   const renderBooking = ({ item }: { item: any }) => {
     const statusColor = getStatusColor(item.status);
-    
+
     return (
       <TouchableOpacity
         style={styles.bookingCard}
@@ -83,7 +83,7 @@ export default function CustomerBookings() {
             </Text>
           </View>
         </View>
-        
+
         <View style={styles.bookingDetails}>
           <View style={styles.detailRow}>
             <Ionicons name="calendar-outline" size={16} color={Colors.gray} />
@@ -98,7 +98,7 @@ export default function CustomerBookings() {
             <Text style={styles.detailText} numberOfLines={1}>{item.location || 'At business location'}</Text>
           </View>
         </View>
-        
+
         <View style={styles.bookingFooter}>
           <Text style={styles.priceText}>${item.total_amount}</Text>
           <View style={styles.footerActions}>

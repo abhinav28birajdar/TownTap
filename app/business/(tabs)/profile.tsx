@@ -39,7 +39,7 @@ interface MenuItem {
 
 export default function BusinessProfile() {
   const { profile, signOut } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const menuItems: MenuItem[] = [
@@ -151,10 +151,10 @@ export default function BusinessProfile() {
               <Ionicons name="camera" size={16} color={Colors.white} />
             </TouchableOpacity>
           </View>
-          
+
           <Text style={styles.businessName}>{profile?.full_name || 'Your Business'}</Text>
           <Text style={styles.businessEmail}>{profile?.email || 'email@example.com'}</Text>
-          
+
           <View style={styles.statsRow}>
             <View style={styles.statItem}>
               <Text style={styles.statValue}>0</Text>

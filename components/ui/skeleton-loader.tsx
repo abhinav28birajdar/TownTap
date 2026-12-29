@@ -2,9 +2,7 @@ import { useColors, useThemeContext } from '@/contexts/theme-context';
 import { MotiView } from 'moti';
 import { Skeleton } from 'moti/skeleton';
 import React, { memo } from 'react';
-import { Dimensions, StyleSheet, View } from 'react-native';
-
-const { width } = Dimensions.get('window');
+import { StyleSheet, View } from 'react-native';
 
 interface SkeletonLoaderProps {
   variant?: 'list' | 'card' | 'profile' | 'custom';
@@ -90,7 +88,7 @@ const ProfileSkeleton = ({ colorMode, colors }: any) => (
       <View style={styles.spacer} />
       <Skeleton colorMode={colorMode} width={200} height={16} />
     </View>
-    
+
     <View style={styles.profileStats}>
       {[1, 2, 3].map((i) => (
         <View key={i} style={styles.statItem}>
@@ -100,7 +98,7 @@ const ProfileSkeleton = ({ colorMode, colors }: any) => (
         </View>
       ))}
     </View>
-    
+
     <View style={styles.profileContent}>
       <Skeleton colorMode={colorMode} width="100%" height={16} />
       <View style={styles.spacer} />

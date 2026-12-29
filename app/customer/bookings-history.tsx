@@ -45,14 +45,10 @@ export default function BookingsHistoryPage() {
 
   const [bookings, setBookings] = useState<Booking[]>([]);
   const [filter, setFilter] = useState<FilterType>('all');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadBookings();
-  }, [filter]);
-
-  const loadBookings = async () => {
+  const loadBookings = React.useCallback(async () => {
     try {
       let query = supabase
         .from('bookings')
@@ -75,7 +71,7 @@ export default function BookingsHistoryPage() {
       const { data, error } = await query;
 
       if (error) throw error;
-      
+
       if (data) {
         const formattedData = data.map((booking: any) => ({
           ...booking,
@@ -89,7 +85,11 @@ export default function BookingsHistoryPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [filter, user?.id]);
+
+  useEffect(() => {
+    loadBookings();
+  }, [filter, loadBookings]);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -169,7 +169,7 @@ export default function BookingsHistoryPage() {
     </TouchableOpacity>
   );
 
-  const filters: Array<{ key: FilterType; label: string }> = [
+  const filters: { key: FilterType; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'upcoming', label: 'Upcoming' },
     { key: 'completed', label: 'Completed' },

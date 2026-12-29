@@ -1,5 +1,4 @@
 import { Spacing } from '@/constants/spacing';
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Database } from '@/lib/database.types';
 import { supabase } from '@/lib/supabase';
@@ -34,11 +33,10 @@ const SERVICE_DATA = [
 ];
 
 export default function ExploreScreen() {
-  const { profile } = useAuth();
   const colors = useColors();
   const [searchQuery, setSearchQuery] = useState('');
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setCategories] = useState<Category[]>([]);
+  const [, setLoading] = useState(true);
 
   React.useEffect(() => {
     loadCategories();
@@ -90,7 +88,7 @@ export default function ExploreScreen() {
           >
             <Ionicons name="chatbubbles" size={22} color={colors.primary} />
           </TouchableOpacity>
-          
+
           <TouchableOpacity
             style={[styles.iconButton, { backgroundColor: colors.surface }]}
             onPress={() => router.push('/customer/notifications')}

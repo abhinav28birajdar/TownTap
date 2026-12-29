@@ -31,52 +31,52 @@ export default function SearchResultsScreen() {
   const [showFilters, setShowFilters] = useState(false);
 
   useEffect(() => {
+    const searchBusinesses = async () => {
+      try {
+        setLoading(true);
+        let query = supabase.from('businesses').select('*');
+
+        // Apply search query
+        if (params.query) {
+          query = query.or(`name.ilike.%${params.query}%,description.ilike.%${params.query}%`);
+        }
+
+        // Apply category filter
+        if (params.category) {
+          query = query.eq('category', params.category);
+        }
+
+        // Apply sorting
+        switch (activeSort) {
+          case 'rating':
+            query = query.order('avg_rating', { ascending: false });
+            break;
+          case 'distance':
+            // TODO: Implement distance sorting based on user location
+            break;
+          case 'price_low':
+            // TODO: Implement price sorting
+            break;
+          case 'price_high':
+            // TODO: Implement price sorting
+            break;
+          default:
+            query = query.order('created_at', { ascending: false });
+        }
+
+        const { data, error } = await query;
+
+        if (error) throw error;
+        setResults(data || []);
+      } catch (error) {
+        console.error('Search error:', error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
     searchBusinesses();
   }, [params.query, params.category, activeSort]);
-
-  const searchBusinesses = async () => {
-    try {
-      setLoading(true);
-      let query = supabase.from('businesses').select('*');
-
-      // Apply search query
-      if (params.query) {
-        query = query.or(`name.ilike.%${params.query}%,description.ilike.%${params.query}%`);
-      }
-
-      // Apply category filter
-      if (params.category) {
-        query = query.eq('category', params.category);
-      }
-
-      // Apply sorting
-      switch (activeSort) {
-        case 'rating':
-          query = query.order('avg_rating', { ascending: false });
-          break;
-        case 'distance':
-          // TODO: Implement distance sorting based on user location
-          break;
-        case 'price_low':
-          // TODO: Implement price sorting
-          break;
-        case 'price_high':
-          // TODO: Implement price sorting
-          break;
-        default:
-          query = query.order('created_at', { ascending: false });
-      }
-
-      const { data, error } = await query;
-
-      if (error) throw error;
-      setResults(data || []);
-    } catch (error) {
-      console.error('Search error:', error);
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const filters: { id: FilterType; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
     { id: 'all', label: 'All', icon: 'list-outline' },

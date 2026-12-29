@@ -82,7 +82,6 @@ const categories = [
 
 export default function DiscoverScreen() {
   const colors = useColors();
-  const [searchQuery, setSearchQuery] = useState('');
   const [showOfferModal, setShowOfferModal] = useState(false);
   const [selectedOffer, setSelectedOffer] = useState<Offer | null>(null);
 

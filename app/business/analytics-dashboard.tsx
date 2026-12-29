@@ -61,19 +61,15 @@ export default function BusinessAnalyticsDashboard() {
   const { user, profile } = useAuth();
   const { width } = useWindowDimensions();
 
-  const [metrics, setMetrics] = useState(DEMO_METRICS);
-  const [insights, setInsights] = useState<any[]>([]);
+  const [metrics] = useState(DEMO_METRICS);
+  const [insights] = useState<any[]>([]);
   const [alerts, setAlerts] = useState<Alert[]>([]);
-  const [queueMetrics, setQueueMetrics] = useState<any>(null);
+  const [queueMetrics] = useState<any>(null);
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [selectedPeriod, setSelectedPeriod] = useState("7d");
 
-  useEffect(() => {
-    loadData();
-  }, [user, selectedPeriod]);
-
-  const loadData = async () => {
+  const loadData = React.useCallback(async () => {
     try {
       if (profile?.id) {
         // Load business analytics
@@ -115,7 +111,11 @@ export default function BusinessAnalyticsDashboard() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [profile?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [user, selectedPeriod, loadData]);
 
   const onRefresh = async () => {
     setRefreshing(true);

@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
 import {
     Animated,
@@ -92,7 +92,6 @@ const quickReplies: QuickReply[] = [
 
 export default function LiveChatScreen() {
   const colors = useColors();
-  const { ticketId } = useLocalSearchParams<{ ticketId?: string }>();
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [inputText, setInputText] = useState('');
   const [isTyping, setIsTyping] = useState(false);
@@ -122,7 +121,7 @@ export default function LiveChatScreen() {
     } else {
       typingDots.setValue(0);
     }
-  }, [isTyping]);
+  }, [isTyping, typingDots]);
 
   const sendMessage = (text: string) => {
     if (!text.trim()) return;

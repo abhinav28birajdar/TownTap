@@ -2,21 +2,18 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    Image,
-    Modal,
-    ScrollView,
-    Share,
-    StyleSheet,
-    TouchableOpacity,
-    View,
+  Image,
+  Modal,
+  ScrollView,
+  Share,
+  StyleSheet,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 const bookingDetails = {
   id: 'BK-2024-1234',
@@ -65,19 +62,8 @@ const bookingDetails = {
 
 export default function BookingConfirmationDetailScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams();
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [showRescheduleModal, setShowRescheduleModal] = useState(false);
-
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'confirmed': return colors.success;
-      case 'pending': return colors.warning;
-      case 'cancelled': return colors.error;
-      case 'completed': return colors.info;
-      default: return colors.textSecondary;
-    }
-  };
 
   const handleShare = async () => {
     try {

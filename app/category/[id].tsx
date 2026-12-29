@@ -13,14 +13,6 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-interface Category {
-  id: string;
-  name: string;
-  icon: string;
-  serviceCount: number;
-  gradient: string[];
-}
-
 interface SubCategory {
   id: string;
   name: string;
@@ -176,9 +168,9 @@ export default function CategoryDetailScreen() {
   const colors = useColors();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [sortBy, setSortBy] = useState<'popular' | 'price-low' | 'price-high' | 'rating'>('popular');
-  
+
   const category = allCategories[id || 'home-services'];
-  
+
   if (!category) {
     return (
       <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
@@ -218,10 +210,10 @@ export default function CategoryDetailScreen() {
       <View style={[styles.serviceImage, { backgroundColor: colors.primary + '10' }]}>
         <Ionicons name="cube" size={40} color={colors.primary} />
       </View>
-      
+
       <View style={styles.serviceInfo}>
         <ThemedText style={styles.serviceName}>{item.name}</ThemedText>
-        
+
         <View style={styles.serviceStats}>
           <View style={styles.serviceStat}>
             <Ionicons name="star" size={14} color={colors.warning} />
@@ -234,7 +226,7 @@ export default function CategoryDetailScreen() {
             </ThemedText>
           </View>
         </View>
-        
+
         <View style={styles.serviceFooter}>
           <View>
             <ThemedText style={[styles.priceLabel, { color: colors.textSecondary }]}>
@@ -244,7 +236,7 @@ export default function CategoryDetailScreen() {
               ₹{item.basePrice}
             </ThemedText>
           </View>
-          
+
           <TouchableOpacity 
             style={[styles.bookButton, { backgroundColor: colors.primary }]}
           >
@@ -278,7 +270,7 @@ export default function CategoryDetailScreen() {
             </TouchableOpacity>
           </View>
         </View>
-        
+
         <View style={styles.categoryHeader}>
           <View style={styles.categoryIcon}>
             <Ionicons name={category.icon as any} size={40} color="#FFF" />
@@ -297,7 +289,7 @@ export default function CategoryDetailScreen() {
               <ThemedText style={[styles.seeAll, { color: colors.primary }]}>See All</ThemedText>
             </TouchableOpacity>
           </View>
-          
+
           <FlatList
             data={category.subCategories}
             renderItem={renderSubCategory}
@@ -353,7 +345,7 @@ export default function CategoryDetailScreen() {
               </ThemedText>
             </View>
           </View>
-          
+
           {category.popularServices.map((service) => (
             <View key={service.id}>
               {renderPopularService({ item: service })}
@@ -382,7 +374,7 @@ export default function CategoryDetailScreen() {
         {/* Why Choose Us */}
         <View style={[styles.whySection, { backgroundColor: colors.card }]}>
           <ThemedText style={styles.whySectionTitle}>Why Choose Us</ThemedText>
-          
+
           <View style={styles.whyGrid}>
             <View style={styles.whyItem}>
               <View style={[styles.whyIcon, { backgroundColor: colors.success + '15' }]}>
@@ -393,7 +385,7 @@ export default function CategoryDetailScreen() {
                 Background verified experts
               </ThemedText>
             </View>
-            
+
             <View style={styles.whyItem}>
               <View style={[styles.whyIcon, { backgroundColor: colors.primary + '15' }]}>
                 <Ionicons name="cash" size={24} color={colors.primary} />
@@ -403,7 +395,7 @@ export default function CategoryDetailScreen() {
                 Transparent pricing
               </ThemedText>
             </View>
-            
+
             <View style={styles.whyItem}>
               <View style={[styles.whyIcon, { backgroundColor: colors.warning + '15' }]}>
                 <Ionicons name="star" size={24} color={colors.warning} />
@@ -413,7 +405,7 @@ export default function CategoryDetailScreen() {
                 Rated 4.5+ on average
               </ThemedText>
             </View>
-            
+
             <View style={styles.whyItem}>
               <View style={[styles.whyIcon, { backgroundColor: colors.info + '15' }]}>
                 <Ionicons name="headset" size={24} color={colors.info} />

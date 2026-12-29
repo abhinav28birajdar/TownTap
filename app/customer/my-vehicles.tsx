@@ -3,18 +3,8 @@ import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
-import {
-    Dimensions,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { Modal, ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Vehicle {
   id: string;
@@ -81,7 +71,6 @@ export default function MyVehiclesScreen() {
   const colors = useColors();
   const [vehicles, setVehicles] = useState<Vehicle[]>(mockVehicles);
   const [showAddModal, setShowAddModal] = useState(false);
-  const [showEditModal, setShowEditModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [selectedVehicle, setSelectedVehicle] = useState<Vehicle | null>(null);
   const [newVehicle, setNewVehicle] = useState({
@@ -107,18 +96,6 @@ export default function MyVehiclesScreen() {
       default:
         return 'car';
     }
-  };
-
-  const getVehicleColor = (color: string) => {
-    const colorMap: Record<string, string> = {
-      'Pearl White': '#F5F5F5',
-      'Metallic Grey': '#6B7280',
-      'Stealth Black': '#1F2937',
-      'Red': '#EF4444',
-      'Blue': '#3B82F6',
-      'Silver': '#9CA3AF',
-    };
-    return colorMap[color] || '#6B7280';
   };
 
   const handleSetDefault = (id: string) => {

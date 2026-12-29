@@ -4,7 +4,7 @@
  */
 
 import React, { useState } from 'react';
-import { View, ScrollView, Text, TouchableOpacity, Image } from 'react-native';
+import { View, ScrollView, Text, TouchableOpacity } from 'react-native';
 import { useSubscriptions } from '@/hooks/use-enhanced-services';
 import { SubscriptionPlanCard } from '@/components/enhanced-service-components';
 
@@ -15,7 +15,7 @@ export default function SubscriptionsScreen({ userId }: { userId: string }) {
 
   React.useEffect(() => {
     getAvailablePlans(businessId);
-  }, []);
+  }, [businessId, getAvailablePlans]);
 
   return (
     <ScrollView className="flex-1 bg-gray-50">

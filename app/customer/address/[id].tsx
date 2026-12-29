@@ -4,17 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router, useLocalSearchParams } from 'expo-router';
 import React, { useState } from 'react';
-import {
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
-} from 'react-native';
+import { ScrollView, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface Address {
   id: string;
@@ -64,7 +55,7 @@ export default function AddressDetailScreen() {
   const { id: addressId } = useLocalSearchParams<{ id: string }>();
   const [addresses, setAddresses] = useState<Address[]>(mockAddresses);
   const [editMode, setEditMode] = useState(false);
-  
+
   const address = addresses.find((a) => a.id === addressId) || addresses[0];
   const [formData, setFormData] = useState({
     label: address.label,

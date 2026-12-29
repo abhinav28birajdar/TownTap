@@ -48,11 +48,7 @@ export default function ReviewsManagementPage() {
   const [filter, setFilter] = useState<'all' | 'recent' | 'helpful'>('all');
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadReviews();
-  }, [filter]);
-
-  const loadReviews = async () => {
+  const loadReviews = React.useCallback(async () => {
     try {
       setLoading(true);
 
@@ -121,7 +117,11 @@ export default function ReviewsManagementPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [filter, user?.id]);
+
+  useEffect(() => {
+    loadReviews();
+  }, [filter, loadReviews]);
 
   const handleEditReview = (reviewId: string, bookingId: string) => {
     router.push(`/customer/review/${bookingId}?edit=true&reviewId=${reviewId}` as any);

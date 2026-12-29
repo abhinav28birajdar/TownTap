@@ -41,7 +41,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
         }),
       ])
     ).start();
-  }, []);
+  }, [animatedValue]);
 
   const opacity = animatedValue.interpolate({
     inputRange: [0, 1],

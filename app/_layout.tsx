@@ -19,7 +19,7 @@ const Colors = {
 };
 
 function RootLayoutNav() {
-  const { session, profile, loading, isDemo } = useAuth();
+  const { session, loading, isDemo } = useAuth();
   const segments = useSegments();
   const [isReady, setIsReady] = useState(false);
 

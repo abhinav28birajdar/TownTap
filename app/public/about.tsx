@@ -18,7 +18,6 @@ import {
  */
 export default function AboutUsScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -65,7 +64,7 @@ export default function AboutUsScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>About Us</Text>
           <Text style={styles.description}>Company story, Mission & vision, Team</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

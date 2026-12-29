@@ -5,7 +5,6 @@
 
 import { GlassBackground, GlassCard } from "@/components/ui/glassmorphism";
 import { FontAwesome, Ionicons } from "@expo/vector-icons";
-import { useRoute } from "@react-navigation/native";
 import { LinearGradient } from "expo-linear-gradient";
 import React, { useEffect, useState } from "react";
 import {
@@ -48,7 +47,6 @@ const DEMO_DELIVERY = {
 };
 
 export default function DeliveryTrackingScreen() {
-  const route = useRoute();
   const [delivery, setDelivery] = useState(DEMO_DELIVERY);
   const [mapRegion, setMapRegion] = useState({
     latitude: DEMO_DELIVERY.currentLocation.latitude,
@@ -56,7 +54,6 @@ export default function DeliveryTrackingScreen() {
     latitudeDelta: 0.05,
     longitudeDelta: 0.05,
   });
-  const [refreshing, setRefreshing] = useState(false);
   const scaleAnim = React.useRef(new Animated.Value(1)).current;
 
   useEffect(() => {

@@ -1,15 +1,12 @@
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Tabs } from 'expo-router';
 
 export default function TabsLayout() {
   const colors = useColors();
-  const { profile } = useAuth();
-  
+
   // Show different tabs based on user role
-  const isBusinessOwner = profile?.role === 'business_owner';
-  
+
   return (
     <Tabs
       screenOptions={{

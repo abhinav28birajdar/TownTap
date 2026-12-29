@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import {
     Animated,
@@ -126,7 +126,6 @@ const relatedServices = [
 
 export default function ReviewServiceScreen() {
   const colors = useColors();
-  const params = useLocalSearchParams();
   const [service] = useState<ServiceDetails>(mockService);
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [expandedFaq, setExpandedFaq] = useState<number | null>(null);

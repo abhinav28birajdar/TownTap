@@ -27,8 +27,8 @@ export default function NotificationSettingsScreen() {
   const [notificationsEnabled, setNotificationsEnabled] = useState(true);
   const [showQuietHoursModal, setShowQuietHoursModal] = useState(false);
   const [quietHoursEnabled, setQuietHoursEnabled] = useState(false);
-  const [quietHoursStart, setQuietHoursStart] = useState('22:00');
-  const [quietHoursEnd, setQuietHoursEnd] = useState('07:00');
+  const [quietHoursStart] = useState('22:00');
+  const [quietHoursEnd] = useState('07:00');
 
   const [settings, setSettings] = useState<NotificationSetting[]>([
     // Orders & Bookings
@@ -37,26 +37,26 @@ export default function NotificationSettingsScreen() {
     { id: 'provider_enroute', title: 'Provider En Route', description: 'When provider is on the way', enabled: true, category: 'orders' },
     { id: 'service_complete', title: 'Service Complete', description: 'Completion notifications', enabled: true, category: 'orders' },
     { id: 'reschedule', title: 'Reschedule Alerts', description: 'Changes to booking schedule', enabled: true, category: 'orders' },
-    
+
     // Payments & Wallet
     { id: 'payment_success', title: 'Payment Success', description: 'Successful payment confirmations', enabled: true, category: 'payments' },
     { id: 'refund_processed', title: 'Refund Processed', description: 'Refund status updates', enabled: true, category: 'payments' },
     { id: 'wallet_credits', title: 'Wallet Credits', description: 'When credits are added', enabled: true, category: 'payments' },
-    
+
     // Promotions & Offers
     { id: 'promotions', title: 'Promotions & Offers', description: 'Discounts and special deals', enabled: true, category: 'marketing' },
     { id: 'personalized', title: 'Personalized Recommendations', description: 'Services based on your preferences', enabled: false, category: 'marketing' },
     { id: 'price_drops', title: 'Price Drop Alerts', description: 'Price reductions on saved services', enabled: true, category: 'marketing' },
-    
+
     // Communication
     { id: 'chat_messages', title: 'Chat Messages', description: 'Messages from service providers', enabled: true, category: 'communication' },
     { id: 'reviews', title: 'Review Reminders', description: 'Rate your completed services', enabled: true, category: 'communication' },
     { id: 'support', title: 'Support Updates', description: 'Responses to your queries', enabled: true, category: 'communication' },
-    
+
     // Account & Security
     { id: 'login_alerts', title: 'Login Alerts', description: 'New device sign-ins', enabled: true, category: 'security' },
     { id: 'password_changes', title: 'Password Changes', description: 'Security-related updates', enabled: true, category: 'security' },
-    
+
     // Loyalty & Rewards
     { id: 'points_earned', title: 'Points Earned', description: 'When you earn loyalty points', enabled: true, category: 'rewards' },
     { id: 'rewards_expiring', title: 'Rewards Expiring', description: 'Expiring points reminder', enabled: true, category: 'rewards' },
@@ -168,7 +168,7 @@ export default function NotificationSettingsScreen() {
         {categories.map((category) => {
           const categorySettings = settings.filter(s => s.category === category.id);
           const allEnabled = isCategoryEnabled(category.id);
-          
+
           return (
             <View key={category.id} style={styles.categorySection}>
               <View style={styles.categoryHeader}>
@@ -184,7 +184,7 @@ export default function NotificationSettingsScreen() {
                   </ThemedText>
                 </TouchableOpacity>
               </View>
-              
+
               <View style={[styles.settingsList, { backgroundColor: colors.card }]}>
                 {categorySettings.map((setting, index) => (
                   <View
@@ -230,7 +230,7 @@ export default function NotificationSettingsScreen() {
               <ThemedText style={styles.categoryTitle}>Email Preferences</ThemedText>
             </View>
           </View>
-          
+
           <TouchableOpacity 
             style={[styles.emailOption, { backgroundColor: colors.card }]}
             onPress={() => router.push('/settings/email-preferences' as any)}
@@ -265,12 +265,12 @@ export default function NotificationSettingsScreen() {
                 <Ionicons name="close" size={24} color={colors.text} />
               </TouchableOpacity>
             </View>
-            
+
             <ThemedText style={[styles.modalDescription, { color: colors.textSecondary }]}>
               During quiet hours, you won&apos;t receive push notifications.
               Important notifications will still be delivered.
             </ThemedText>
-            
+
             <View style={styles.timePickerContainer}>
               <View style={styles.timePicker}>
                 <ThemedText style={[styles.timeLabel, { color: colors.textSecondary }]}>
@@ -281,9 +281,9 @@ export default function NotificationSettingsScreen() {
                   <ThemedText style={styles.timeValue}>{quietHoursStart}</ThemedText>
                 </TouchableOpacity>
               </View>
-              
+
               <Ionicons name="arrow-forward" size={20} color={colors.textSecondary} />
-              
+
               <View style={styles.timePicker}>
                 <ThemedText style={[styles.timeLabel, { color: colors.textSecondary }]}>
                   End Time
@@ -294,7 +294,7 @@ export default function NotificationSettingsScreen() {
                 </TouchableOpacity>
               </View>
             </View>
-            
+
             <TouchableOpacity
               style={[styles.saveButton, { backgroundColor: colors.primary }]}
               onPress={() => setShowQuietHoursModal(false)}

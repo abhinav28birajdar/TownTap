@@ -68,7 +68,7 @@ export default function BookingFormScreen() {
   const [selectedAddress, setSelectedAddress] = useState('1');
   const [instructions, setInstructions] = useState('');
   const [showAddressModal, setShowAddressModal] = useState(false);
-  const [showCalendarModal, setShowCalendarModal] = useState(false);
+  const [, setShowCalendarModal] = useState(false);
 
   // Generate dates for next 14 days
   const getDateOptions = (): DateOption[] => {

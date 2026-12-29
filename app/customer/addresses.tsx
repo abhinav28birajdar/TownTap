@@ -1,5 +1,4 @@
 import { ThemedText } from '@/components/ui';
-import { useAuth } from '@/contexts/auth-context';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
@@ -46,7 +45,6 @@ const mockAddresses = [
 
 export default function SavedAddressesScreen() {
   const colors = useColors();
-  const { user } = useAuth();
   const [addresses, setAddresses] = useState(mockAddresses);
 
   const handleAddAddress = () => {

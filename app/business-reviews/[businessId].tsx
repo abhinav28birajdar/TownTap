@@ -50,14 +50,9 @@ export default function BusinessReviewsPage() {
   const [ratingBreakdown, setRatingBreakdown] = useState<RatingBreakdown | null>(null);
   const [filter, setFilter] = useState<'all' | 'positive' | 'negative'>('all');
   const [sortBy, setSortBy] = useState<'recent' | 'helpful'>('recent');
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadReviews();
-    loadRatingBreakdown();
-  }, [filter, sortBy]);
-
-  const loadReviews = async () => {
+  const loadReviews = React.useCallback(async () => {
     try {
       let query = supabase
         .from('reviews')
@@ -88,33 +83,38 @@ export default function BusinessReviewsPage() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [businessId, filter, sortBy]);
 
-  const loadRatingBreakdown = async () => {
-    try {
-      const { data, error } = await supabase
-        .from('reviews')
-        .select('rating')
-        .eq('business_id', businessId);
+  useEffect(() => {
+    const loadRatingBreakdown = async () => {
+      try {
+        const { data, error } = await supabase
+          .from('reviews')
+          .select('rating')
+          .eq('business_id', businessId);
 
-      if (error) throw error;
+        if (error) throw error;
 
-      if (data) {
-        const total = data.length;
-        const sum = (data as any[]).reduce((acc, r) => acc + (r as any).rating, 0);
-        const average = total > 0 ? sum / total : 0;
+        if (data) {
+          const total = data.length;
+          const sum = (data as any[]).reduce((acc, r) => acc + (r as any).rating, 0);
+          const average = total > 0 ? sum / total : 0;
 
-        const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
-        data.forEach((r) => {
-          distribution[Math.round((r as any).rating)] = (distribution[Math.round((r as any).rating)] || 0) + 1;
-        });
+          const distribution: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 };
+          data.forEach((r) => {
+            distribution[Math.round((r as any).rating)] = (distribution[Math.round((r as any).rating)] || 0) + 1;
+          });
 
-        setRatingBreakdown({ average, total, distribution });
+          setRatingBreakdown({ average, total, distribution });
+        }
+      } catch (error) {
+        console.error('Error loading rating breakdown:', error);
       }
-    } catch (error) {
-      console.error('Error loading rating breakdown:', error);
-    }
-  };
+    };
+
+    loadReviews();
+    loadRatingBreakdown();
+  }, [businessId, filter, loadReviews, sortBy]);
 
   const handleMarkHelpful = async (reviewId: string) => {
     try {

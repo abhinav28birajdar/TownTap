@@ -39,7 +39,7 @@ interface MenuItem {
 
 export default function CustomerProfile() {
   const { profile, signOut } = useAuth();
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
 
   const menuItems: MenuItem[] = [
@@ -151,10 +151,10 @@ export default function CustomerProfile() {
               <Ionicons name="camera" size={16} color={Colors.white} />
             </TouchableOpacity>
           </View>
-          
+
           <Text style={styles.userName}>{profile?.full_name || 'User'}</Text>
           <Text style={styles.userEmail}>{profile?.email || 'email@example.com'}</Text>
-          
+
           <TouchableOpacity
             style={styles.editProfileBtn}
             onPress={() => router.push('/customer/profile/edit')}

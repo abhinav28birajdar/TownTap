@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Dimensions,
@@ -98,10 +98,9 @@ const provider: Provider = {
 
 export default function ProviderProfileScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams();
   const [showContactModal, setShowContactModal] = useState(false);
   const [showGalleryModal, setShowGalleryModal] = useState(false);
-  const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const [, setSelectedImage] = useState<string | null>(null);
 
   const renderStars = (rating: number) => {
     return [...Array(5)].map((_, index) => (

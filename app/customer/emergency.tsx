@@ -82,34 +82,34 @@ export default function EmergencyServiceScreen() {
   const [locationError, setLocationError] = useState<string | null>(null);
   const [isLocating, setIsLocating] = useState(false);
   const [isBooking, setIsBooking] = useState(false);
-  const pulseAnim = new Animated.Value(1);
+  const pulseAnim = React.useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    const startPulseAnimation = () => {
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnim, {
+            toValue: 1.1,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnim, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start();
+    };
+
     startPulseAnimation();
     getLocation();
-  }, []);
-
-  const startPulseAnimation = () => {
-    Animated.loop(
-      Animated.sequence([
-        Animated.timing(pulseAnim, {
-          toValue: 1.1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-        Animated.timing(pulseAnim, {
-          toValue: 1,
-          duration: 1000,
-          useNativeDriver: true,
-        }),
-      ])
-    ).start();
-  };
+  }, [pulseAnim]);
 
   const getLocation = async () => {
     setIsLocating(true);
     setLocationError(null);
-    
+
     try {
       const { status } = await Location.requestForegroundPermissionsAsync();
       if (status !== 'granted') {
@@ -122,7 +122,7 @@ export default function EmergencyServiceScreen() {
         accuracy: Location.Accuracy.Balanced,
       });
       setLocation(loc);
-    } catch (error) {
+    } catch {
       setLocationError('Could not get your location. Please try again.');
     } finally {
       setIsLocating(false);
@@ -135,14 +135,14 @@ export default function EmergencyServiceScreen() {
 
   const handleEmergencyRequest = async () => {
     if (!selectedService || !location) return;
-    
+
     setIsBooking(true);
-    
+
     // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 2000));
-    
+
     setIsBooking(false);
-    
+
     // Navigate to booking confirmation
     router.push({
       pathname: '/booking/success',
@@ -207,7 +207,7 @@ export default function EmergencyServiceScreen() {
               />
             )}
           </View>
-          
+
           <View style={styles.locationInfo}>
             <ThemedText style={styles.locationLabel}>
               {isLocating
@@ -222,7 +222,7 @@ export default function EmergencyServiceScreen() {
               </ThemedText>
             )}
           </View>
-          
+
           {!isLocating && (
             <Ionicons name="refresh" size={20} color={colors.textSecondary} />
           )}
@@ -231,7 +231,7 @@ export default function EmergencyServiceScreen() {
         {/* Service Selection */}
         <View style={styles.servicesSection}>
           <ThemedText style={styles.sectionTitle}>Select Emergency Type</ThemedText>
-          
+
           <View style={styles.servicesGrid}>
             {emergencyServices.map((service) => (
               <TouchableOpacity
@@ -260,18 +260,18 @@ export default function EmergencyServiceScreen() {
                     color={selectedService === service.id ? colors.error : colors.textSecondary}
                   />
                 </View>
-                
+
                 <ThemedText style={[
                   styles.serviceName,
                   selectedService === service.id && { color: colors.error }
                 ]}>
                   {service.name}
                 </ThemedText>
-                
+
                 <ThemedText style={[styles.serviceDescription, { color: colors.textSecondary }]}>
                   {service.description}
                 </ThemedText>
-                
+
                 <View style={styles.serviceFooter}>
                   <View style={styles.serviceTime}>
                     <Ionicons name="time-outline" size={14} color={colors.success} />
@@ -306,14 +306,14 @@ export default function EmergencyServiceScreen() {
         {selectedServiceData && (
           <View style={[styles.summaryCard, { backgroundColor: colors.card }]}>
             <ThemedText style={styles.summaryTitle}>Service Summary</ThemedText>
-            
+
             <View style={styles.summaryRow}>
               <ThemedText style={[styles.summaryLabel, { color: colors.textSecondary }]}>
                 Service Type
               </ThemedText>
               <ThemedText style={styles.summaryValue}>{selectedServiceData.name}</ThemedText>
             </View>
-            
+
             <View style={styles.summaryRow}>
               <ThemedText style={[styles.summaryLabel, { color: colors.textSecondary }]}>
                 Est. Response Time
@@ -322,7 +322,7 @@ export default function EmergencyServiceScreen() {
                 {selectedServiceData.avgResponse}
               </ThemedText>
             </View>
-            
+
             <View style={styles.summaryRow}>
               <ThemedText style={[styles.summaryLabel, { color: colors.textSecondary }]}>
                 Emergency Surcharge
@@ -358,7 +358,7 @@ export default function EmergencyServiceScreen() {
             </>
           )}
         </TouchableOpacity>
-        
+
         <ThemedText style={[styles.disclaimerText, { color: colors.textSecondary }]}>
           By requesting, you agree to the emergency service terms and surcharge
         </ThemedText>

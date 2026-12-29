@@ -2,22 +2,19 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Image,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View,
+  FlatList,
+  Image,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface SubCategory {
   id: string;
@@ -136,13 +133,12 @@ const sortOptions = [
 
 export default function CategoryDetailScreen() {
   const colors = useColors();
-  const { categoryId } = useLocalSearchParams();
   const [selectedSubCategory, setSelectedSubCategory] = useState<string | null>(null);
   const [showSortModal, setShowSortModal] = useState(false);
   const [showFilterModal, setShowFilterModal] = useState(false);
   const [selectedSort, setSelectedSort] = useState('popular');
   const [searchQuery, setSearchQuery] = useState('');
-  const [priceRange, setPriceRange] = useState([0, 5000]);
+  const [priceRange] = useState([0, 5000]);
 
   const renderSubCategory = ({ item }: { item: SubCategory }) => (
     <TouchableOpacity

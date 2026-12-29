@@ -38,28 +38,32 @@ const CATEGORY_ICONS: { [key: string]: any } = {
   'house maid': 'sparkles',
 };
 
+// Demo categories for when not logged in
+const DEMO_CATEGORIES: Category[] = [
+  { id: '1', name: 'Plumbing', description: 'Plumbing services', icon: 'water', is_active: true, created_at: new Date().toISOString() } as any,
+  { id: '2', name: 'Electrical', description: 'Electrical services', icon: 'flash', is_active: true, created_at: new Date().toISOString() } as any,
+  { id: '3', name: 'Cleaning', description: 'Cleaning services', icon: 'sparkles', is_active: true, created_at: new Date().toISOString() } as any,
+  { id: '4', name: 'AC Repair', description: 'AC repair services', icon: 'snow', is_active: true, created_at: new Date().toISOString() } as any,
+];
+
 export default function HomeScreen() {
-  const { user, profile } = useAuth();
+  const { user } = useAuth();
   const colors = useColors();
   const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Demo categories for when not logged in
-  const DEMO_CATEGORIES: Category[] = [
-    { id: '1', name: 'Plumbing', description: 'Plumbing services', icon: 'water', is_active: true, created_at: new Date().toISOString() } as any,
-    { id: '2', name: 'Electrical', description: 'Electrical services', icon: 'flash', is_active: true, created_at: new Date().toISOString() } as any,
-    { id: '3', name: 'Cleaning', description: 'Cleaning services', icon: 'sparkles', is_active: true, created_at: new Date().toISOString() } as any,
-    { id: '4', name: 'AC Repair', description: 'AC repair services', icon: 'snow', is_active: true, created_at: new Date().toISOString() } as any,
-  ];
-
-  useEffect(() => {
-    loadData();
-  }, []);
-
-  const loadData = async () => {
+  const loadData = React.useCallback(async () => {
     try {
-      await loadCategories();
+      const { data, error } = await supabase
+        .from('categories')
+        .select('*')
+        .eq('is_active', true)
+        .order('name')
+        .limit(8);
+
+      if (error) throw error;
+      setCategories(data || DEMO_CATEGORIES);
     } catch (error) {
       console.error('Error loading data:', error);
       // Use demo data if loading fails (demo mode without session)
@@ -72,19 +76,11 @@ export default function HomeScreen() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [user]);
 
-  const loadCategories = async () => {
-    const { data, error } = await supabase
-      .from('categories')
-      .select('*')
-      .eq('is_active', true)
-      .order('name')
-      .limit(8);
-
-    if (error) throw error;
-    setCategories(data || DEMO_CATEGORIES);
-  };
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   const onRefresh = async () => {
     setRefreshing(true);
@@ -117,7 +113,7 @@ export default function HomeScreen() {
             >
               <Ionicons name="chatbubbles" size={22} color={colors.primary} />
             </TouchableOpacity>
-            
+
             <TouchableOpacity
               style={[styles.iconButton, { backgroundColor: colors.surface }]}
               onPress={() => router.push('/customer/notifications')}
@@ -208,7 +204,7 @@ export default function HomeScreen() {
             >
               <Text style={styles.quickActionText}>Book</Text>
             </TouchableOpacity>
-            
+
           </View>
         </View>
 

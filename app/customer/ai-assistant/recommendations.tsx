@@ -19,7 +19,7 @@ export default function RecommendationsScreen() {
 
     useEffect(() => {
         refreshRecommendations(DEMO_USER_ID);
-    }, []);
+    }, [refreshRecommendations]);
 
     const handlePress = (rec: Recommendation) => {
         router.push(`/customer/service/${rec.serviceId}`);

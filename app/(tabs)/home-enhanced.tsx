@@ -11,22 +11,20 @@ import {
     GlassStatsCard,
 } from "@/components/ui/glassmorphism";
 import { useAuth } from "@/contexts/auth-context";
-import { useColors } from "@/contexts/theme-context";
 import { walletService } from "@/lib/wallet-service";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import React, { useEffect, useState } from "react";
 import {
-    FlatList,
-    Image,
-    RefreshControl,
-    ScrollView,
-    StyleSheet,
-    Text,
-    TouchableOpacity,
-    useWindowDimensions,
-    View,
+  FlatList,
+  Image,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
 
 const DEMO_OFFERS = [
@@ -78,21 +76,15 @@ const DEMO_RECOMMENDATIONS = [
 
 export default function EnhancedCustomerHome() {
   const { user, profile } = useAuth();
-  const colors = useColors();
-  const { width } = useWindowDimensions();
 
-  const [recommendations, setRecommendations] = useState(DEMO_RECOMMENDATIONS);
-  const [feedPosts, setFeedPosts] = useState([]);
+  const [recommendations] = useState(DEMO_RECOMMENDATIONS);
+  const [feedPosts] = useState([]);
   const [wallet, setWallet] = useState<any>(null);
-  const [offers, setOffers] = useState(DEMO_OFFERS);
+  const [offers] = useState(DEMO_OFFERS);
   const [refreshing, setRefreshing] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [, setLoading] = useState(true);
 
-  useEffect(() => {
-    loadData();
-  }, [user]);
-
-  const loadData = async () => {
+  const loadData = React.useCallback(async () => {
     try {
       if (user?.id) {
         // Load wallet
@@ -117,7 +109,11 @@ export default function EnhancedCustomerHome() {
     } finally {
       setLoading(false);
     }
-  };
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData, user]);
 
   const onRefresh = async () => {
     setRefreshing(true);

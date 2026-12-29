@@ -69,7 +69,7 @@ const mockHistory = [
 export default function OrderHistoryScreen() {
   const colors = useColors();
   const [refreshing, setRefreshing] = useState(false);
-  const [history, setHistory] = useState(mockHistory);
+  const [history] = useState(mockHistory);
 
   const onRefresh = async () => {
     setRefreshing(true);

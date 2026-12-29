@@ -1,7 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { BorderRadius, FontSize, Spacing } from '@/constants/spacing';
 import { Colors } from '@/constants/theme';
-import { useAuth } from '@/contexts/auth-context';
 import { supabase } from '@/lib/supabase';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -58,7 +57,6 @@ interface Review {
 
 export default function BusinessDetailScreen() {
   const { id } = useLocalSearchParams();
-  const { user } = useAuth();
   const [business, setBusiness] = useState<Business | null>(null);
   const [services, setServices] = useState<Service[]>([]);
   const [reviews, setReviews] = useState<Review[]>([]);
@@ -66,53 +64,53 @@ export default function BusinessDetailScreen() {
   const [selectedService, setSelectedService] = useState<Service | null>(null);
 
   useEffect(() => {
+    const loadBusinessDetails = async () => {
+      try {
+        // Load business details
+        const { data: businessData, error: businessError } = await supabase
+          .from('businesses')
+          .select('*')
+          .eq('id', id)
+          .single();
+
+        if (businessError) throw businessError;
+        setBusiness(businessData);
+
+        // Load services
+        const { data: servicesData, error: servicesError } = await supabase
+          .from('services')
+          .select('*')
+          .eq('business_id', id);
+
+        if (servicesError) throw servicesError;
+        setServices(servicesData || []);
+
+        // Load reviews
+        const { data: reviewsData, error: reviewsError } = await supabase
+          .from('reviews')
+          .select(`
+            *,
+            profiles:customer_id (
+              full_name,
+              avatar_url
+            )
+          `)
+          .eq('business_id', id)
+          .order('created_at', { ascending: false })
+          .limit(10);
+
+        if (reviewsError) throw reviewsError;
+        setReviews(reviewsData || []);
+      } catch (error: any) {
+        console.error('Error loading business:', error);
+        Alert.alert('Error', 'Failed to load business details');
+      } finally {
+        setLoading(false);
+      }
+    };
+
     loadBusinessDetails();
   }, [id]);
-
-  const loadBusinessDetails = async () => {
-    try {
-      // Load business details
-      const { data: businessData, error: businessError } = await supabase
-        .from('businesses')
-        .select('*')
-        .eq('id', id)
-        .single();
-
-      if (businessError) throw businessError;
-      setBusiness(businessData);
-
-      // Load services
-      const { data: servicesData, error: servicesError } = await supabase
-        .from('services')
-        .select('*')
-        .eq('business_id', id);
-
-      if (servicesError) throw servicesError;
-      setServices(servicesData || []);
-
-      // Load reviews
-      const { data: reviewsData, error: reviewsError } = await supabase
-        .from('reviews')
-        .select(`
-          *,
-          profiles:customer_id (
-            full_name,
-            avatar_url
-          )
-        `)
-        .eq('business_id', id)
-        .order('created_at', { ascending: false })
-        .limit(10);
-
-      if (reviewsError) throw reviewsError;
-      setReviews(reviewsData || []);
-    } catch (error: any) {
-      console.error('Error loading business:', error);
-      Alert.alert('Error', 'Failed to load business details');
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleBookNow = () => {
     if (!selectedService) {

@@ -1,16 +1,9 @@
 import { MotiView } from 'moti';
 import React from 'react';
-import {
-    Dimensions,
-    StyleSheet,
-    View,
-    ViewStyle,
-} from 'react-native';
+import { StyleSheet, View, ViewStyle } from 'react-native';
 import { Spacing } from '../../constants/spacing';
 import { getThemeColors, useTheme } from '../../hooks/use-theme';
 import { Text } from './Text';
-
-const { width, height } = Dimensions.get('window');
 
 interface LoadingScreenProps {
   message?: string;
@@ -25,9 +18,9 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   const containerStyle = fullScreen ? styles.fullScreen : styles.container;
-  
+
   return (
     <View style={[
       containerStyle,
@@ -76,7 +69,7 @@ export const LoadingScreen: React.FC<LoadingScreenProps> = ({
             />
           ))}
         </View>
-        
+
         {message && (
           <MotiView
             from={{
@@ -125,7 +118,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   return (
     <MotiView
       from={{
@@ -157,7 +150,7 @@ export const Skeleton: React.FC<SkeletonProps> = ({
 export const SkeletonCard: React.FC = () => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   return (
     <View style={[
       styles.skeletonCard,
@@ -175,9 +168,9 @@ export const SkeletonCard: React.FC = () => {
           <Skeleton width="40%" height={12} style={{ marginTop: 4 }} />
         </View>
       </View>
-      
+
       <Skeleton width="100%" height={120} style={styles.skeletonContent} />
-      
+
       <View style={styles.skeletonFooter}>
         <Skeleton width="30%" height={14} />
         <Skeleton width="20%" height={14} />
@@ -217,13 +210,13 @@ export const Spinner: React.FC<SpinnerProps> = ({
 }) => {
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
-  
+
   const spinnerSize = {
     sm: 20,
     md: 32,
     lg: 48,
   }[size];
-  
+
   return (
     <MotiView
       from={{

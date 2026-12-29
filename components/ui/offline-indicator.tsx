@@ -32,7 +32,7 @@ export function OfflineIndicator() {
       translateY.value = withSpring(-100);
       opacity.value = withTiming(0);
     }
-  }, [isOffline]);
+  }, [isOffline, opacity, translateY]);
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: translateY.value }],

@@ -87,7 +87,7 @@ export default function ServiceTrackingScreen() {
       easing: Easing.out(Easing.cubic),
       useNativeDriver: false,
     }).start();
-  }, []);
+  }, [progressAnim, pulseAnim]);
 
   const handleCall = () => {
     Linking.openURL(`tel:${trackingData.provider.phone}`);

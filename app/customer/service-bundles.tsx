@@ -127,7 +127,7 @@ const mockBundles: Bundle[] = [
 
 export default function ServiceBundlesScreen() {
   const colors = useColors();
-  const [bundles, setBundles] = useState<Bundle[]>(mockBundles);
+  const [bundles] = useState<Bundle[]>(mockBundles);
   const [selectedBundle, setSelectedBundle] = useState<Bundle | null>(null);
   const [showBundleModal, setShowBundleModal] = useState(false);
   const [refreshing, setRefreshing] = useState(false);

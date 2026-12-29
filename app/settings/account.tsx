@@ -37,7 +37,6 @@ export default function AccountSettingsScreen() {
   const [showEditModal, setShowEditModal] = useState(false);
   const [editField, setEditField] = useState<string | null>(null);
   const [editValue, setEditValue] = useState("");
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
 
   // User profile data (would come from auth context in real app)
   const [profile, setProfile] = useState({

@@ -5,18 +5,15 @@ import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
-    Dimensions,
-    FlatList,
-    Modal,
-    ScrollView,
-    StyleSheet,
-    TextInput,
-    TouchableOpacity,
-    View
+  FlatList,
+  Modal,
+  ScrollView,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width } = Dimensions.get('window');
 
 interface PaymentCard {
   id: string;
@@ -93,13 +90,6 @@ const mockNetBanking: NetBanking[] = [
   },
 ];
 
-const paymentMethods = [
-  { id: 'card', name: 'Credit/Debit Card', icon: 'card', color: '#3B82F6' },
-  { id: 'upi', name: 'UPI', icon: 'qr-code', color: '#10B981' },
-  { id: 'netbanking', name: 'Net Banking', icon: 'business', color: '#8B5CF6' },
-  { id: 'wallet', name: 'Wallet', icon: 'wallet', color: '#F59E0B' },
-];
-
 export default function PaymentOptionsScreen() {
   const colors = useColors();
   const [cards, setCards] = useState<PaymentCard[]>(mockCards);
@@ -114,19 +104,6 @@ export default function PaymentOptionsScreen() {
     name: '',
   });
   const [newUpi, setNewUpi] = useState('');
-
-  const getCardIcon = (type: string) => {
-    switch (type) {
-      case 'visa':
-        return 'card';
-      case 'mastercard':
-        return 'card';
-      case 'amex':
-        return 'card';
-      default:
-        return 'card';
-    }
-  };
 
   const getCardTypeName = (type: string) => {
     switch (type) {

@@ -6,15 +6,7 @@
 import { InsightCard } from "@/components/enhanced-service-components";
 import { useBusinessInsights } from "@/hooks/use-enhanced-services";
 import React, { useState } from "react";
-import {
-    Dimensions,
-    ScrollView,
-    Text,
-    TouchableOpacity,
-    View
-} from "react-native";
-
-const { width } = Dimensions.get("window");
+import { ScrollView, Text, TouchableOpacity, View } from "react-native";
 
 export default function BusinessInsightsScreen({
   businessId,

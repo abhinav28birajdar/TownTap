@@ -1,18 +1,11 @@
 import { FlashList } from '@shopify/flash-list';
 import { MotiView } from 'moti';
 import React, { memo, useCallback, useMemo, useRef, useState } from 'react';
-import {
-    ActivityIndicator,
-    Dimensions,
-    FlatList,
-    RefreshControl,
-    StyleSheet,
-    View,
-} from 'react-native';
+import { ActivityIndicator, FlatList, RefreshControl, StyleSheet, View } from 'react-native';
 
 // Components - direct imports to avoid require cycle
 import { BusinessCard } from '@/components/ui/business-card';
-import LoadingScreen from '@/components/ui/loading-screen';
+import { LoadingScreen } from '@/components/ui/loading-screen';
 import { Text } from '@/components/ui/Text';
 
 // Services and hooks
@@ -65,11 +58,11 @@ const BusinessListItem = memo<BusinessListItemProps>(({
   style,
 }) => {
   const { trackInteraction } = usePerformanceTracking('BusinessListItem');
-  const [imageLoaded, setImageLoaded] = useState(false);
-  
+  const [imageLoaded] = useState(false);
+
   const handlePress = useCallback(() => {
     const startTime = Date.now();
-    
+
     try {
       onPress(item);
       trackInteraction('business_card_press', true);
@@ -77,14 +70,10 @@ const BusinessListItem = memo<BusinessListItemProps>(({
       trackInteraction('business_card_press', false);
       console.error('Unable to open business', error);
     }
-    
+
     const duration = Date.now() - startTime;
     performanceMonitor.trackCustomMetric('business_card_press_duration', duration);
   }, [item, onPress, trackInteraction]);
-
-  const handleImageLoad = useCallback(() => {
-    setImageLoaded(true);
-  }, []);
 
   return (
     <MotiView
@@ -102,7 +91,7 @@ const BusinessListItem = memo<BusinessListItemProps>(({
         onPress={handlePress}
         style={styles.businessCard}
       />
-      
+
       {/* Image loading indicator */}
       {!imageLoaded && item.business.avatar_url && (
         <View style={styles.imageLoadingOverlay}>
@@ -136,11 +125,11 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
   const { colorScheme } = useTheme();
   const colors = getThemeColors(colorScheme);
   const { trackInteraction } = usePerformanceTracking('OptimizedBusinessList');
-  
+
   const flatListRef = useRef<FlatList>(null);
   const flashListRef = useRef<any>(null);
   const [isRefreshing, setIsRefreshing] = useState(false);
-  const [viewableItems, setViewableItems] = useState<SearchResult[]>([]);
+  const [, setViewableItems] = useState<SearchResult[]>([]);
 
   // Memoized data with preloading
   const optimizedData = useMemo(() => {
@@ -150,12 +139,12 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
         .slice(0, 10)
         .map(item => item.business.avatar_url)
         .filter(Boolean) as string[];
-      
+
       if (imagesToPreload.length > 0) {
         imageCacheService.preloadImages(imagesToPreload);
       }
     }
-    
+
     return data;
   }, [data, preloadImages]);
 
@@ -164,7 +153,7 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
     if (onRefresh) {
       setIsRefreshing(true);
       trackInteraction('list_refresh', true);
-      
+
       try {
         await onRefresh();
         trackInteraction('list_refresh_success', true);
@@ -190,11 +179,11 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
     ({ viewableItems: newViewableItems }: { viewableItems: any[] }) => {
       const items = newViewableItems.map(({ item }) => item);
       setViewableItems(items);
-      
+
       if (onViewableItemsChanged) {
         onViewableItemsChanged(items);
       }
-      
+
       // Track viewability metrics
       performanceMonitor.trackCustomMetric('visible_items_count', items.length);
     },
@@ -235,7 +224,7 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
   // Footer component for loading more
   const renderFooter = useCallback(() => {
     if (!loading) return null;
-    
+
     return (
       <View style={styles.footerContainer}>
         <ActivityIndicator size="small" color={colors.primary} />
@@ -251,7 +240,7 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
     if (loading && data.length === 0) {
       return <LoadingScreen message="Loading businesses..." />;
     }
-    
+
     return (
       emptyComponent || (
         <View style={styles.emptyContainer}>
@@ -344,8 +333,6 @@ export const OptimizedBusinessList = memo<OptimizedBusinessListProps>(({
 });
 
 OptimizedBusinessList.displayName = 'OptimizedBusinessList';
-
-const { width: screenWidth } = Dimensions.get('window');
 
 const styles = StyleSheet.create({
   listContainer: {

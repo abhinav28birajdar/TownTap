@@ -45,24 +45,20 @@ export default function PaymentMethodsPage() {
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethod[]>([]);
   const [showAddMethod, setShowAddMethod] = useState(false);
   const [methodType, setMethodType] = useState<'card' | 'upi' | 'netbanking'>('card');
-  
+
   // Card form
   const [cardNumber, setCardNumber] = useState('');
   const [cardHolderName, setCardHolderName] = useState('');
   const [expiryDate, setExpiryDate] = useState('');
   const [cvv, setCvv] = useState('');
-  
+
   // UPI form
   const [upiId, setUpiId] = useState('');
-  
+
   // NetBanking form
   const [bankName, setBankName] = useState('');
 
-  useEffect(() => {
-    loadPaymentMethods();
-  }, []);
-
-  const loadPaymentMethods = async () => {
+  const loadPaymentMethods = React.useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('payment_methods')
@@ -75,7 +71,11 @@ export default function PaymentMethodsPage() {
     } catch (error) {
       console.error('Error loading payment methods:', error);
     }
-  };
+  }, [user?.id]);
+
+  useEffect(() => {
+    loadPaymentMethods();
+  }, [loadPaymentMethods]);
 
   const handleAddPaymentMethod = async () => {
     try {

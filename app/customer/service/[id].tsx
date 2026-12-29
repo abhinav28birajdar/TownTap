@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * Service Detail
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function ServiceDetailScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function ServiceDetailScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>Service Detail</Text>
           <Text style={styles.description}>Service information</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

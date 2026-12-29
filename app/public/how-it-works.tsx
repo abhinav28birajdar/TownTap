@@ -10,7 +10,6 @@ import {
   TouchableOpacity,
   View,
 } from 'react-native';
-import { supabase } from '@/lib/supabase';
 
 /**
  * How It Works
@@ -19,7 +18,6 @@ import { supabase } from '@/lib/supabase';
  */
 export default function HowItWorksScreen() {
   const [loading, setLoading] = useState(true);
-  const [data, setData] = useState<any>(null);
 
   useEffect(() => {
     loadData();
@@ -66,7 +64,7 @@ export default function HowItWorksScreen() {
         <View style={styles.content}>
           <Text style={styles.title}>How It Works</Text>
           <Text style={styles.description}>For Customers and Businesses step-by-step guide</Text>
-          
+
           {/* TODO: Implement page-specific content */}
           <View style={styles.placeholderCard}>
             <Ionicons name="construct" size={48} color="#6B7280" />

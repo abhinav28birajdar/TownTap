@@ -31,24 +31,6 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
 
     const [userPreferences, setUserPreferences] = useState<UserPreferences | null>(null);
 
-    // Initial Fetch if userId is provided
-    useEffect(() => {
-        if (userId) {
-            refreshRecommendations(userId);
-            fetchPreferences(userId);
-
-            // Initial greeting if chat is empty
-            if (chatHistory.length === 0) {
-                setChatHistory([{
-                    id: 'init',
-                    role: 'assistant',
-                    content: 'Hi there! I am your TownTap personal assistant. How can I help you find local services today?',
-                    timestamp: new Date()
-                }]);
-            }
-        }
-    }, [userId]);
-
     const fetchPreferences = async (uid: string) => {
         try {
             const prefs = await RecommendationService.getUserPreferences(uid);
@@ -58,7 +40,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         }
     };
 
-    const refreshRecommendations = async (uid: string) => {
+    const refreshRecommendations = React.useCallback(async (uid: string) => {
         setIsLoadingRecommendations(true);
         try {
             const data = await RecommendationService.getRecommendations(uid);
@@ -68,7 +50,23 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         } finally {
             setIsLoadingRecommendations(false);
         }
-    };
+    }, []);
+
+    // Initial Fetch if userId is provided
+    useEffect(() => {
+        if (userId) {
+            refreshRecommendations(userId);
+            fetchPreferences(userId);
+
+            // Initial greeting if chat is empty
+            setChatHistory(history => history.length ? history : [{
+                id: 'init',
+                role: 'assistant',
+                content: 'Hi there! I am your TownTap personal assistant. How can I help you find local services today?',
+                timestamp: new Date()
+            }]);
+        }
+    }, [userId, refreshRecommendations]);
 
     const sendMessage = async (text: string) => {
         const userMsg: ChatMessage = {
@@ -124,7 +122,7 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         <AIContext.Provider value={{
             recommendations,
             isLoadingRecommendations,
-            refreshRecommendations: (uid) => refreshRecommendations(uid),
+            refreshRecommendations,
             chatHistory,
             isSendingMessage,
             sendMessage,
@@ -136,7 +134,6 @@ export const AIProvider: React.FC<{ children: React.ReactNode }> = ({ children }
         </AIContext.Provider>
     );
 };
-
 
 export const useAI = () => {
     const context = useContext(AIContext);

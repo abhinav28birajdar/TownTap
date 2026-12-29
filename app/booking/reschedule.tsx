@@ -2,7 +2,7 @@ import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     Alert,
@@ -68,7 +68,6 @@ const bookingDetails = {
 
 export default function RescheduleScreen() {
   const colors = useColors();
-  const { id } = useLocalSearchParams();
   const [selectedDate, setSelectedDate] = useState<Date | null>(null);
   const [selectedSlot, setSelectedSlot] = useState<string | null>(null);
   const [selectedReason, setSelectedReason] = useState<string | null>(null);

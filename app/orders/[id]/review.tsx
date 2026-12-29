@@ -1,7 +1,7 @@
 import { ThemedText } from '@/components/ui';
 import { useColors } from '@/contexts/theme-context';
 import { Ionicons } from '@expo/vector-icons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router } from 'expo-router';
 import React, { useState } from 'react';
 import {
     ActivityIndicator,
@@ -14,18 +14,7 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-interface ReviewData {
-  businessId: string;
-  businessName: string;
-  businessImage: string;
-  serviceName: string;
-  rating: number;
-  review: string;
-  photos: string[];
-}
-
 export default function RateReviewScreen() {
-  const params = useLocalSearchParams<{ orderId: string; businessId: string }>();
   const colors = useColors();
   const [rating, setRating] = useState(0);
   const [review, setReview] = useState('');
@@ -52,14 +41,14 @@ export default function RateReviewScreen() {
 
   const handleSubmit = async () => {
     if (rating === 0) return;
-    
+
     setIsSubmitting(true);
-    
+
     // Simulate API call
     await new Promise(resolve => setTimeout(resolve, 1500));
-    
+
     setIsSubmitting(false);
-    
+
     // Navigate to success or back
     router.replace({
       pathname: '/orders',
@@ -100,7 +89,7 @@ export default function RateReviewScreen() {
         {/* Rating Section */}
         <View style={[styles.ratingSection, { backgroundColor: colors.card }]}>
           <ThemedText style={styles.ratingLabel}>How was your experience?</ThemedText>
-          
+
           <View style={styles.starsContainer}>
             {[1, 2, 3, 4, 5].map((star) => (
               <TouchableOpacity
@@ -117,7 +106,7 @@ export default function RateReviewScreen() {
               </TouchableOpacity>
             ))}
           </View>
-          
+
           {rating > 0 && (
             <View style={[styles.ratingBadge, { backgroundColor: colors.primary + '15' }]}>
               <ThemedText style={[styles.ratingText, { color: colors.primary }]}>
@@ -133,7 +122,7 @@ export default function RateReviewScreen() {
           <ThemedText style={[styles.reviewHint, { color: colors.textSecondary }]}>
             Share details of your experience with this service
           </ThemedText>
-          
+
           <TextInput
             style={[
               styles.reviewInput,
@@ -152,7 +141,7 @@ export default function RateReviewScreen() {
             textAlignVertical="top"
             maxLength={500}
           />
-          
+
           <ThemedText style={[styles.charCount, { color: colors.textSecondary }]}>
             {review.length}/500
           </ThemedText>
@@ -164,7 +153,7 @@ export default function RateReviewScreen() {
           <ThemedText style={[styles.photoHint, { color: colors.textSecondary }]}>
             Share photos of the completed work
           </ThemedText>
-          
+
           <View style={styles.photosGrid}>
             {photos.map((photo, index) => (
               <View key={index} style={styles.photoContainer}>
@@ -177,7 +166,7 @@ export default function RateReviewScreen() {
                 </TouchableOpacity>
               </View>
             ))}
-            
+
             {photos.length < 5 && (
               <TouchableOpacity
                 style={[styles.addPhotoButton, { borderColor: colors.border }]}

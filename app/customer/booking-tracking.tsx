@@ -43,13 +43,11 @@ interface BookingData {
     full_name: string;
     phone: string;
   };
-  services: Array<{
+  services: {
     service_name: string;
     price: number;
-  }>;
+  }[];
 }
-
-type BookingStatus = 'pending' | 'confirmed' | 'in_progress' | 'completed' | 'cancelled';
 
 export default function BookingTrackingPage() {
   const { bookingId } = useLocalSearchParams();
@@ -61,28 +59,7 @@ export default function BookingTrackingPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  useEffect(() => {
-    loadBookingDetails();
-    
-    // Subscribe to real-time updates
-    const subscription = supabase
-      .channel(`booking:${bookingId}`)
-      .on('postgres_changes', {
-        event: 'UPDATE',
-        schema: 'public',
-        table: 'bookings',
-        filter: `id=eq.${bookingId}`,
-      }, (payload) => {
-        setBooking((prev) => prev ? { ...prev, ...payload.new } : null);
-      })
-      .subscribe();
-
-    return () => {
-      subscription.unsubscribe();
-    };
-  }, [bookingId]);
-
-  const loadBookingDetails = async () => {
+  const loadBookingDetails = React.useCallback(async () => {
     try {
       const { data, error } = await supabase
         .from('bookings')
@@ -100,7 +77,7 @@ export default function BookingTrackingPage() {
         .single();
 
       if (error) throw error;
-      
+
       if (data) {
         const formattedData = {
           ...(data as any),
@@ -117,7 +94,28 @@ export default function BookingTrackingPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  };
+  }, [bookingId]);
+
+  useEffect(() => {
+    loadBookingDetails();
+
+    // Subscribe to real-time updates
+    const subscription = supabase
+      .channel(`booking:${bookingId}`)
+      .on('postgres_changes', {
+        event: 'UPDATE',
+        schema: 'public',
+        table: 'bookings',
+        filter: `id=eq.${bookingId}`,
+      }, (payload) => {
+        setBooking((prev) => prev ? { ...prev, ...payload.new } : null);
+      })
+      .subscribe();
+
+    return () => {
+      subscription.unsubscribe();
+    };
+  }, [bookingId, loadBookingDetails]);
 
   const onRefresh = () => {
     setRefreshing(true);

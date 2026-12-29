@@ -17,7 +17,7 @@ import {
 } from "react-native";
 
 export default function BookingsScreen({ userId }: { userId: string }) {
-  const { bookings, availableSlots, loading, getTimeSlots, createBooking } =
+  const { bookings, availableSlots, getTimeSlots, createBooking } =
     useBookings(userId);
   const [selectedDate, setSelectedDate] = useState<Date>(
     new Date(Date.now() + 24 * 60 * 60 * 1000),

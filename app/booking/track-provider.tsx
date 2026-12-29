@@ -4,17 +4,8 @@ import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { router } from 'expo-router';
 import React, { useEffect, useRef, useState } from 'react';
-import {
-    Animated,
-    Dimensions,
-    ScrollView,
-    StyleSheet,
-    TouchableOpacity,
-    View,
-} from 'react-native';
+import { Animated, ScrollView, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-
-const { width, height } = Dimensions.get('window');
 
 interface TrackingUpdate {
   id: string;
@@ -92,7 +83,7 @@ const mockTracking = {
 
 export default function TrackProviderScreen() {
   const colors = useColors();
-  const [eta, setEta] = useState(mockTracking.eta);
+  const [eta] = useState(mockTracking.eta);
   const pulseAnim = useRef(new Animated.Value(0)).current;
   const carAnim = useRef(new Animated.Value(0)).current;
 
@@ -128,7 +119,7 @@ export default function TrackProviderScreen() {
         }),
       ])
     ).start();
-  }, []);
+  }, [carAnim, pulseAnim]);
 
   const pulseScale = pulseAnim.interpolate({
     inputRange: [0, 1],
@@ -144,17 +135,6 @@ export default function TrackProviderScreen() {
     inputRange: [0, 1],
     outputRange: [0, 20],
   });
-
-  const getStatusColor = (status: TrackingUpdate['status']) => {
-    switch (status) {
-      case 'completed':
-        return colors.success;
-      case 'current':
-        return colors.primary;
-      case 'pending':
-        return colors.textSecondary;
-    }
-  };
 
   const handleCall = () => {
     // Implement call
