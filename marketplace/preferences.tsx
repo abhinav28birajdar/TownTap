@@ -4,6 +4,10 @@ import { createContext, useContext, useEffect, useState, type PropsWithChildren 
 import { useColorScheme } from 'react-native';
 
 const messages: Record<string, [string, string]> = {
+  'Shop & book': ['खरीदारी और बुकिंग', 'खरेदी व बुकिंग'],
+  'Run a business': ['व्यवसाय चलाएँ', 'व्यवसाय चालवा'],
+  'Find products and book services': ['उत्पाद खोजें और सेवाएँ बुक करें', 'उत्पादने शोधा व सेवा बुक करा'],
+  'List a shop and manage orders': ['दुकान जोड़ें और ऑर्डर सँभालें', 'दुकान जोडा आणि ऑर्डर सांभाळा'],
   'Your town,': ['आपका शहर,', 'तुमचं शहर,'],
   'one tap away.': ['बस एक टैप दूर।', 'एका टॅपवर.'],
   'Find local shops, read reviews and book services near you.': ['पास की दुकानें खोजें, समीक्षाएँ पढ़ें और सेवाएँ बुक करें।', 'जवळची दुकाने शोधा, अभिप्राय वाचा आणि सेवा बुक करा.'],
@@ -90,7 +94,7 @@ void i18n.init({ lng: 'en', fallbackLng: 'en', initAsync: false, keySeparator: f
 
 type Locale = 'en' | 'hi' | 'mr';
 type Theme = 'System' | 'Light' | 'Dark';
-type Settings = { language: Locale; theme: Theme };
+type Settings = { language: Locale; theme: Theme; reducedMotion?: boolean; largeText?: boolean; contrast?: boolean };
 const defaults: Settings = { language: 'en', theme: 'System' };
 const key = 'towntap.display.v1';
 const Context = createContext({ ...defaults, dark: false, save: (_next: Settings) => {}, t: (value: string) => value });
@@ -106,6 +110,7 @@ export function Preferences({ children }: PropsWithChildren) {
     }).catch(() => {});
   }, []);
   function save(next: Settings) {
+    next = { ...settings, ...next };
     setSettings(next);
     void AsyncStorage.setItem(key, JSON.stringify(next)).catch(() => {});
   }

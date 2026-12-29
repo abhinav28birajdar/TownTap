@@ -1,5 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Coupons, ListingDetails, Ratings, ReviewItem, Slots, type Coupon } from './commerce';
+import { coordinate, type Point } from './map-model';
+import { distanceKm } from './catalog';
+import { Photos } from './media';
+import { Place } from './place';
 import { Addresses, Directions, Report } from './personal';
 import { OpeningHours, Status, useMinute } from './storefront';
 import { Badge, Choice, Round, Strip, usePalette } from './elements';
@@ -60,6 +64,10 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   const remaining = hold ? Math.max(0, Math.ceil((Date.parse(hold.expiresAt) - now) / 1000)) : 0;
   const [quantity, setQuantity] = useState('1');
   const [address, setAddress] = useState('');
+  const [pin, setPin] = useState<Point>();
+  const shop=coordinate(business.longitude,business.latitude);
+  const km=pin && shop?distanceKm(business,{latitude:pin[1],longitude:pin[0]}):undefined;
+  const destination=():Payload=>({...features.data?.handoff&&{verifyHandoff:true},...delivery && pin && features.data?.mapPins ? {deliveryLatitude:pin[1],deliveryLongitude:pin[0]} : {}});
   const [visit,setVisit]=useState(business.visit==='home'?'home':'store');
   const [offers,toggleOffers]=useState(false);
   const subtotal=cart?.reduce((sum,line)=>sum+line.quantity*line.offering.priceMinor,0)??0;
@@ -76,7 +84,7 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     scheduleError = cause instanceof Error ? cause.message : 'Check the date and time.';
   }
   const features = useQuery({ queryKey: ['capabilities'], staleTime: 300000,
-    queryFn: () => execute<{ contract: number; addressSearch: boolean }>('capabilities'), retry: false });
+    queryFn: () => execute<{ contract: number; addressSearch: boolean; mapPins?:boolean; handoff?:boolean }>('capabilities'), retry: false });
   const schedule = useRow<Row & { version: string }>('availability', offering.businessId, service);
   const connection = useConnection();
   const availability = useQuery({
@@ -98,10 +106,10 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
       if (cart) return { action: 'order', input: {
         instructions: instructions.trim(), items: JSON.stringify(cart.map(line => ({ productId: line.offering.$id, quantity: line.quantity }))),
         expectedTotal: subtotal-discount, ...(coupon && discount ? {coupon:coupon.code}:{}),
-        paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(),
+        paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(), ...destination(),
       } };
       if (!/^\d+$/.test(quantity) || Number(quantity) < 1) throw new Error('Enter a whole quantity greater than zero.');
-      return { action: 'order', input: { productId: offering.$id, quantity: Number(quantity), expectedTotal: offering.priceMinor * Number(quantity), instructions, paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim() } };
+      return { action: 'order', input: { productId: offering.$id, quantity: Number(quantity), expectedTotal: offering.priceMinor * Number(quantity), instructions, paymentMethod: delivery ? 'cash_on_delivery' : 'pay_at_store', deliveryAddress: address.trim(), ...destination() } };
     });
     if (!record) return;
     const result = await action.send<MarketRecord>(record.action, record.input);
@@ -137,19 +145,24 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
     </> : <>
       <Field label="Order instructions (optional)" value={instructions} onChangeText={setInstructions} maxLength={320} />
       <Copy>Cancel free before acceptance. Contact the business after acceptance.</Copy>
+      {features.data?.handoff&&<Copy>You’ll get a six-digit handoff code. Share it only when you receive your order.</Copy>}
       {!cart && <Field label="Quantity" value={quantity} onChangeText={setQuantity} keyboardType="number-pad" />}
       <View style={styles.row}>
         <Button label="Pay at store" secondary={delivery} onPress={() => setDelivery(false)} />
         <Button label="Cash on delivery" disabled={business.pickupOnly} secondary={!delivery} onPress={() => setDelivery(true)} />
       </View>
       {delivery && <>
-        <Field label="Delivery address" value={address} onChangeText={value => { setAddress(value); setSuggestions([]); }} multiline maxLength={500} />
-        {userId && <Addresses uid={userId} choose={setAddress}/>}
+        <Field label="Delivery address" value={address} onChangeText={value => { setAddress(value); setPin(undefined); setSuggestions([]); }} multiline maxLength={500} />
+        {userId && <Addresses uid={userId} choose={(address,selected)=>{setAddress(address);setPin(selected);}}/>}
+        {features.data?.mapPins && <>
+          <Place initial={shop} value={pin} change={setPin}/>
+          {shop && business.radius && <Copy>{km==null?'Pin your address to check delivery coverage.':km.toFixed(1)+' km · '+(km>business.radius?'Outside coverage':'Within coverage')}</Copy>}
+        </>}
         {features.data?.addressSearch && <Button label="Find address suggestions" secondary disabled={action.busy || address.trim().length < 4} onPress={() => void (async () => {
           const results = await action.send<string[]>('addressSearch', { query: address.trim() }, '');
           if (results) setSuggestions([...new Set(results)]);
         })()} />}
-        {suggestions.map(suggestion => <Button key={suggestion} label={suggestion} secondary onPress={() => { setAddress(suggestion); setSuggestions([]); }} />)}
+        {suggestions.map(suggestion => <Button key={suggestion} label={suggestion} secondary onPress={() => { setAddress(suggestion); setPin(undefined); setSuggestions([]); }} />)}
       </>}
     </>}
     {features.isError && <><Copy>Checkout needs the updated TownTap server. Your cart is saved on this device.</Copy>
@@ -161,7 +174,7 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
         : availability.data?.available ? 'Time is available' : 'Time already reserved. Try the next quarter hour.'}</Copy> : null}
     {action.feedback}
     <Button label={service ? hold ? 'Request booking' : 'Hold time for 5 minutes' : 'Place order'}
-      disabled={features.data?.contract !== 2 || business.accepting===false || Boolean(coupon&&!discount) || (service&&visit==='home'&&address.trim().length<4) || action.busy || connection === 'offline' || (service ? hold ? !remaining : !requested || availability.isFetching || availability.isError || !availability.data?.available : delivery && !address.trim())}
+      disabled={features.data?.contract !== 2 || business.accepting===false || Boolean(coupon&&!discount) || (service&&visit==='home'&&address.trim().length<4) || action.busy || connection === 'offline' || (service ? hold ? !remaining : !requested || availability.isFetching || availability.isError || !availability.data?.available : delivery && (!address.trim() || Boolean(features.data?.mapPins && shop && business.radius && (km==null||km>business.radius))))}
       onPress={() => void submit()} />
     <Button label="Back to business" secondary disabled={action.busy} onPress={() => {
       if (hold && remaining) void action.send('releaseHold', { holdId: hold.$id }, '').then(ok => { if (ok) close(); });
@@ -170,15 +183,16 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   </Card>;
 }
 
-export function BusinessDetail({ business, back, openRecord, signIn, userId, initialServiceId, onCheckout }: {
+export function BusinessDetail({ business, initialTab, back, openRecord, signIn, userId, initialServiceId, onCheckout }: {
   onCheckout?: () => void;
   initialServiceId?:string;
+  initialTab?:string;
   userId?: string; signIn?: () => void;
   business: Business; back: () => void; openRecord: (row: MarketRecord, kind: 'bookings' | 'orders') => void;
 }) {
   const now = useMinute();
   const palette = usePalette();
-  const [tab, setTab] = useState<string>();
+  const [tab, setTab] = useState<string|undefined>(initialTab);
   const profile = useRow<Business>('businesses', business.$id);
   const current = profile.data ?? business;
   const idFilter = Query.equal('businessId', business.$id);
@@ -273,7 +287,7 @@ export function BusinessDetail({ business, back, openRecord, signIn, userId, ini
       <Copy>{current.description}</Copy>
       <OpeningHours shop={current}/>
     </Card>
-    <Strip>{['Services','Products','Reviews','About'].map(name=>
+    <Strip>{['Services','Products','Reviews','About','Gallery'].map(name=>
       <Choice key={name} label={name} selected={currentTab===name} choose={()=>setTab(name)}/>)}</Strip>
     {currentTab==='Services'&&<>
     <Rows query={services} empty="No bookable services." render={offering => <Card>
@@ -295,6 +309,12 @@ export function BusinessDetail({ business, back, openRecord, signIn, userId, ini
       <Ratings rows={reviewRows} partial={reviews.hasNextPage}/>
       <Rows query={reviews} empty="No reviews yet." render={review=><ReviewItem review={review} guest={Boolean(signIn)}/>}/>
     </>}
+    {currentTab==='Gallery'&&<Card>
+      <Subtitle>Shop gallery</Subtitle>
+      <Photos label="Business logo" kind="logo" recordId={current.$id}/>
+      <Photos label="Cover image" kind="cover" recordId={current.$id}/>
+      <Photos label="Shop photos" kind="gallery" recordId={current.$id}/>
+    </Card>}
     {currentTab==='About'&&<Card>
       <Subtitle>{current.name}</Subtitle>
       {!!current.area && <Copy>{current.area}</Copy>}
@@ -314,6 +334,7 @@ export function BusinessDetail({ business, back, openRecord, signIn, userId, ini
       {liveCart.map(line => <View key={line.offering.$id} style={styles.field}><Copy>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>
         {!catalog.has(line.offering.$id) ? !refreshing && <Copy>Listing unavailable</Copy> :
           (line.offering.stock ?? 0) < line.quantity && <Copy>Only {line.offering.stock} available</Copy>}
+        {catalog.has(line.offering.$id)&&<Button secondary label="Save for later" disabled={favorite.busy} onPress={()=>void favorite.send('saveItem',{kind:'products',itemId:line.offering.$id},'Moved to Saved.').then(ok=>{if(ok)changeQuantity(line.offering,-line.quantity);})}/>}
         <View style={styles.row}><Button secondary label="Remove one" onPress={() => changeQuantity(line.offering, -1)} />
           <Button secondary label="Add one" disabled={!catalog.has(line.offering.$id) || line.quantity >= Math.min(100, line.offering.stock ?? 0)} onPress={() => changeQuantity(line.offering, 1)} /></View></View>)}
       {!shortage&&<Subtitle>Subtotal · {price(total)}</Subtitle>}

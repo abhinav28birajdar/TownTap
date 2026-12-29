@@ -8,6 +8,20 @@
 
 Customers can browse nearby businesses, message sellers, and follow orders in real time. Business owners can manage listings, bookings, inventory, and staff in the same app.
 
+## App preview
+
+Choose **Shop & book** to start as a customer or **Run a business** to open the business application. You can switch workspaces from the same account. Selling and team permissions depend on approval and membership.
+
+### Light mode
+
+![TownTap in light mode showing both signup paths, local discovery and the interactive shop map](showcase/towntap-light.png)
+
+### Dark mode
+
+![TownTap in dark mode showing the customer home, business dashboard and account settings](showcase/towntap-dark.png)
+
+These phone mockups use screenshots from TownTap running in Expo Web at 390 × 844 with sample accounts and shops. Map tiles by [OpenFreeMap](https://openfreemap.org/), design and data from [OpenMapTiles](https://openmaptiles.org/) and [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright).
+
 ## Android installation
 
 The owner can build an internal, standalone **TownTap** APK with `eas build --platform android --profile preview --freeze-credentials`. The preview profile uses the registered `com.towntap.app` package, the existing remote keystore and the public connection settings for the permanent TownTap backend. Its accounts and data are live. Do not run test fixtures against this build. An internal build does not require a Metro server.
@@ -25,6 +39,12 @@ The active Expo Router entry points live in `marketplace/routes`. Use Node 22.18
 Set the public endpoint and project ID from `.env.example` for an authorized development project, or use the development connection screen. Keep server keys and test sessions outside the Expo environment. For an empty project, `npm run appwrite:setup` and `npm run appwrite:seed` show the provisioning plans by default. Run live acceptance tests only on isolated staging.
 
 Discovery groups public services, products and ratings by shop. Category and latitude narrow the server query. Search, opening hours, price and rating filters apply to loaded pages. Load more shops to extend the results. The schedule follows the booking API’s Asia/Kolkata calendar.
+
+## Backend requirements
+
+Use the matching `appwrite/schema.json` and `marketplace-api` function for delivery conversations, handoff codes, team availability and photo attachments. Verify the schema changes, file permissions and function together on isolated staging before upgrading the permanent project.
+
+For delivery route estimates, configure `TOWNTAP_ROUTING_ORIGIN` on the function with the HTTPS origin of a trusted OSRM service. The fallback shows a straight-line distance. Enable `EXPO_PUBLIC_SMS_VERIFICATION=1` only after configuring and testing an SMS provider.
 
 ## Checking a release
 

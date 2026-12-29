@@ -1,22 +1,26 @@
+import { Ionicons } from '@expo/vector-icons';
+import { ProgressDots, Skeleton } from './motion';
+import { passwordScore } from './account-path';
+import { usePalette } from './elements';
 import { usePreferences } from './preferences';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Crypto from 'expo-crypto';
 import { useRef, useState, type PropsWithChildren } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
 import { execute, type Row } from './backend';
 import { useConnection } from './realtime';
 
-export const colors = { primary: '#265DC5', pressed: '#1447AA', light: '#76A3F1', accent: '#18A78D', blue: '#275CB5', navy: '#162845', ink: '#121B30', gray: '#53617A', background: '#FAFBFE', border: '#DFE6F6', white: '#FFFFFF', danger: '#A62032', success: '#178363', warning: '#B7620C', error: '#B52236', info: '#3B82F6' };
-const night = { backgroundColor: '#161A23' };
+export const colors = { primary: '#4054D7', pressed: '#1447AA', light: '#76A3F1', accent: '#18A78D', blue: '#275CB5', navy: '#162845', ink: '#131D39', gray: '#53617A', background: '#F5F7FC', border: '#DFE6F6', white: '#FFFFFF', danger: '#A62032', success: '#178363', warning: '#B7620C', error: '#B52236', info: '#3B82F6' };
+const night = { backgroundColor: '#101628' };
 const darkText = { color: '#F9FAFF' };
-const darkCard = { backgroundColor: '#282D38', borderColor: '#404B60' };
+const darkCard = { backgroundColor: '#1A233A', borderColor: '#354362' };
 export function useCanvas() {
   const { dark } = usePreferences();
   return [styles.main, dark && night];
 }
-export function DisplaySettings() {
+export function DisplaySettings({ expanded = false }: {expanded?:boolean} = {}) {
   const { theme, language, save } = usePreferences();
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(expanded);
   return <>
     <Button secondary label={open ? 'Back' : 'Language and theme'} onPress={() => setOpen(!open)} />
     {open && <Card>
@@ -72,22 +76,41 @@ export function useAction() {
       return result;
     }, success);
   }
-  return { busy, run, send, feedback: message ? <Text accessibilityLiveRegion="polite" style={[failed ? styles.error : styles.muted, dark && { color: failed ? '#FFADAB' : '#D3D4E7' }]}>{t(message)}</Text> : null };
+  return { busy, run, send, feedback: busy ? <ProgressDots /> : message ? <Text accessibilityLiveRegion="polite" style={[failed ? styles.error : styles.muted, dark && { color: failed ? '#FFADAB' : '#D3D4E7' }]}>{t(message)}</Text> : null };
 }
 
 export function Button({ label, onPress, disabled = false, secondary = false }: { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean }) {
   const { dark, t } = usePreferences();
   return <Pressable accessibilityRole="button" accessibilityState={{ disabled }} disabled={disabled} onPress={onPress}
-    style={({ pressed }) => [styles.button, secondary && styles.secondary, secondary && dark && darkCard, disabled && styles.disabled, pressed && { opacity: 0.85 }]}>
+    style={({ pressed }) => [styles.button, secondary && styles.secondary, secondary && dark && darkCard, disabled && styles.disabled, pressed && { opacity: 0.81, transform: [{scale: .98}] }]}>
     <Text style={[styles.buttonLabel, secondary && styles.secondaryLabel, secondary && dark && { color: '#A2C8FF' }]}>{t(label)}</Text>
   </Pressable>;
 }
 
 export function Field({ label, ...props }: TextInputProps & { label: string }) {
-  const { dark, t } = usePreferences();
+  const { dark, t, largeText } = usePreferences();
+  const p = usePalette();
+  const [visible, reveal] = useState(false);
+  const [focused, focus] = useState(false);
+  const score = passwordScore(props.value || '');
   return <View style={styles.field}>
     <Text style={[styles.label, dark && darkText]}>{t(label)}</Text>
-    <TextInput accessibilityLabel={t(label)} placeholderTextColor={dark ? '#B6B7C8' : colors.gray} style={[styles.input, dark && night, dark && darkText]} {...props} />
+    <View style={{justifyContent:'center'}}>
+      <TextInput accessibilityLabel={t(label)} placeholderTextColor={p.note} {...props}
+        secureTextEntry={props.secureTextEntry && !visible}
+        onFocus={event=>{focus(true);props.onFocus?.(event);}} onBlur={event=>{focus(false);props.onBlur?.(event);}}
+        style={[styles.input,{backgroundColor:p.canvas,color:p.ink,borderColor:focused ? p.accent : p.line,
+          fontSize: largeText ? 18 : 16, paddingRight:props.secureTextEntry?50:14},props.style]}/>
+      {props.secureTextEntry && <Pressable accessibilityRole="button" accessibilityLabel={(visible?'Hide ':'Show ')+t(label)}
+        onPress={()=>reveal(!visible)} style={{position:'absolute',right:0,padding:13}}>
+        <Ionicons name={visible?'eye-off-outline':'eye-outline'} color={p.note} size={21}/>
+      </Pressable>}
+    </View>
+    {props.autoComplete==='new-password' && !/confirm/i.test(label) && score>0 && <>
+      <View style={{flexDirection:'row',gap:5,marginTop:4}}>{[1,2,3,4].map(i=>
+        <View key={i} style={{flex:1,height:4,borderRadius:4,backgroundColor:i>score?p.line:score===1?'#E56764':score===2?'#E5A12B':'#1CA483'}}/>)}</View>
+      <Text style={{color:p.note,fontSize:13}}>{['','At least 8 characters','Fair','Good','Strong'][score]}</Text>
+    </>}
   </View>;
 }
 
@@ -97,8 +120,8 @@ export function Card({ children }: PropsWithChildren) {
 }
 
 function Label({ children, variant }: PropsWithChildren<{ variant: 'title' | 'subtitle' | 'copy' }>) {
-  const { t, dark } = usePreferences();
-  return <Text accessibilityRole={variant === 'title' ? 'header' : undefined} style={[styles[variant], dark && darkText]}>
+  const { t, largeText, contrast, dark } = usePreferences();
+  return <Text accessibilityRole={variant === 'title' ? 'header' : undefined} style={[styles[variant], dark && darkText, variant==='copy' && { color: dark ? (contrast?'#FFFFFF':'#C1CEE6') : (contrast?'#131D39':'#52617E') }, largeText && {fontSize: styles[variant].fontSize + 3}]}>
     {typeof children === 'string' ? t(children) : children}
   </Text>;
 }
@@ -121,13 +144,14 @@ export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<
   const entries = query.data?.pages.flatMap(page => page.rows) ?? [];
   const rows = [...new Map(entries.map(entry => [entry.$id, entry])).values()];
   if (query.isPending && query.fetchStatus === 'paused') return <Copy>Reconnect to load this list for the first time.</Copy>;
-  if (query.isPending) return <View accessibilityLabel="Loading" style={{ gap: 10 }}><ActivityIndicator color="#5288E4" />{[1,2].map(i => <View key={i} style={{ height: 64, backgroundColor: '#8DA9DF24', borderRadius: 19 }} />)}</View>;
+  if (query.isPending) return <Skeleton />;
   return <>
     {query.error ? <View style={styles.field}>
       <Copy>Could not refresh this list.</Copy>
       <Button secondary label="Retry" onPress={() => { void query.refetch(); }} />
     </View> : null}
-    {rows.length ? rows.map(row => <View key={row.$id}>{render(row)}</View>) : !query.error && <Copy>{empty}</Copy>}
+    {rows.length ? rows.map(row => <View key={row.$id}>{render(row)}</View>) : !query.error && <View style={{alignItems:'center',paddingVertical:20,paddingHorizontal:12,gap:9}}>
+      <Ionicons name="file-tray-outline" color="#8094CC" size={30}/><Copy>{empty}</Copy></View>}
     {query.hasNextPage && <Button secondary label="Load more" disabled={query.isFetchingNextPage} onPress={() => { void query.fetchNextPage(); }} />}
   </>;
 }
@@ -143,7 +167,7 @@ export const styles = StyleSheet.create({
   wrap: { width: '100%', maxWidth: 760, alignSelf: 'center', padding: 16, gap: 16, paddingBottom: 48 },
   row: { flexDirection: 'row', alignItems: 'center', flexWrap: 'wrap', gap: 8 },
   stack: { gap: 10 },
-  title: { fontSize: 29, fontWeight: '700', color: colors.ink, letterSpacing: -0.8 },
+  title: { fontSize: 28, fontWeight: '800', color: colors.ink, letterSpacing: -0.8 },
   subtitle: { fontSize: 18, fontWeight: '700', color: colors.ink },
   copy: { color: colors.gray, fontSize: 15, lineHeight: 22 },
   muted: { color: colors.gray, fontSize: 14 },
@@ -152,9 +176,9 @@ export const styles = StyleSheet.create({
   field: { gap: 5 },
   input: { minHeight: 50, fontSize: 16, backgroundColor: '#F8FAFE', borderWidth: 1, borderColor: colors.border, borderRadius: 14, color: colors.ink, paddingHorizontal: 12, paddingVertical: 10 },
   card: { backgroundColor: colors.white, borderColor: colors.border, borderWidth: 1, borderRadius: 24, padding: 18, gap: 14, shadowColor: colors.navy, shadowOpacity: 0.05, shadowRadius: 10, shadowOffset: { width: 0, height: 3 }, elevation: 2 },
-  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 13, backgroundColor: colors.primary, borderRadius: 28 },
+  button: { minHeight: 48, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 20, paddingVertical: 13, backgroundColor: colors.primary, borderRadius: 17 },
   buttonLabel: { color: colors.white, fontSize: 15, fontWeight: '700', textAlign: 'center' },
-  secondary: { backgroundColor: '#E4EEFF' },
-  secondaryLabel: { color: '#225ABA' },
+  secondary: { backgroundColor: '#EBEEFF' },
+  secondaryLabel: { color: '#3547BB' },
   disabled: { opacity: 0.5 },
 });

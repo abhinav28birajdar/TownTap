@@ -1,8 +1,9 @@
 import { usePreferences } from './preferences';
 import { useEffect, useRef, useState } from 'react';
 import { BackHandler, ScrollView, Text, View } from 'react-native';
-import { Avatar } from './media';
+import { Avatar, Photos } from './media';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import { workspaceFor } from './account-path';
 import { intentKey } from './welcome';
 import { Addresses, Blocked, CloseAccount, Inbox, PurchaseLink, SavedListings, TwoFactor } from './personal';
 import { Coupons, EditListing, Quotes, Reputation } from './commerce';
@@ -13,7 +14,12 @@ import { AdminPanel, PlatformNotice } from './admin';
 import { Availability, BusinessReport, Shift } from './operations';
 import { Library } from './library';
 import { matches } from './activity';
-import DeliveryMap from './delivery-map';
+import { Place } from './place';
+import { coordinate, type Point } from './map-model';
+import { Overview, Persona, Shortcuts, StepBar } from './dashboards';
+import { Skeleton } from './motion';
+import { MemberProfile } from './team';
+import { Settings, ContactSettings, RecoveryCodes, LinkedAccounts } from './settings';
 import { useQuery } from '@tanstack/react-query';
 import { account, databaseId, execute, tables, type Row, type Application, type Business, type Category, type Invitation,
   type MarketRecord, type Membership, type Message, type Notice, type Offering, type RecordKind } from './backend';
@@ -26,46 +32,70 @@ import { useConnection, useInvalidation, useManagedRecords, useRows, useRow } fr
 import { Support } from './support';
 import { MyRecords, RecordCard, RecordDetail } from './records';
 import { Query } from './sdk';
-import { Button, Card, colors, Copy, DisplaySettings, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
+import { Button, Card, colors, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
 
 type User = Models.User<Models.Preferences>;
 type OpenRecord = (row: MarketRecord, kind: RecordKind, businessMode?: boolean) => void;
 
-type Draft = Row & { contact?:string;name?: string; description?: string; categoryId?: string; hours?: string };
+type Draft = Row & { area?:string; radius?:number; pickupOnly?:boolean; latitude?:number; longitude?:number;contact?:string;name?: string; description?: string; categoryId?: string; hours?: string };
 const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 function ApplicationForm({ initial }: { initial?: Draft }) {
-  const [review,preview]=useState(false);
+  const [step,stepTo]=useState(0);
+  const [area,setArea]=useState(initial?.area??'');
+  const [radius,coverage]=useState(String(initial?.radius??10));
+  const [pickup,pickupOnly]=useState(initial?.pickupOnly??false);
+  const [pin,setPin]=useState<Point|undefined>(coordinate(initial?.longitude,initial?.latitude));
+  const steps=['Business information','Category','Address & fulfilment','Working hours','Review application'];
   const [contact,setContact]=useState(initial?.contact??'');
   const [accepted,agree]=useState(false);
   const categories = useRows<Category>('categories');
   const [name, setName] = useState(initial?.name ?? '');
   const [hours, setHours] = useState<(number[] | null)[]>(() => parseHours(initial?.hours) ?? days.map(() => null));
-  const [opens, setOpens] = useState('');
-  const [closes, setCloses] = useState('');
+  const [opens, setOpens] = useState('09:00');
+  const [closes, setCloses] = useState('18:00');
   const [description, setDescription] = useState(initial?.description ?? '');
   const [categoryId, setCategory] = useState(initial?.categoryId ?? '');
   const range = [opens, closes].map(value => /^([01]?[0-9]|2[0-3]):(00|15|30|45)$/.test(value)
     ? Number(value.split(':')[0]) * 60 + Number(value.split(':')[1]) : -1);
   const valid = range.every(v => v >= 0) && range[0] !== range[1];
-  const details = { name, description, categoryId, contact, hours: hours.some(Boolean) ? JSON.stringify(hours) : '' };
+  const details = { name, description, categoryId, contact, area, pickupOnly:pickup, radius:Number(radius), ...(pin?{longitude:pin[0],latitude:pin[1]}:{}), hours: hours.some(Boolean) ? JSON.stringify(hours) : '' };
   const action = useAction();
-  if(review)return <Card>
-    <Title>Review application</Title><Subtitle>{name.trim()}</Subtitle><Copy>{description.trim()}</Copy>
+  const ready=[!!(name.trim()&&contact.trim()&&description.trim()),!!categoryId,!!area.trim()&&Number.isInteger(Number(radius))&&Number(radius)>=1&&Number(radius)<=500,!!details.hours];
+  if(step===4)return <Card>
+    <StepBar index={step} steps={steps}/><Copy>{area} · {pickup?'Pickup only':'Delivery within '+radius+' km'}</Copy>
+    {pin&&<Copy>Public pin · {pin[1].toFixed(5)}, {pin[0].toFixed(5)}</Copy>}<Subtitle>{name.trim()}</Subtitle><Copy>{description.trim()}</Copy>
     <Copy>{categories.data?.pages.flatMap(p=>p.rows).find(c=>c.$id===categoryId)?.name}</Copy>
     {hours.map((h,i)=>h?<Copy key={i}>{days[i]} · {h.map(m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0')).join(' – ')} IST</Copy>:null)}
     <Copy>Once approved, these details will become public. Only submit details you have permission to publish.</Copy>
-    <Copy>Private contact · {contact}</Copy><Choice label="I confirm my authority to list this business and accept responsibility for the published information." selected={accepted} choose={()=>agree(!accepted)}/><Button secondary label="Edit application" disabled={action.busy} onPress={()=>preview(false)}/>
+    <Copy>Private contact · {contact}</Copy><Choice label="I confirm my authority to list this business and accept responsibility for the published information." selected={accepted} choose={()=>agree(!accepted)}/><Button secondary label="Edit application" disabled={action.busy} onPress={()=>stepTo(0)}/>
     <Button label="Submit application" disabled={action.busy||!accepted} onPress={()=>void action.send('submitBusiness', {...details,accepted}, 'Application submitted.')}/>
     {action.feedback}
   </Card>;
   return <Card>
-    <Subtitle>Apply to list a business</Subtitle>
+    <StepBar index={step} steps={steps}/>
+    {step===0&&<>
     <Field label="Business name" value={name} onChangeText={setName} maxLength={120} />
     <Field label="Private contact for application review" value={contact} maxLength={120} onChangeText={setContact}/>
     <Field label="Business description" value={description} onChangeText={setDescription} maxLength={1200} multiline />
-    <Copy>Category</Copy>
-    <Rows query={categories} empty="Categories are unavailable." render={item =>
-      <Button label={item.name} secondary={categoryId !== item.$id} onPress={() => setCategory(item.$id)} />} />
+    </>}
+    {step===1&&<>
+      <Copy>Choose the closest match for your shop or service.</Copy>
+      <View style={styles.row}>{categories.data?.pages.flatMap(page=>page.rows).map(item=>
+        <Choice key={item.$id} label={item.name} selected={categoryId===item.$id} choose={()=>setCategory(item.$id)}/>)}</View>
+      {categories.isPending&&<Skeleton/>}
+      {categories.isError&&<Button secondary label="Retry categories" onPress={()=>void categories.refetch()}/>}
+      {categories.hasNextPage&&<Button secondary label="More categories" onPress={()=>void categories.fetchNextPage()}/>}
+      {categories.isSuccess&&!categories.data.pages[0].rows.length&&<Copy>No categories available yet.</Copy>}
+    </>}
+    {step===2&&<>
+      <Field label="Public address or service area" placeholder="Street, neighbourhood, city" value={area} onChangeText={setArea} maxLength={120}/>
+      <Copy>Only pin a location you want customers to see. Leave it blank for a private address.</Copy>
+      <Place value={pin} change={setPin}/>
+      <View style={styles.row}><Choice label="Pickup only" selected={pickup} choose={()=>pickupOnly(true)}/>
+        <Choice label="Pickup & delivery" selected={!pickup} choose={()=>pickupOnly(false)}/></View>
+      <Field label="Service radius in km (1–500)" value={radius} onChangeText={coverage} keyboardType="number-pad"/>
+    </>}
+    {step===3&&<>
     <Subtitle>Hours · Asia/Kolkata</Subtitle>
     <Copy>Set a time range and tap each working day. Tap an open day to close it. Earlier closing times mean overnight.</Copy>
     <Field label="Open from (HH:MM)" value={opens} onChangeText={setOpens} placeholder="09:00" />
@@ -74,9 +104,11 @@ function ApplicationForm({ initial }: { initial?: Draft }) {
       label={day + ' · ' + (hours[i]?.map(m => Math.floor(m / 60) + ':' + String(m % 60).padStart(2,'0')).join('–') ?? 'Closed')}
       disabled={!valid && !hours[i]} onPress={() => setHours(hours.map((h, j) => j !== i ? h : h ? null : range))} />)}</View>
     {(!valid && (opens || closes)) ? <Copy>Use two different times in 15-minute steps.</Copy> : null}
+    <Button secondary label="Apply Monday to Friday" disabled={!valid} onPress={()=>setHours(hours.map((h,i)=>i>0&&i<6?range:h))}/>
+    </>}
     <Button secondary label="Save private draft" disabled={action.busy} onPress={() => void action.send('saveBusinessDraft', details, 'Draft saved.')} />
-    <Button label="Review application" disabled={action.busy || !contact.trim() || !categoryId || !details.hours || !name.trim() || !description.trim()}
-      onPress={()=>preview(true)} />
+    <Button label={step===3?'Review application':'Continue'} disabled={action.busy||!ready[step]} onPress={()=>stepTo(step+1)}/>
+    {step>0&&<Button secondary disabled={action.busy} label="Previous step" onPress={()=>stepTo(step-1)}/>}
     {action.feedback}
   </Card>;
 }
@@ -105,6 +137,7 @@ function OfferingManager({ businessId }: { businessId: string }) {
         <Field label="Preparation minutes" value={before} onChangeText={setBefore} keyboardType="number-pad" />
         <Field label="Cleanup minutes" value={after} onChangeText={setAfter} keyboardType="number-pad" />
       </>}
+      {name.trim() && /^\d+$/.test(amount)?<Card><Copy>Preview</Copy><Subtitle>{name.trim()}</Subtitle><Copy>{price(Number(amount))} · {capacity||0} {kind==='services'?'min':'in stock'}</Copy></Card>:null}
       <Button label="Create listing" disabled={action.busy || !name.trim() || !/^\d+$/.test(amount) || !/^\d+$/.test(capacity)} onPress={() => void (async () => {
         const field = kind === 'services' ? 'durationMinutes' : 'stock';
         if (await action.send('createOffering', { kind, businessId, name, priceMinor: Number(amount), [field]: Number(capacity), ...(kind === 'services' ? { beforeMinutes: Number(before), afterMinutes: Number(after) } : {}) })) {
@@ -127,6 +160,7 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
   return <Card>
     <Subtitle>{offering.name}</Subtitle>
     {kind==='products'&&(offering.stock??0)<=5&&<Copy>{offering.stock?'Low stock':'Out of stock'}</Copy>}
+    <Photos label={kind==='products'?'Product images':'Service images'} kind={kind} recordId={offering.$id} change/>
     <EditListing kind={kind} item={offering} key={offering.$updatedAt}/>
     <Copy>{price(offering.priceMinor)} · {offering.active ? 'Listed' : 'Paused'}{kind === 'products' ? ` · ${offering.stock} in stock` : ''}</Copy>
     <Button secondary label={offering.active ? 'Pause listing' : 'Publish listing'} disabled={action.busy}
@@ -153,6 +187,7 @@ function MemberAccess({member,invite=false}:{member:Membership;invite?:boolean})
     <Line icon="person-outline" label={member.userId} hint={(invite?'Invited · ':'')+member.role} onPress={()=>toggle(!expand)}/>
     {expand&&<>
       <Copy>{invite?'Invitation sent':'Joined'} · {new Date(member.$createdAt).toLocaleDateString()}</Copy>
+      {!invite&&<MemberProfile item={member} owner/>}
       {invite?<Button secondary label="Withdraw invitation" onPress={()=>pick('withdraw')}/>:<Strip>
       {['staff','delivery','manager','remove'].filter(k=>k!==member.role).map(k=>
         <Choice key={k} label={k==='remove'?'Remove member':k} selected={choice===k} choose={()=>pick(k)}/>)}</Strip>}
@@ -205,15 +240,16 @@ function BusinessQueue({ businessId, open }: { businessId: string; open: OpenRec
 type Store = { membershipId?:string; businessId:string;role:'owner'|Membership['role'] };
 function Manage({businessId, role, open, start}:Store & {open:OpenRecord;start:string}){
   const manager=role==='manager'||role==='owner';
-  const views=['Requests','Schedule',...(manager?['Activity','Listings','Availability','Business profile','Customers','Earnings','Reviews','Coupons']:[]),...(role==='owner'?['Team','Quotes']:[])];
+  const views=['Requests','Schedule',...(manager?['Activity','Inventory','Listings','Availability','Business profile','Customers','Earnings','Reviews','Coupons']:[]),...(role==='owner'?['Team','Quotes']:[])];
   const [view,change]=useState(start==='Dashboard'?(manager?'Activity':'Requests'):start);
-  const profile=useRow<Business>('businesses',businessId,manager&&['Business profile','Availability'].includes(view));
+  const profile=useRow<Business>('businesses',businessId,manager&&['Activity','Business profile','Availability'].includes(view));
   return <>
-    <Strip>{views.map(k=><Choice key={k} label={k} selected={view===k} choose={()=>change(k)}/>)}</Strip>
+    {view!=='Activity'&&<Strip>{views.map(k=><Choice key={k} label={k} selected={view===k} choose={()=>change(k)}/>)}</Strip>}
     {view==='Requests'&&<BusinessQueue businessId={businessId} open={open}/>}
     {view==='Schedule'&&<BusinessReport mode="Schedule" businessId={businessId} open={open}/>}
     {manager&&<>
-      {view==='Activity'&&<BusinessActivity businessId={businessId} owner={role==='owner'}/>}
+      {view==='Activity'&&<><BusinessActivity shop={profile.data?.name??'Your business'} businessId={businessId} owner={role==='owner'}/><Subtitle>Manage your shop</Subtitle><Shortcuts items={views.filter(k=>k!=='Activity')} go={change}/></>}
+      {view==='Inventory'&&<Inventory businessId={businessId}/>}
       {view==='Listings'&&<OfferingManager businessId={businessId}/>}
       {['Availability','Business profile'].includes(view)&&(profile.data?view==='Availability'?<Availability business={profile.data}/>:<BusinessProfile business={profile.data}/>:profile.isError?<Button label="Retry loading business" onPress={()=>void profile.refetch()}/>:<Copy>Loading profile…</Copy>)}
       {['Customers','Earnings'].includes(view)&&<BusinessReport key={view} mode={view} businessId={businessId} open={open}/>}
@@ -225,19 +261,30 @@ function Manage({businessId, role, open, start}:Store & {open:OpenRecord;start:s
   </>;
 }
 
-function BusinessActivity({ businessId, owner }: { businessId: string; owner: boolean }) {
+function Inventory({businessId}:{businessId:string}){
+  const filter=Query.equal('businessId',businessId);
+  const products=useRows<Offering>('products',[filter],true,filter);
+  const [choice,select]=useState('All');
+  const data=products.data&&{...products.data,pages:products.data.pages.map(page=>({...page,rows:page.rows.filter(p=>
+    choice==='All'||(choice==='Low stock'?(p.stock??0)>0&&(p.stock??0)<=5:!p.stock))}))};
+  return <><Title>Inventory</Title><Strip>{['All','Low stock','Sold out'].map(k=>
+    <Choice key={k} selected={choice===k} label={k} choose={()=>select(k)}/>)}</Strip>
+    <Rows query={{...products,data}} empty="No matching products." render={row=><Listing offering={row} kind="products"/>}/></>;
+}
+
+function BusinessActivity({ businessId, owner,shop }: { businessId: string; owner: boolean;shop:string }) {
   const filter = Query.equal('businessId', businessId);
   useInvalidation('bookings', undefined, owner, filter);
   useInvalidation('orders', undefined, owner, filter);
   useInvalidation('business_updates', undefined, !owner, filter);
   const summary = useQuery({ queryKey: ['managed', 'activity', businessId], queryFn: () =>
     execute<{ bookings: number; orders: number; completedBookings: number; completedOrders: number }>('businessSummary', { businessId }) });
-  return <Card><Title>Business activity</Title><Copy>Requests received in the last 30 days</Copy>
-    {summary.data && <><Subtitle>{summary.data.bookings} bookings</Subtitle><Copy>{summary.data.completedBookings} completed</Copy>
-      <Subtitle>{summary.data.orders} orders</Subtitle><Copy>{summary.data.completedOrders} completed</Copy></>}
-    {summary.isLoading && <Copy>Loading activity…</Copy>}
-    {summary.isError && <Copy>Activity could not be loaded.</Copy>}
-    <Button secondary label="Refresh activity" disabled={summary.isFetching} onPress={() => void summary.refetch()} /></Card>;
+  return <>
+    {summary.data&&<Overview data={summary.data} shop={shop}/>}
+    {summary.isPending&&<Skeleton/>}
+    {summary.isError&&<Card><Copy>Activity could not be loaded.</Copy>
+      <Button secondary label="Refresh activity" disabled={summary.isFetching} onPress={()=>void summary.refetch()}/></Card>}
+  </>;
 }
 
 function BusinessProfile({ business }: { business: Business }) {
@@ -247,11 +294,13 @@ function BusinessProfile({ business }: { business: Business }) {
   const [longitude, setLongitude] = useState(business.longitude?.toString() || '');
   const action = useAction();
   return <Card><Title>Business profile</Title>
+    <Photos label="Business logo" kind="logo" recordId={business.$id} change/>
+    <Photos label="Cover image" kind="cover" recordId={business.$id} change/>
+    <Photos label="Shop gallery" kind="gallery" recordId={business.$id} change/>
     <Field label="Business name" value={name} maxLength={120} onChangeText={setName} />
     <Field label="About the business" value={description} maxLength={1200} multiline onChangeText={setDescription} />
-    <Field label="Public storefront latitude" value={latitude} onChangeText={setLatitude} keyboardType="numbers-and-punctuation" />
-    <Field label="Public storefront longitude" value={longitude} onChangeText={setLongitude} keyboardType="numbers-and-punctuation" />
-    {latitude.trim()&&longitude.trim()&&Math.abs(Number(latitude))<=85&&Math.abs(Number(longitude))<=180?<><Copy>Tap the map to adjust the storefront pin.</Copy><DeliveryMap longitude={Number(longitude)} latitude={Number(latitude)} select={([lng,lat])=>{setLatitude(lat.toFixed(6));setLongitude(lng.toFixed(6));}}/></>:null}
+    <Subtitle>Public storefront pin</Subtitle>
+    <Place value={latitude&&longitude?coordinate(Number(longitude),Number(latitude)):undefined} change={point=>{setLongitude(point?.[0].toFixed(6)??'');setLatitude(point?.[1].toFixed(6)??'');}}/>
     <Button label="Save profile" disabled={action.busy || !name.trim() || !description.trim() || Boolean(latitude.trim()) !== Boolean(longitude.trim())}
       onPress={() => void action.send('editBusiness', { businessId: business.$id, name, description,
         ...(latitude.trim() ? { latitude: Number(latitude), longitude: Number(longitude) } : { removeLocation: true }) }, 'Business profile updated.')} />
@@ -269,6 +318,7 @@ function BusinessWorkspace({ uid, setSelected }: { uid: string; setSelected: (st
     <Title>Business workspace</Title>
     <Rows query={applications} empty="You have no business applications." render={entry => <Card>
       <Subtitle>{entry.name}</Subtitle><Copy>Application {entry.status}</Copy>
+      {entry.status==='pending'&&<Photos label="Verification documents" kind="document" recordId={entry.$id} change/>}
       {entry.decisionReason && <Copy>{entry.decisionReason}</Copy>}
       {entry.status === 'rejected' && drafts.isSuccess && <ApplicationForm initial={drafts.data.pages[0].rows[0] ?? entry} />}
       {entry.status === 'approved' && <Button label="Manage business" onPress={() => setSelected({ businessId: entry.$id, role: 'owner' })} />}
@@ -280,6 +330,7 @@ function BusinessWorkspace({ uid, setSelected }: { uid: string; setSelected: (st
     <Subtitle>Business memberships</Subtitle>
     <Rows query={memberships} empty="You have no business memberships." render={item => <Card>
       <Copy>{item.role} · {item.businessId}</Copy>
+      <MemberProfile key={item.$updatedAt} item={item}/>
       <Shift member={item}/>
       {<Button label="Open workspace" onPress={() => setSelected({ businessId: item.businessId, role: item.role, membershipId:item.$id })} />}
     </Card>} />
@@ -369,6 +420,7 @@ function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(i
 function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
   const action = useAction();
   const [editing, setEditing] = useState(false);
+  const [revoke,revokeOthers]=useState(false);
   const [oldPassword, setOld] = useState('');
   const [password, setPassword] = useState('');
   const [repeat, setRepeat] = useState('');
@@ -398,10 +450,18 @@ function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) 
       <Field label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
       <Field label="Confirm password" value={repeat} onChangeText={setRepeat} secureTextEntry autoComplete="new-password" />
       <Copy>Use at least eight characters. Review other sessions after changing your password.</Copy>
+      <Choice label="Sign out other devices" selected={revoke} choose={()=>revokeOthers(!revoke)}/>
+      {repeat!==password&&!!repeat&&<Copy>Passwords do not match.</Copy>}
       <Button label="Update password" disabled={action.busy || !oldPassword || password.length < 8 || password !== repeat}
         onPress={() => void action.run(async () => {
           await account.updatePassword({ password, oldPassword });
           reset();
+          if(revoke){
+            try {
+              const devices=await account.listSessions();
+              for(const item of devices.sessions)if(!item.current)await account.deleteSession({sessionId:item.$id});
+            }catch{throw new Error('Password changed. Check Manage sessions to sign out remaining devices.');}
+          }
         }, 'Password changed.')} />
       <Button label="Cancel" secondary disabled={action.busy} onPress={reset} />
     </>}
@@ -432,16 +492,17 @@ function Saved({ uid, open }: { uid: string; open: (business: Business) => void 
       </View></Card>} />{action.feedback}</>;
 }
 
-const customerTabs=[['Home','compass-outline'],['Saved','bookmark-outline'],['Bookings','calendar-outline'],['Messages','chatbubbles-outline'],['Profile','person-outline']] as const;
+const customerTabs=[['Home','home-outline'],['Explore','compass-outline'],['Bookings','calendar-outline'],['Messages','chatbubbles-outline'],['Profile','person-outline']] as const;
 const operatorTabs=[['Dashboard','grid-outline'],['Requests','file-tray-outline'],['Schedule','calendar-outline'],['Earnings','wallet-outline'],['Profile','person-outline']] as const;
 const courierTabs=[['Deliveries','bicycle-outline'],['Business','storefront-outline'],['Profile','person-outline']] as const;
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
 
 export function Marketplace({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
   const { t, dark } = usePreferences();
-  const [section, setSection] = useState('Home');
+  const [section, setSection] = useState<string>(()=>workspaceFor(user.prefs));
   const [store,setStore]=useState<Store>();
   const [city,setCity]=useState('');
+  const [tab,setTab]=useState<string>();
   const [service,setService]=useState<string>();
   const scroll=useRef<ScrollView>(null);
   const action=useAction();
@@ -460,7 +521,6 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       if(!active||!raw)return;
       const data=JSON.parse(raw);
       if(typeof data?.city==='string')setCity(data.city);
-      if(data?.role==='Provider')setSection(s=>s==='Home'?'Business':s);
       return AsyncStorage.removeItem(intentKey);
     }).catch(()=>{});
     return ()=>{active=false;};
@@ -566,12 +626,12 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
   const go=(name:string)=>{
     pushNavigationRef.current?.begin();
     setPushError('');
-    setSection(name);setRecord(undefined);setBusiness(undefined);setService(undefined);setSupportTicketId(undefined);
+    setTab(undefined);setSection(name);setRecord(undefined);setBusiness(undefined);setService(undefined);setSupportTicketId(undefined);
     scroll.current?.scrollTo({y:0,animated:false});
   };
   const back=()=>{
     if(record)leaveRecord();
-    else if(business){pushNavigationRef.current?.begin();setBusiness(undefined);setService(undefined);}
+    else if(business){pushNavigationRef.current?.begin();setBusiness(undefined);setService(undefined);setTab(undefined);}
     else if(section===home)return false;
     else go(tabs.some(([s])=>s===section)?home:'Profile');
     return true;
@@ -583,19 +643,21 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
   useEffect(()=>{scroll.current?.scrollTo({y:0,animated:false});},[record,business,section]);
   const repeat=(row:MarketRecord)=>void action.run(async()=>{
     const result=await tables.getRow<Business>({databaseId,tableId:'businesses',rowId:row.businessId});
-    setBusiness(result);setService(row.serviceId);setRecord(undefined);
+    setTab(row.serviceId?'Services':'Products');setBusiness(result);setService(row.serviceId);setRecord(undefined);
   });
   const profile=<>
-    <Card><Subtitle>{user.name}</Subtitle><Copy>{user.email}</Copy>
+    <Persona name={user.name} email={user.email} role={store?.role??'Customer'} edit={()=>go('Account')}/>
+    <Shortcuts items={['Bookings','Orders','Saved','Transactions']} go={go}/>
+    <Card><Subtitle>My account</Subtitle>
       <Line label="Account" hint="Name, password, sessions and export" icon="person-circle-outline" onPress={()=>go('Account')}/>
       <Line label="Security" icon="lock-closed-outline" hint="Two-step verification" onPress={()=>go('Security')}/>
-      <Line label="Display and language" icon="language-outline" onPress={()=>go('Display')}/>
+      <Line label="Settings" hint="Appearance, language, accessibility and storage" icon="language-outline" onPress={()=>go('Display')}/>
       <Line label="Notifications" icon="notifications-outline" onPress={()=>go('Notifications')}/>
     </Card>
     <Card>
       {store&&<Line label="Customer view" icon="home-outline" onPress={()=>{setStore(undefined);go('Home');}}/>}
       <Line label={store?'Switch business':'Business workspace'} icon="storefront-outline" onPress={()=>go('Business')}/>
-      <Line label="Deliveries" icon="bicycle-outline" onPress={()=>go('Deliveries')}/>
+      <Line label="Deliveries" icon="bicycle-outline" hint="Assignments and cash history" onPress={()=>go('Deliveries')}/>
       {admin&&<Line label="Administration" icon="shield-checkmark-outline" onPress={()=>go('Administration')}/>}
     </Card>
     <Card>
@@ -604,6 +666,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       <Line label="Interests" icon="heart-outline" onPress={()=>go('Interests')}/>
       <Line label="Quotes" icon="document-text-outline" onPress={()=>go('Quotes')}/>
       <Line label="Transactions" icon="wallet-outline" onPress={()=>go('Transactions')}/>
+      <Line label="My reviews" icon="star-outline" hint="Completed purchases and feedback" onPress={()=>go('My reviews')}/>
       <Line label="Messages" icon="chatbubbles-outline" onPress={()=>go('Messages')}/>
       <Line label="Blocked accounts" icon="ban-outline" onPress={()=>go('Blocked')}/>
     </Card>
@@ -618,17 +681,18 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     if(record)return <RecordDetail initial={record.row} kind={record.kind} uid={uid} businessMode={record.businessMode}
       initialMessageId={record.messageId} onFocusMessageUnavailable={record.messageId ? fallbackMessagePush : undefined}
       back={leaveRecord} again={repeat}/>;
-    if(business)return <BusinessDetail onCheckout={()=>scroll.current?.scrollTo({y:0,animated:false})} key={business.$id} initialServiceId={service} business={business} userId={uid} openRecord={open} back={back}/>;
+    if(business)return <BusinessDetail onCheckout={()=>scroll.current?.scrollTo({y:0,animated:false})} key={business.$id} initialTab={tab} initialServiceId={service} business={business} userId={uid} openRecord={open} back={back}/>;
     switch(section){
-      case 'Home':return null;
+      case 'Home':case 'Explore':return null;
       case 'Saved':return <><Saved uid={uid} open={setBusiness}/><SavedListings uid={uid} open={setBusiness}/></>;
       case 'Messages':return <Inbox uid={uid} open={open}/>;
-      case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
+      case 'My reviews':return <MyRecords key="reviews" reviews uid={uid} open={open}/>;
+      case 'Orders':case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords initialOrders={section==='Orders'} key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
       case 'Business':return <BusinessWorkspace uid={uid} setSelected={item=>{setStore(item);go(item.role==='delivery'?'Deliveries':'Dashboard');}}/>;
       case 'Notifications':return <Notifications uid={uid} open={open} support={id=>{go("Support");setSupportTicketId(id);}}/>;
-      case 'Display':return <DisplaySettings/>;
-      case 'Account':return <><Avatar uid={uid}/><AccountDetails user={user} logout={logout}/></>;
-      case 'Security':return <TwoFactor/>;
+      case 'Display':return <Settings go={go}/>;
+      case 'Account':return <><Avatar uid={uid}/><AccountDetails user={user} logout={logout}/><ContactSettings uid={uid} phone={user.phone}/></>;
+      case 'Security':return <><TwoFactor/>{user.mfa&&<RecoveryCodes/>}<LinkedAccounts/></>;
       case 'Close account':return <CloseAccount/>;
       case 'Addresses':return <Addresses uid={uid}/>;
       case 'Quotes':return <Quotes id={uid}/>;
@@ -644,7 +708,7 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     }
   };
   const main=tabs.some(([s])=>s===section);
-  const discovering=section==='Home'&&!store;
+  const discovering=(section==='Home'||section==='Explore')&&!store;
   return <>
     <ScrollView ref={scroll} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
       {(business||discovering)&&!record ? connection!=='live'&&connection!=='connecting'&&
@@ -660,8 +724,8 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       <PlatformNotice admin={admin}/>
       {action.feedback}
       {pushError ? <Copy>{pushError}</Copy> : null}
-      {discovering&&<Discover key={uid+city} hidden={!!business||!!record} name={user.name} account={()=>go('Profile')}
-        notifications={()=>go('Notifications')} unread={unread.data} uid={uid} initialArea={city} open={setBusiness} listBusiness={()=>go('Business')}/>}
+      {discovering&&<Discover explore={section==='Explore'} key={section+uid+city} hidden={!!business||!!record} name={user.name} account={()=>go('Profile')}
+        notifications={()=>go('Notifications')} unread={unread.data} uid={uid} initialArea={city} open={(shop,k)=>{setTab(k);setBusiness(shop);}} listBusiness={()=>go('Business')}/>}
       {panel()}
     </ScrollView>
     <View style={{paddingHorizontal:10,paddingVertical:6}}><Dock<string> tabs={tabs} current={main?section:'Profile'} onSelect={go}/></View>

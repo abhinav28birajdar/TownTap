@@ -7,6 +7,7 @@ import { Query } from './sdk';
 import { Choice, Strip } from './elements';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
 import { Stars } from './storefront';
+import { Photos } from './media';
 import { Report } from './personal';
 
 type Quote = Row & { name:string; description:string; amountMinor?:number; note?:string; status:string };
@@ -41,6 +42,7 @@ export function ListingDetails({item,service,guest}:{item:Offering;service?:bool
     {item.variant ? <Subtitle>{item.variant}</Subtitle> : null}
     <Button secondary label={show?'Hide details':service?'Service details':'Product details'} onPress={()=>set(!show)}/>
     {show && <>
+      <Photos label={service?'Service photos':'Product photos'} kind={service?'services':'products'} recordId={item.$id}/>
       {item.description ? <Copy>{item.description}</Copy> : null}
       <Copy>{service?'Preparation '+(item.beforeMinutes??0)+' min · Cleanup '+(item.afterMinutes??0)+' min':item.stock?'Available to order':'Sold out'}</Copy>
       {!guest && <Button secondary label={service?'Save service':'Save product'} disabled={a.busy} onPress={()=>void a.send('saveItem',{kind:service?'services':'products',itemId:item.$id})}/>}

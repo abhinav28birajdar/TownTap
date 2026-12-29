@@ -97,7 +97,7 @@ export type Row = Models.Row;
 export type Category = Row & { parentId?: string; name: string };
 export type Business = Row & { name: string; description: string; categoryId: string; businessType?: string; radius?: number; pickupOnly?: boolean; breakStart?: number; breakEnd?: number; area?: string; visit?: string; experience?: number; accepting?: boolean; holidays?: string; hours?: string; timeZone?: string; latitude?: number; longitude?: number };
 export type Application = Business & { contact?:string; ownerId: string; decisionReason?: string; status: 'pending' | 'approved' | 'rejected' };
-export type Membership = Row & { businessId: string; userId: string; role: 'manager' | 'staff' | 'delivery' };
+export type Membership = Row & { displayName?:string;online?:boolean;workSchedule?:string;availability?:string;vehicle?:string; businessId: string; userId: string; role: 'manager' | 'staff' | 'delivery' };
 export type Invitation = Membership & { businessName: string };
 export type Offering = Row & { businessId: string; name: string; priceMinor: number; active: boolean; description?: string; variant?: string; durationMinutes?: number; stock?: number; beforeMinutes?: number; afterMinutes?: number };
 export type RecordKind = 'bookings' | 'orders';
@@ -105,7 +105,7 @@ export type MarketRecord = Row & {
   serviceId?: string; productId?: string; visit?: string; address?: string; discountMinor?: number; businessId: string; customerId: string; ownerId: string; name: string; status: string;
   cashReceivedAt?: string; cashReceivedBy?: string;
   paymentMethod: string; priceMinor?: number; totalMinor?: number; startAt?: string;
-  deliveryId?: string; deliveryAddress?: string;
+  deliveryId?: string; deliveryAddress?: string; handoffRequired?:boolean; deliveryLatitude?: number; deliveryLongitude?: number;
   items?: string; quantity?: number; policy?: string; instructions?: string; proposedAt?: string; timeZone?: string; staffId?: string;
 };
 export type Refund = Row & { amountMinor: number; reason: string; status: 'requested' | 'approved' | 'declined'; decisionNote?: string };

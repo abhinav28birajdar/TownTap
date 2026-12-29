@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Animated, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as GPS from 'expo-location';
 import * as Notifications from 'expo-notifications';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import type { Path } from './account-path';
+import { ProgressDots, usePulse } from './motion';
 import { HighStreet } from './town-header';
 import { Badge, Choice, Heading, Line, Round, Strip, usePalette, type SymbolName } from './elements';
 import { Button, Card, Copy, DisplaySettings, Field, styles, Subtitle, Title } from './ui';
@@ -12,16 +14,10 @@ import { usePreferences } from './preferences';
 import { Library } from './library';
 
 export function Launch() {
-  const value = useRef(new Animated.Value(0)).current;
-  useEffect(() => {
-    const pulse = Animated.loop(Animated.sequence([1, 0].map(toValue => Animated.timing(value, { toValue, duration: 900, useNativeDriver: Platform.OS !== 'web' }))));
-    let active = true;
-    void AccessibilityInfo.isReduceMotionEnabled().then(reduce => { if (!reduce && active) pulse.start(); }).catch(() => {});
-    return () => { active = false; pulse.stop(); };
-  }, [value]);
+  const value = usePulse();
   return <View style={{ alignItems: 'center', gap: 16, paddingTop: 125 }}>
     <Animated.Image source={require('../assets/images/town-icon.png')} style={{ height: 88, width: 88, borderRadius: 25, transform: [{ scale: value.interpolate({ inputRange: [0, 1], outputRange: [1, 1.12] }) }] }} />
-    <Title>TownTap</Title><Copy>Restoring session</Copy></View>;
+    <Title>TownTap</Title><ProgressDots/><Copy>Restoring session</Copy></View>;
 }
 
 const tour: [string, string, string, SymbolName][] = [
@@ -32,10 +28,10 @@ const tour: [string, string, string, SymbolName][] = [
   ['Pay in person.', 'Share a review.', 'Check the total before you book. Only completed purchases can be reviewed.', 'star-outline'],
 ];
 export const intentKey = 'towntap.first.intent.1';
-export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode; guest: () => void; initialLogin?: boolean }) {
+export function Welcome({ auth, guest, initialLogin = false }: { auth: (role?: Path) => ReactNode; guest: () => void; initialLogin?: boolean }) {
   const [page, go] = useState(initialLogin ? 9 : 0);
-  useEffect(()=>{if(initialLogin)go(9);},[initialLogin]);
-  const [role, setRole] = useState<'Customer' | 'Provider'>('Customer');
+  useEffect(()=>{if(initialLogin){setRole(undefined);go(9);}},[initialLogin]);
+  const [role, setRole] = useState<Path>();
   const [city, setCity] = useState('');
   const [notice, setNotice] = useState('');
   const [working, setWorking] = useState(false);
@@ -43,7 +39,8 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
   const { t, dark, save, theme, language } = usePreferences();
   const next = (n: number) => { go(n); setNotice(''); };
   async function finish() {
-    try { await AsyncStorage.setItem(intentKey, JSON.stringify({ role, city: city.trim() })); next(9); }
+    if (!role) setRole('Customer');
+    try { await AsyncStorage.setItem(intentKey, JSON.stringify({ city: city.trim() })); next(9); }
     catch { setNotice('Could not save your preference. Sign in directly or retry.'); }
   }
   async function allow() {
@@ -70,20 +67,34 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
       <Text style={{flex:1,color:p.ink,fontSize:23,fontWeight:'800',letterSpacing:-1}}>TownTap</Text>
       <Round label="Language and theme" icon="language-outline" onPress={()=>next(11)}/>
     </View>
-    <Image accessible={false} resizeMode="cover" source={require('../assets/images/neighbourhood.webp')}
-      style={{width:'100%',aspectRatio:1.5,maxHeight:345,borderRadius:28}}/>
-    <View style={{gap:12,paddingVertical:6}}>
-      <Text accessibilityRole="header" style={{color:p.ink,fontSize:38,fontWeight:'800',letterSpacing:-1.35}}>
-        {t('Your town,')}{'\n'}<Text style={{color:p.accent}}>{t('one tap away.')}</Text>
-      </Text>
-      <Text style={{color:p.note,fontSize:17,lineHeight:25}}>{t('Find local shops, read reviews and book services near you.')}</Text>
+    <View style={{overflow:'hidden',borderRadius:28,backgroundColor:p.tint}}>
+      <Image accessible={false} resizeMode="cover" source={require('../assets/images/neighbourhood.webp')} style={{width:'100%',height:202}}/>
     </View>
-    <Pressable accessibilityRole="button" onPress={guest} style={({pressed})=>({backgroundColor:pressed?'#153F99':'#2256CB',minHeight:56,
-      paddingHorizontal:22,paddingVertical:14,borderRadius:29,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:12})}>
-      <Text style={{fontSize:17,fontWeight:'700',color:'#FFFFFF',flexShrink:1}}>{t('Explore as a guest')}</Text>
-      <Ionicons name="arrow-forward" size={21} color="white"/>
+    <Text accessibilityRole="header" style={{color:p.ink,fontSize:34,fontWeight:'800',letterSpacing:-1.35}}>
+      {t('Your town,')}{'\n'}<Text style={{color:p.accent}}>{t('one tap away.')}</Text>
+    </Text>
+    <View style={{gap:11}}>
+      {(['Customer','Business'] as const).map((path,i)=><Pressable key={path} accessibilityRole="button"
+        accessibilityLabel={path+' · Create account'} onPress={()=>{setRole(path);next(9);}}
+        style={({pressed})=>({opacity:pressed?.8:1,transform:[{scale:pressed?.985:1}]})}>
+        <LinearGradient colors={i ? (dark?['#163937','#163039']:['#E0F8F2','#D5F3EB']) : (dark?['#2B3967','#24325B']:['#E9EFFF','#DCE6FF'])}
+          style={{flexDirection:'row',alignItems:'center',padding:16,gap:13,borderRadius:24}}>
+          <View style={{backgroundColor:i?'#087D6E':'#4054D7',width:52,height:52,borderRadius:18,alignItems:'center',justifyContent:'center'}}>
+            <Ionicons name={i?'storefront-outline':'bag-handle-outline'} color="white" size={26}/>
+          </View>
+          <View style={{flex:1,gap:3}}>
+            <Text style={{fontSize:11,fontWeight:'800',letterSpacing:1.35,color:i?(dark?'#80E3CD':'#056958'):p.accent}}>{t(path).toUpperCase()}</Text>
+            <Text style={{color:p.ink,fontSize:20,fontWeight:'800',letterSpacing:-.45}}>{t(i?'Run a business':'Shop & book')}</Text>
+            <Text style={{fontSize:13,lineHeight:18,color:p.note}}>{t(i?'List a shop and manage orders':'Find products and book services')}</Text>
+          </View>
+          <Ionicons name="arrow-forward" color={p.ink} size={20}/>
+        </LinearGradient>
+      </Pressable>)}
+    </View>
+    <Button label="Sign in" onPress={()=>{ setRole(undefined);next(9); }}/>
+    <Pressable accessibilityRole="button" onPress={guest} style={{minHeight:44,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:8}}>
+      <Ionicons name="compass-outline" size={21} color={p.accent}/><Text style={{fontSize:16,fontWeight:'700',color:p.accent}}>{t('Explore as a guest')}</Text>
     </Pressable>
-    <Button secondary label="Sign in or create account" onPress={()=>next(9)}/>
     <View style={{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:8}}>
       <Pressable accessibilityRole="button" style={{justifyContent:'center',minHeight:44}} onPress={()=>next(1)}>
         <Text style={{color:p.accent,fontWeight:'600'}}>{t('How it works')}</Text>
@@ -96,7 +107,7 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
   if (page === 10) return <Library back={() => next(0)} />;
   if (page === 9) return <>
     <View style={styles.row}><Round icon="arrow-back" label="Back" onPress={() => next(0)} /><Subtitle>TownTap</Subtitle></View>
-    {auth}<Button label="Explore as a guest" secondary onPress={guest} /><DisplaySettings />
+    {auth(role)}<Button label="Explore as a guest" secondary onPress={guest} /><DisplaySettings />
   </>;
   const item = tour[page];
   return <>
@@ -125,8 +136,8 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
       {languageOptions}
     </> : page === 6 ? <>
       <Title>How will you use TownTap?</Title>
-      <Line label="Customer" icon={role === 'Customer' ? 'checkmark-circle' : 'bag-outline'} hint="Find services and shop nearby" onPress={() => setRole('Customer')} />
-      <Line label="Provider" icon={role === 'Provider' ? 'checkmark-circle' : 'storefront-outline'} hint="Apply to offer services or sell products" onPress={() => setRole('Provider')} />
+      <Line label="Customer" icon={role !== 'Business' ? 'checkmark-circle' : 'bag-outline'} hint="Find services and shop nearby" onPress={() => setRole('Customer')} />
+      <Line label="Business" icon={role === 'Business' ? 'checkmark-circle' : 'storefront-outline'} hint="Apply to offer services or sell products" onPress={() => setRole('Business')} />
       <Copy>You can switch later. Business access requires approval.</Copy>
     </> : <Card>
       <Badge size={64} icon={page === 7 ? 'navigate-outline' : 'notifications-outline'} />

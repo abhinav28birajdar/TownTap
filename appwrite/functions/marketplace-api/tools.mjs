@@ -134,6 +134,7 @@ export async function tools(ctx) {
       await notification(row.ownerId === uid ? row.customerId : row.ownerId,row.$id,'Quote ' + status + '.',tx);
       return update('quotes',row.$id,{status,...offer,version:ID.unique()},tx);
     });
+    case 'deleteReview':
     case 'editReview':
     case 'replyReview': return transaction(async tx => {
       const row = await get('reviews',id(input.recordId),tx);
@@ -143,6 +144,11 @@ export async function tools(ctx) {
       }
       const source = await get(recordKind(),row.$id,tx);
       requireValue(source.customerId === uid && source.status === 'completed' && source.businessId === row.businessId,'Review access denied.',403);
+      if(input.action==='deleteReview'){
+        requireValue(row.$updatedAt===input.revision,'Review has changed. Refresh and try again.',409);
+        await remove('reviews',row.$id,tx);
+        return true;
+      }
       return update('reviews',row.$id,{body:text(input.body,'review',1000),rating:integer(input.rating,'Stars',1,5)},tx);
     });
     case 'editOffering': return transaction(async tx => {
@@ -170,14 +176,36 @@ export async function tools(ctx) {
       await touchAvailability(key,tx);
       return update('businesses',key,data,tx);
     });
+    case 'memberProfile':
+    case 'memberSchedule':return transaction(async tx=>{
+      const row=await get('business_members',id(input.recordId),tx);
+      const access=await businessAccess(row.businessId,tx);
+      requireValue(access.business.status==='approved'&&input.revision===row.$updatedAt,'Membership changed. Refresh first.',409);
+      if(input.action==='memberSchedule'){
+        requireValue(access.role==='owner','Only the owner can schedule shifts.',403);
+        const workSchedule=text(input.workSchedule,'Schedule',320,0);
+        await notification(row.userId,row.businessId,'Your work schedule has changed.',tx);
+        return update('business_members',row.$id,{workSchedule},tx);
+      }
+      owns(row);
+      const data={displayName:text(input.displayName,'Team name',80),availability:text(input.availability,'Availability',320,0),
+        online:input.online===true,vehicle:row.role==='delivery'?text(input.vehicle,'Vehicle',80,0):null};
+      return update('business_members',row.$id,data,tx);
+    });
+    case 'leaveBusiness':
     case 'changeMembership':
     case 'withdrawInvite':return transaction(async tx=>{
       const invite=input.action==='withdrawInvite';
       const table=invite?'business_invites':'business_members';
       const row=await get(table,id(input.recordId),tx);
       const access=await businessAccess(row.businessId,tx);
-      manage(access);
-      requireValue(access.role==='owner'&&row.userId!==uid&&access.business.$id===row.businessId,'Owner access required.',403);
+      const leaving=input.action==='leaveBusiness';
+      if(leaving){
+        requireValue(row.userId===uid&&input.role==='remove'&&access.role===row.role,'You may only leave your own membership.',403);
+      }else{
+        manage(access);
+        requireValue(access.role==='owner'&&row.userId!==uid&&access.business.$id===row.businessId,'Owner access required.',403);
+      }
       requireValue(input.revision===row.$updatedAt,'Membership changed. Refresh first.',409);
       if(invite){
         await remove(table,row.$id,tx);
@@ -196,7 +224,7 @@ export async function tools(ctx) {
         requireValue(!active.rows.length,'Finish or reassign active work first.',409);
       }
       await audit(row.$id,tx,row.role+' to '+input.role);
-      await notification(row.userId,row.businessId,'Your access to '+access.business.name+' has changed.',tx);
+      await notification(leaving?access.business.ownerId:row.userId,row.businessId,leaving?'A team member left your business.':'Your access to '+access.business.name+' has changed.',tx);
       if(input.role==='remove')await remove(table,row.$id,tx);
       else await update(table,row.$id,{role:input.role},tx);
       return true;

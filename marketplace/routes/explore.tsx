@@ -12,6 +12,7 @@ const signIn = () => router.replace('/?signin=1');
 const exit = () => (router.canGoBack() ? router.back() : router.replace('/'));
 
 function GuestCatalog() {
+  const [tab, setTab] = useState<string>();
   const [business, setBusiness] = useState<Business>();
   const scroll = useRef<ScrollView>(null);
   const connection = useConnection();
@@ -33,11 +34,11 @@ function GuestCatalog() {
     <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.wrap}>
       <PlatformNotice />
       {connection === 'offline' && <Copy>Offline · showing previously loaded shops</Copy>}
-      <Discover guest hidden={!!business} open={setBusiness} account={signIn} back={exit} listBusiness={signIn} />
+      <Discover guest hidden={!!business} open={(shop,t)=>{setBusiness(shop);setTab(t);}} account={signIn} back={exit} listBusiness={signIn} />
       {business && (
         <BusinessDetail
           key={business.$id}
-          business={business}
+          business={business} initialTab={tab}
           back={() => setBusiness(undefined)}
           signIn={signIn}
           openRecord={signIn}

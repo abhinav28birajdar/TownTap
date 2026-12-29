@@ -31,6 +31,61 @@ export function id(value) {
   return value;
 }
 
+// Resolve the record from the authenticated grant. No client-supplied audience or file ACL.
+export async function photoAudience(get,kind,recordId,uid) {
+  id(recordId);
+  if(['logo','cover','gallery','services','products','document'].includes(kind)){
+    const shopId=['services','products'].includes(kind)?(await get(kind,recordId)).businessId:recordId;
+    const shop=await get('business_private',shopId);
+    requireValue(shop.ownerId===uid,'Only the owner can change shop photos.',403);
+    if(kind==='document')return {users:[uid],operator:true};
+    requireValue(shop.status==='approved','Shop approval required.',403);
+    return {published:true};
+  }
+  if(kind==='ticket'){
+    const ticket=await get('support_tickets',recordId);
+    requireValue(ticket.userId===uid&&ticket.status==='open','Open support ticket required.',403);
+    return {users:[uid],operator:true};
+  }
+  if(kind==='reference'||kind==='proof'){
+    const data=await get(kind==='proof'?'orders':'bookings',recordId);
+    const allowed=kind==='proof'?data.deliveryId===uid&&data.status==='out_for_delivery':
+      data.customerId===uid&&['pending','confirmed'].includes(data.status);
+    requireValue(allowed,'This assignment is unavailable.',403);
+    return {users:[data.customerId,data.ownerId]};
+  }
+  throw new RequestError(400,'Unsupported photo category.');
+}
+
+export function locationFields(latitude, longitude) {
+  if (latitude == null && longitude == null) return { latitude: null, longitude: null };
+  requireValue(Number.isFinite(latitude) && Number.isFinite(longitude) &&
+    Math.abs(latitude) <= 85.05112878 && Math.abs(longitude) <= 180, 'Choose a valid map pin.');
+  return { latitude, longitude };
+}
+
+export function storefrontFields(input) {
+  return {
+    ...locationFields(input.latitude, input.longitude),
+    area: text(input.area ?? '', 'Business address', 120, 0),
+    radius: input.radius == null ? null : integer(input.radius, 'Coverage in km', 1, 500),
+    pickupOnly: input.pickupOnly === true,
+  };
+}
+
+export function deliveryFields(input, business, shop) {
+  if (input.paymentMethod !== 'cash_on_delivery') return {};
+  const {latitude,longitude}=locationFields(input.deliveryLatitude,input.deliveryLongitude);
+  if (business.radius && Number.isFinite(shop.latitude) && Number.isFinite(shop.longitude)) {
+    requireValue(latitude != null, 'Pin your delivery address to check coverage.');
+    const rad = Math.PI/180;
+    const chord = Math.sin((shop.latitude-latitude)*rad/2)**2 +
+      Math.cos(latitude*rad)*Math.cos(shop.latitude*rad)*Math.sin((shop.longitude-longitude)*rad/2)**2;
+    requireValue(12742*Math.asin(Math.sqrt(Math.min(1,chord)))<=business.radius,'Outside delivery coverage. Choose pickup or another address.',409);
+  }
+  return {deliveryLatitude:latitude, deliveryLongitude:longitude};
+}
+
 export function orderLines(input) {
   let lines = [{ productId: input.productId, quantity: input.quantity }];
   if (input.items != null) {
@@ -119,7 +174,7 @@ export function canTransition(kind, current, next, actor, deliveryRequired = fal
 export function assignmentSummary(record, role) {
   if (role !== 'staff' && role !== 'delivery') return record;
   const fields = ['$id', '$createdAt', '$updatedAt', 'businessId', 'status', 'name', 'version',
-    'paymentMethod', 'quantity', 'priceMinor', 'totalMinor', 'startAt', 'cashReceivedAt'];
+    'paymentMethod', 'handoffRequired', 'quantity', 'priceMinor', 'totalMinor', 'startAt', 'cashReceivedAt'];
   if (role === 'staff') fields.push('staffId', 'durationMinutes', 'items', 'timeZone');
   return Object.fromEntries(fields.filter(key => Object.hasOwn(record, key)).map(key => [key, record[key]]));
 }

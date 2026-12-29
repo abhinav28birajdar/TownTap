@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import { Linking, Text, View } from 'react-native';
-import * as GPS from 'expo-location';
+import { coordinate, type Point } from './map-model';
+import { Place } from './place';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
 import { account, databaseId, tables, type Business, type MarketRecord, type Message, type RecordKind, type Row } from './backend';
 import { AuthenticatorType, Query } from './sdk';
 import { useRows } from './realtime';
 import { Choice, Line, Strip, usePalette } from './elements';
 import { Button, Card, Copy, Field, Rows, styles, Subtitle, Title, useAction } from './ui';
-import DeliveryMap from './delivery-map';
+import { catalogKey } from './backend';
 
 type Address = Row & { address: string; label: string; landmark?: string; latitude?: number; longitude?: number };
 const formatted = (row: Address) => [row.address,row.landmark].filter(Boolean).join(', ');
@@ -15,35 +17,32 @@ function AddressForm({ initial, close }: { initial?: Address; close: () => void 
   const [label,setLabel]=useState(initial?.label ?? 'Home');
   const [address,setAddress]=useState(initial?.address ?? '');
   const [landmark,setLandmark]=useState(initial?.landmark ?? '');
-  const [pin,setPin]=useState<number[] | null>(initial?.longitude != null && initial.latitude != null ? [initial.longitude,initial.latitude] : null);
+  const [pin,setPin]=useState<Point|undefined>(coordinate(initial?.longitude,initial?.latitude));
   const a=useAction();
   return <Card><Title>{initial ? 'Edit address' : 'New address'}</Title>
     <Field label="Label" value={label} onChangeText={setLabel} maxLength={48} />
     <Field label="Street and city" multiline value={address} maxLength={390} onChangeText={setAddress} />
     <Field label="Landmark" value={landmark} maxLength={90} onChangeText={setLandmark} />
-    <Button secondary label="Use my location" disabled={a.busy} onPress={() => void a.run(async () => {
-      if (!await GPS.hasServicesEnabledAsync()) throw new Error('Location services are off. Enable location in Settings or enter the address manually.');
-      if (!(await GPS.requestForegroundPermissionsAsync()).granted) throw new Error('Permission denied. You can still enter the address manually.');
-      const {coords}=await GPS.getCurrentPositionAsync({ accuracy: GPS.Accuracy.Balanced });
-      setPin([coords.longitude,coords.latitude]);
-    })} />
-    {pin && <><Copy>Tap the map to adjust the pin.</Copy><DeliveryMap longitude={pin[0]} latitude={pin[1]} select={setPin} />
-      <Button secondary label="Remove pin" onPress={()=>setPin(null)} /></>}
+    <Place value={pin} change={setPin}/>
     <Button label="Save address" disabled={a.busy || !label.trim() || address.trim().length<4} onPress={()=> void a.send('saveAddress',{
       ...(initial ? { addressId:initial.$id } : {}),label,address,landmark,...(pin ? {longitude:pin[0],latitude:pin[1]} : {}) }).then(row=>{if(row) close();})} />
     <Button secondary label="Cancel" onPress={close} />{a.feedback}</Card>;
 }
-export function Addresses({uid,choose}:{uid:string;choose?:(address:string)=>void}) {
+export function Addresses({uid,choose}:{uid:string;choose?:(address:string,pin?:Point)=>void}) {
+  const defaultKey=[catalogKey(),uid,'default-address'].join('|');
+  const preferred=useQuery({queryKey:['preferred-address',defaultKey],queryFn:()=>AsyncStorage.getItem(defaultKey)});
   const filter=Query.equal('userId',uid);
   const rows=useRows<Address>('addresses',[filter],true,filter);
   const [edit,setEdit]=useState<Address | 'new'>();
   const [remove,setRemove]=useState('');
   const a=useAction();
+  const data=rows.data&&{...rows.data,pages:[{...rows.data.pages[0],rows:rows.data.pages.flatMap(p=>p.rows).sort((a,b)=>Number(b.$id===preferred.data)-Number(a.$id===preferred.data))}]};
   if(edit) return <AddressForm initial={edit==='new'?undefined:edit} close={()=>setEdit(undefined)} />;
   return <><Subtitle>Saved addresses</Subtitle>
-    <Rows query={rows} empty="No saved addresses." render={row=><Card>
-      <Subtitle>{row.label}</Subtitle><Copy>{formatted(row)}</Copy>
-      {choose && <Button label="Use this address" onPress={()=>choose(formatted(row))} />}
+    <Rows query={{...rows,data}} empty="No saved addresses." render={row=><Card>
+      <Subtitle>{row.label}{preferred.data===row.$id?' · Default':''}</Subtitle><Copy>{formatted(row)}</Copy>
+      {preferred.data!==row.$id && <Button secondary label="Make default on this device" onPress={()=>void a.run(()=>AsyncStorage.setItem(defaultKey,row.$id))}/>}
+      {choose && <Button label="Use this address" onPress={()=>choose(formatted(row),coordinate(row.longitude,row.latitude))} />}
       <View style={styles.row}><Button secondary label="Edit" onPress={()=>setEdit(row)}/>
         <Button secondary disabled={a.busy} label={remove===row.$id?'Confirm removal':'Remove'} onPress={()=>{
           if(remove===row.$id) void a.send('removePrivate',{kind:'addresses',recordId:row.$id},'Address removed.');else setRemove(row.$id);
@@ -132,13 +131,14 @@ export function Inbox({uid,open}:{uid:string;open:Open}) {
     if(threads.has(m.threadId)||hidden.has(m.threadId)!==archived||!m.body.toLowerCase().includes(query.trim().toLowerCase()))return false;
     threads.add(m.threadId);return true;
   });
+  const unread=messages.data?.pages.flatMap(p=>p.rows).filter(m=>m.senderId!==uid&&!m.readAt)??[];
   return <><Title>Messages</Title>
     <Field label="Search loaded messages" value={query} onChangeText={set}/>
     <Strip>{['Inbox','Archived'].map((s,i)=><Choice key={s} label={s} selected={archived===Boolean(i)} choose={()=>toggle(Boolean(i))}/>)}</Strip>
     {archive.hasNextPage && <Button secondary label="Load older archive settings" onPress={()=>void archive.fetchNextPage()}/>}
     {(archive.error||messages.error)?<Button label="Retry inbox" onPress={()=>{void messages.refetch();void archive.refetch();}}/>:
       results?.length?results.map(m=><Card key={m.threadId}><Subtitle>{m.senderId===uid?'You':'Received'} · {new Date(m.$createdAt).toLocaleDateString()}</Subtitle>
-        <Copy>{m.body}</Copy><PurchaseLink recordId={m.threadId} uid={uid} open={open} label="Open conversation"/></Card>):
+        <Copy>{m.body}</Copy>{unread.some(row=>row.threadId===m.threadId)&&<Subtitle>{unread.filter(row=>row.threadId===m.threadId).length} unread in loaded messages</Subtitle>}<PurchaseLink recordId={m.threadId} uid={uid} open={open} label="Open conversation"/></Card>):
         <Copy>{messages.isPending?'Loading messages…':'No conversations here. Use a booking or an order to start a conversation.'}</Copy>}
     {messages.hasNextPage && <Button secondary label="Load more" disabled={messages.isFetchingNextPage} onPress={()=>void messages.fetchNextPage()}/>}</>;
 }

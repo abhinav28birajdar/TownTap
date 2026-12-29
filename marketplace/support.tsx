@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Photos } from './media';
 import type { Row } from './backend';
 import { useRow, useRows } from './realtime';
 import { Query } from './sdk';
@@ -25,6 +26,7 @@ function TicketDetail({ ticket, reviewing, openOnMount = false }: { ticket: Tick
     <Subtitle>{ticket.subject}</Subtitle>
     <Copy>{ticket.status} · {new Date(ticket.$createdAt).toLocaleDateString()}</Copy>
     <Copy>{ticket.detail}</Copy>
+    {!reviewing&&<Photos label="Attach screenshots or evidence" kind="ticket" recordId={ticket.$id} change={ticket.status==='open'}/>}
     <Button secondary label={show?'Hide replies':'Ticket conversation'} onPress={()=>toggle(!show)}/>
     {show && <Replies ticket={ticket}/>}
     {ticket.response && <><Subtitle>Support response</Subtitle><Copy>{ticket.response}</Copy></>}
@@ -72,7 +74,7 @@ export function Support({ uid, admin, selectedTicketId, onSelectedTicketFailure 
     {admin && <Button secondary label={queue ? 'View my tickets' : 'Review open tickets'} onPress={() => setReviewing(!queue)} />}
     {!queue && <Card>
       <Subtitle>Contact TownTap</Subtitle>
-      {['Booking dispute','Return request','Suggest a category','Feedback'].map(s=><Button key={s} secondary={subject!==s} label={s} onPress={()=>setSubject(s)}/>)}
+      {['Booking dispute','Return request','Report a bug','Delivery issue','Suggest a category','Feedback'].map(s=><Button key={s} secondary={subject!==s} label={s} onPress={()=>setSubject(s)}/>)}
       <Field label="Subject" value={subject} onChangeText={setSubject} maxLength={100} />
       <Field label="What happened?" value={detail} onChangeText={setDetail} maxLength={1500} multiline />
       <Button label="Submit ticket" disabled={action.busy || !subject.trim() || !detail.trim()} onPress={() => void submit()} />

@@ -1,11 +1,12 @@
 import {Client, TablesDB, Storage, ID, Permission, Role, Query} from 'node-appwrite';
 import {InputFile} from 'node-appwrite/file';
 import {getAvatar,updateAvatar,decodeAvatarImage} from './avatar.mjs';
-import {stableId,requireValue,RequestError,conversationPeer} from './domain.mjs';
+import {photoAudience,stableId,requireValue,RequestError,conversationPeer} from './domain.mjs';
 
 export function checkTransfer(grant, now=Date.now()) {
-  requireValue(['avatar-write','avatar-read','chat-write','chat-read'].includes(grant?.purpose)
+  requireValue(['avatar-write','avatar-read','chat-write','chat-read','record-write'].includes(grant?.purpose)
     && Date.parse(grant.expiresAt)>now && grant.userId,'Photo request expired.',403);
+  if(grant.purpose==='record-write')requireValue(grant.recordId&&grant.kind,'Missing photo destination.',403);
   if(grant.purpose.startsWith('chat-'))requireValue(['bookings','orders'].includes(grant.kind)&&grant.recordId,'Invalid conversation.',403);
 }
 
@@ -62,6 +63,30 @@ export default async function media({req,res,error}){
       return json(await updateAvatar({...options,fileId:ID.unique(),imageBytes:input(),inputFile:(bytes,name)=>InputFile.fromBuffer(bytes,name)}));
     }
     const get=(tableId,rowId)=>db.getRow({databaseId,tableId,rowId});
+    if(purpose==='record-write'){
+      const data=await decodeAvatarImage(input(),undefined,kind==='logo');
+      const audience=await photoAudience(get,kind,recordId,userId);
+      const permissions=audience.published?[Permission.read(Role.any())]:[
+        ...new Set(audience.users.map(user=>Permission.read(Role.user(user)))),
+        ...(audience.operator?[Permission.read(Role.label('towntapadmin'))]:[])
+      ];
+      // A deterministic slot also bounds concurrent uploads. Never overwrite another file.
+      const capacity=['logo','cover','proof'].includes(kind)?1:6;
+      const slots=Array.from({length:capacity},(_,i)=>stableId('record-photo',kind,recordId,i));
+      const existing=await db.listRows({databaseId,tableId:'record_photos',total:false,queries:[Query.equal('$id',slots)]});
+      const fileId=slots.find(key=>!existing.rows.some(row=>row.$id===key));
+      requireValue(fileId,'Remove a photo before adding another.',409);
+      try{
+        await storage.createFile({bucketId,fileId,file:InputFile.fromBuffer(data,'photo.webp'),permissions});
+      }catch(cause){if(cause.code===409)throw new RequestError(409,'This photo slot is occupied. Refresh first.');throw cause;}
+      try{
+        await db.createRow({databaseId,tableId:'record_photos',rowId:fileId,data:{kind,recordId},permissions});
+      }catch(cause){
+        await storage.deleteFile({bucketId,fileId});
+        throw cause;
+      }
+      return json({photoId:fileId});
+    }
     const peer=conversationPeer(await get(kind,recordId),userId);
     const blocks=await db.listRows({databaseId,tableId:'account_blocks',total:false,queries:[Query.equal('$id',[stableId(userId,peer),stableId(peer,userId)]),Query.limit(1)]});
     requireValue(!blocks.rows.length,'This conversation is unavailable.',403);

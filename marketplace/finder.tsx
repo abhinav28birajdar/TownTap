@@ -23,7 +23,7 @@ import { categoryIcon, CategoryTile, StoreCard, useMinute } from './storefront';
 import { HighStreet } from './town-header';
 import ExploreMap from './explore-map';
 import { Strip, Choice, Round, usePalette, type SymbolName } from './elements';
-import { Button, Card, Copy, Field, Rows, styles, Subtitle, useAction } from './ui';
+import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, useAction } from './ui';
 import { Coupons } from './commerce';
 
 export function useSavedList(name: string, uid: string, limit = 15) {
@@ -76,7 +76,8 @@ export function Interests({ uid }: { uid: string }) {
 }
 
 type Props = {
-  open: (b: Business) => void;
+  open: (b: Business,tab?:string) => void;
+  explore?:boolean;
   listBusiness: () => void;
   guest?: boolean;
   uid?: string;
@@ -123,12 +124,13 @@ function useListingDetails(pages: { rows: Business[] }[]) {
           read<Offering>('products', ['name', 'priceMinor', 'stock']),
           read<Review>('reviews', ['rating']),
         ]);
-        return summarize(ids, [...services, ...products], reviews);
+        return {summaries:summarize(ids, [...services, ...products], reviews),services,products};
       },
     })),
   });
   return {
-    data: new Map(results.flatMap((result) => result.data ?? [])),
+    data: new Map(results.flatMap((result) => result.data?.summaries ?? [])),
+    Services:results.flatMap(r=>r.data?.services??[]),Products:results.flatMap(r=>r.data?.products??[]),
     pending: results.some((result) => result.isPending),
     errors: results.filter((result) => result.isError),
   };
@@ -145,6 +147,7 @@ const views: [string, SymbolName][] = [
 export function Discover({
   open,
   listBusiness,
+  explore=false,
   guest = false,
   uid = 'guest',
   initialArea = '',
@@ -168,7 +171,8 @@ export function Discover({
   const [category, pick] = useState('');
   const [full, expand] = useState(false);
   const [details, show] = useState(false);
-  const [view, select] = useState('List');
+  const [view, select] = useState(explore?'Map':'List');
+  const [kind, browse] = useState<'Shops'|'Products'|'Services'>('Shops');
   const defaultSort = guest ? 'Newest' : 'Recommended';
   const [sort, order] = useState(defaultSort);
   const [max, setMax] = useState('');
@@ -242,10 +246,17 @@ export function Discover({
               : 0,
   );
   const data = providers.data && { ...providers.data, pages: [{ ...providers.data.pages[0], rows: matched }] };
-  const go = (b: Business) => {
+  const visible = new Map(matched.map(shop=>[shop.$id,shop]));
+  const nearby=kind==='Shops'?[]:info[kind].filter(item=>visible.has(item.businessId)&&(!search||matchesSearch(search,[item.name,visible.get(item.businessId)?.name]))&&(!max||item.priceMinor<=Number(max)*100));
+  if(sort==='Price')nearby.sort((a,b)=>a.priceMinor-b.priceMinor);
+  else {
+    const index=new Map(matched.map((b,i)=>[b.$id,i]));
+    nearby.sort((a,b)=>index.get(a.businessId)!-index.get(b.businessId)!);
+  }
+  const go = (b: Business,tab?:string) => {
     recent.remember(b.$id);
     searches.remember(query.trim());
-    open(b);
+    open(b,tab);
   };
   const selectCategory = (id: string) => {
     pick(id);
@@ -276,6 +287,7 @@ export function Discover({
     selectCategory('');
     select('List');
     setRadius(10);
+    browse('Shops');
   };
   const filtered = !!(
     category ||
@@ -289,8 +301,8 @@ export function Discover({
     sort !== defaultSort
   );
   const first = name?.trim().split(/\s+/)[0];
-  const rose = dark ? '#462D39' : '#FCEAEC';
-  const red = dark ? '#FFA9AC' : '#B32D44';
+  const rose = dark ? '#293966' : '#EBEEFF';
+  const red = p.accent;
   if (hidden) return null;
   return (
     <>
@@ -380,17 +392,16 @@ export function Discover({
           )}
         </Pressable>
       </View>
-      <View style={{ backgroundColor: rose, padding: 15, gap: 7, borderRadius: 24 }}>
-        <Text
-          accessibilityRole="header"
-          numberOfLines={2}
-          style={{ fontSize: 28, letterSpacing: -0.9, color: p.ink, fontWeight: '700' }}
-        >
-          <Text style={{ color: red }}>{t('Hello!')}</Text>
-          {first ? ' ' + first : ' ' + t('Neighbour')} 👋
+      <LinearGradient colors={dark?['#212F68','#354CB2']:['#28377D','#475EDE']} start={{x:0,y:0}} end={{x:1,y:1}}
+        style={{padding:18,gap:7,borderRadius:27,overflow:'hidden'}}>
+        <View pointerEvents="none" style={{position:'absolute',width:'47%',right:0,top:-6}}>
+          <HighStreet/>
+        </View>
+        <Text style={{color:'#D3E0FF',letterSpacing:1.15,fontWeight:'700',fontSize:11}}>
+          {new Date(now).toLocaleDateString(language+'-IN',{month:'short',day:'numeric',weekday:'short'}).toUpperCase()}
         </Text>
-        <Text style={{ fontSize: 14, color: p.note }}>
-          {new Date(now).toLocaleDateString(language + '-IN', { weekday: 'long', month: 'short', day: 'numeric' })}
+        <Text accessibilityRole="header" style={{fontSize:26,fontWeight:'800',color:'white',letterSpacing:-.75,maxWidth:'51%'}}>
+          {explore?t('Explore'):t('Hello!')}{'\n'}<Text style={{color:'#FFE198'}}>{explore?t('Nearby'):first||t('Neighbour')}</Text>
         </Text>
         <View
           style={{
@@ -440,7 +451,7 @@ export function Discover({
             <Ionicons name="options-outline" color={filtered || details ? p.accent : p.ink} size={21} />
           </Pressable>
         </View>
-      </View>
+      </LinearGradient>
       {search && suggestions.length > 0 ? (
         <Strip>
           {suggestions.map((s) => (
@@ -602,7 +613,7 @@ export function Discover({
           ))}
         </Strip>
       )}
-      <View
+      {(guest||explore||details||view!=='List')&&<View
         accessibilityRole="tablist"
         style={{ flexDirection: 'row', borderBottomWidth: 1, borderColor: p.line }}
       >
@@ -615,7 +626,7 @@ export function Discover({
               accessibilityRole="tab"
               accessibilityState={{ selected }}
               accessibilityLabel={t(type)}
-              onPress={() => select(type)}
+              onPress={() => {select(type);browse('Shops');}}
               style={{
                 flex: 1,
                 minHeight: 55,
@@ -634,15 +645,21 @@ export function Discover({
             </Pressable>
           );
         })}
-      </View>
+      </View>}
       {view === 'Offers' ? (
         <Coupons />
       ) : (
         <>
+          {view==='List'&&<View style={{flexDirection:'row',backgroundColor:p.paper,borderRadius:18,padding:4,gap:4}}>
+            {(['Shops','Products','Services'] as const).map(value=><Pressable key={value} accessibilityRole="tab" accessibilityState={{selected:kind===value}} onPress={()=>browse(value)}
+              style={{flex:1,paddingVertical:12,borderRadius:15,backgroundColor:kind===value?p.tint:p.paper,alignItems:'center'}}>
+              <Text style={{fontWeight:'700',fontSize:14,color:kind===value?p.accent:p.note}}>{t(value)}</Text>
+            </Pressable>)}
+          </View>}
           <View style={styles.row}>
             <View style={{ flex: 1 }}>
               <Subtitle>
-                {view === 'History'
+                {kind!=='Shops'?kind:view === 'History'
                   ? 'Recently viewed'
                   : view === 'Compare'
                     ? 'Compare businesses'
@@ -663,7 +680,7 @@ export function Discover({
               </Pressable>
             )}
           </View>
-          <Strip>
+          {(guest||explore||details)&&<Strip>
             <Choice label="Open now" icon="time-outline" selected={openNow} choose={() => setOpenNow(!openNow)} />
             <Choice label="4.0+" icon="star" selected={rated} choose={() => setRated(!rated)} />
             <Choice
@@ -672,7 +689,7 @@ export function Discover({
               selected={sort === 'Rating'}
               choose={() => order(sort === 'Rating' ? defaultSort : 'Rating')}
             />
-          </Strip>
+          </Strip>}
           {view === 'Map' && <ExploreMap rows={matched} open={go} />}
           {view === 'Compare' && (
             <Copy>Select up to three businesses in the list to compare their current listings.</Copy>
@@ -687,7 +704,17 @@ export function Discover({
           {providers.hasNextPage && (
             <Copy>Filters and sorting apply to loaded shops. Load more to include the next page.</Copy>
           )}
-          {providers.isSuccess && !all.length && !filtered && view === 'List' ? (
+          {kind!=='Shops' && view==='List'?<>
+            {nearby.map(item=><Pressable key={item.$id} accessibilityRole="button" onPress={()=>go(visible.get(item.businessId)!,kind)}>
+              <Card><View style={styles.row}>
+                <Ionicons name={kind==='Products'?'bag-handle-outline':'calendar-outline'} color={p.accent} size={25}/>
+                <View style={{flex:1,gap:4}}><Subtitle>{item.name}</Subtitle><Copy>{visible.get(item.businessId)?.name}</Copy></View>
+                <Text style={{color:p.accent,fontWeight:'800'}}>{price(item.priceMinor)}</Text>
+              </View>{item.stock!=null&&<Copy>{item.stock>0?item.stock+' in stock':'Out of stock'}</Copy>}</Card>
+            </Pressable>)}
+            {!nearby.length&&<Copy>{info.pending?'Loading listings…':'No matching listings on these pages.'}</Copy>}
+            {providers.hasNextPage&&<Button secondary label="Load more" onPress={()=>void providers.fetchNextPage()}/>}
+          </>:providers.isSuccess && !all.length && !filtered && view === 'List' ? (
             <LinearGradient
               colors={['#1D438B', '#3266BE']}
               style={{ paddingTop: 20, borderRadius: 24, overflow: 'hidden' }}

@@ -1,6 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ScrollView, View } from 'react-native';
+import type { Path } from '../account-path';
+import { Choice } from '../elements';
 import { Launch, Welcome } from '../welcome';
 import { router, useLocalSearchParams } from 'expo-router';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -17,8 +19,13 @@ import { Button, Card, Copy, Field, useCanvas, styles, Title, useAction } from '
 type User = Models.User<Models.Preferences>;
 type AuthMode = 'sign-in' | 'register' | 'recovery' | 'otp';
 
-function Authentication({ refresh }: { refresh: () => Promise<void> }) {
-  const [mode, setMode] = useState<AuthMode>('otp');
+function Authentication({ refresh, initialPath }: { refresh: () => Promise<void>; initialPath?: Path }) {
+  const [mode, setMode] = useState<AuthMode>(initialPath ? 'register' : 'sign-in');
+  const [path, choosePath] = useState<Path>(initialPath ?? 'Customer');
+  const [confirm, setConfirm] = useState('');
+  const [registerWithCode, setRegisterWithCode] = useState(!callbackUrl);
+  const creating = mode==='register';
+  const codeLogin = mode==='otp' || (creating && registerWithCode);
   const [email, setEmail] = useState('');
   const [name, setName] = useState('');
   const [password, setPassword] = useState('');
@@ -49,7 +56,7 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
       }
       return;
     }
-    if (mode === 'otp') {
+    if (codeLogin) {
       if (!otpId) {
         const token = await account.createEmailToken({ userId: ID.unique(), email: address });
         setClock(Date.now());
@@ -59,35 +66,66 @@ function Authentication({ refresh }: { refresh: () => Promise<void> }) {
       }
       await account.createSession({ userId: otpId, secret: code.trim() });
     } else {
-      if (mode === 'register') await account.create({ userId: ID.unique(), email: address, password, name: name.trim() });
+      if (creating) {
+        await account.create({ userId: ID.unique(), email: address, password, name: name.trim() });
+        setMode('sign-in');
+      }
       await account.createEmailPasswordSession({ email: address, password });
     }
-    await refresh();
+    if (creating) {
+      try {
+        const active = await account.get();
+        if (active.email.toLowerCase() !== address) throw new Error('Account changed. Sign in again.');
+        // Preferences are navigation hints, never permission grants.
+        await account.updatePrefs({ prefs: { ...active.prefs, townTapStart: path } });
+        if (!active.name && name.trim()) await account.updateName({name:name.trim()});
+      } finally {
+        await refresh();
+      }
+    } else await refresh();
   }, mode === 'recovery' ? 'If the account exists, a recovery link has been requested.' : '');
   const labels = { 'sign-in': 'Sign in', register: 'Create account', recovery: 'Send recovery link', otp: otpId ? 'Verify code' : 'Send email code' };
   return <Card>
-    <Title>{mode === 'otp' ? (otpId ? 'Check your inbox' : 'Welcome to TownTap') : labels[mode]}</Title>
-    {mode === 'otp' && <Copy>{otpId ? `Enter the code sent to ${email.trim()}.` : 'Sign in or create an account with your email.'}</Copy>}
-    {mode === 'register' && <Field label="Name" value={name} onChangeText={setName} autoComplete="name" />}
-    {!otpId && <Field label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
-    {(mode === 'sign-in' || mode === 'register') && <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={mode === 'register' ? 'new-password' : 'current-password'} />}
-    {mode === 'otp' && otpId && <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />}
+    <Title>{otpId?'Check your inbox':creating?path+' account':mode==='otp'?'Sign in by email':mode==='recovery'?'Forgot password?':'Welcome back'}</Title>
+    {creating && !otpId && <>
+      <View style={styles.row}>{(['Customer','Business'] as const).map(item=>
+        <Choice key={item} label={item} icon={item==='Business'?'storefront-outline':'bag-handle-outline'} selected={path===item} choose={()=>choosePath(item)}/>)}</View>
+      <Copy>{path==='Business'?'Create an account, then submit your shop for approval. Staff and delivery partners can accept invitations here.':'Save favourite shops, order products and book local services.'}</Copy>
+      <Field label="Name" value={name} onChangeText={setName} maxLength={128} autoComplete="name" />
+    </>}
+    {otpId ? <><Copy>Enter the code sent to {email.trim()}.</Copy>
+      <Field label="Email code" value={code} onChangeText={setCode} keyboardType="number-pad" autoComplete="one-time-code" />
+    </> : <Field label="Email address" placeholder="you@example.com" value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoComplete="email" />}
+    {!codeLogin && mode!=='recovery' && <>
+      <Field label="Password" value={password} onChangeText={setPassword} secureTextEntry autoComplete={creating ? 'new-password' : 'current-password'} />
+      {creating && <><Field label="Confirm password" value={confirm} onChangeText={setConfirm} secureTextEntry autoComplete="new-password" />
+        {!!confirm&&confirm!==password&&<Copy>Passwords do not match.</Copy>}</>}
+    </>}
+    {codeLogin && !otpId && <Copy>We’ll send a one-time code. If you already have an account, the code signs you in.</Copy>}
     {action.feedback}
-    <Button label={action.busy ? 'Please wait…' : labels[mode]} disabled={action.busy || (mode === 'otp' && !otpId && retryAt > clock) || !email.trim() || Boolean(otpId && !code.trim())} onPress={submit} />
-    {mode === 'otp' && !otpId && retryAt > clock && <Copy>Resend available in {Math.ceil((retryAt - clock) / 1000)} s</Copy>}
+    <Button label={action.busy ? 'Please wait…' : codeLogin?labels.otp:labels[mode]} disabled={action.busy || !email.trim() || (creating&&!name.trim()) || (codeLogin ? otpId ? !code.trim() : retryAt>clock : mode!=='recovery'&&(!password || (creating&&(password.length<8||confirm!==password))))} onPress={submit} />
+    {codeLogin && retryAt > clock && <Copy>Resend available in {Math.ceil((retryAt - clock) / 1000)} s</Copy>}
     {otpId && <Button secondary label="Change email or request a new code" disabled={action.busy} onPress={() => { setOtpId(''); setCode(''); }} />}
+    {creating && !otpId && <Button secondary disabled={action.busy} label={registerWithCode?'Use a password':'Use email code'} onPress={()=>setRegisterWithCode(!registerWithCode)}/>}
     <View style={styles.row}>
-      {(['sign-in', 'register', 'otp', 'recovery'] as const).filter(item => item !== mode && (callbackUrl || item === 'otp' || item === 'sign-in')).map(item =>
-        <Button key={item} secondary disabled={action.busy} label={item === 'recovery' ? 'Forgot password' : item === 'otp' ? 'Use email code' : item === 'sign-in' ? 'Use a password' : labels[item]} onPress={() => { setMode(item); setOtpId(''); setCode(''); setPassword(''); }} />)}
+      {(['sign-in','register','otp','recovery'] as const).filter(item=>item!==mode && !(creating&&item==='otp') && (item!=='recovery'||(callbackUrl&&!creating))).map(item=>
+        <Button key={item} secondary disabled={action.busy} label={item==='recovery'?'Forgot password':item==='otp'?'Use email code':labels[item]} onPress={()=>{setMode(item);setOtpId('');setCode('');setPassword('');setConfirm('');}}/>)}
     </View>
   </Card>;
 }
 
-function Verification({ refresh, logout }: { refresh: () => Promise<void>; logout: () => Promise<void> }) {
+function Verification({ refresh, logout,uid }: { uid:string; refresh: () => Promise<void>; logout: () => Promise<void> }) {
   const action = useAction();
+  const [code,enter]=useState('');
+  const [sent,mark]=useState(false);
   return <Card>
     <Title>Verify your email</Title>
-    <Copy>{callbackUrl ? 'Open your email verification link, then refresh your account.' : 'Sign out and use an email code to verify this address.'}</Copy>
+    {sent&&<><Field label="Verification code" autoComplete="one-time-code" keyboardType="number-pad" maxLength={6} value={code} onChangeText={enter}/>
+      <Button label="Verify code" disabled={code.length!==6||action.busy} onPress={()=>void action.run(async()=>{
+        await account.updateEmailVerificationOTP({userId:uid,secret:code.trim()});await refresh();
+      })}/></>}
+    <Button label={sent?'Resend code':'Send verification code'} secondary={sent} disabled={action.busy} onPress={()=>void action.run(async()=>{await account.createEmailVerificationOTP({});enter('');mark(true);})}/>
+    <Copy>{callbackUrl ? 'Open your email verification link, then refresh your account.' : 'If the verification code is unavailable, sign out and sign in by email code.'}</Copy>
     {callbackUrl && <Button label="Send verification email" disabled={action.busy} onPress={() => void action.run(async () => {
       if (!callbackUrl) throw new Error('Set the TownTap account callback URL to enable email verification.');
       const url = new URL(callbackUrl);
@@ -114,16 +152,16 @@ function SecondFactor({ refresh, cancel }: { refresh: () => Promise<void>; cance
     <Title>Verify your identity</Title>
     <Copy>Use a second factor already enrolled on this account.</Copy>
     {!challenge ? <>
-      {([AuthenticationFactor.Totp, AuthenticationFactor.Email] as const).map(factor =>
-        <Button key={factor} label={factor === AuthenticationFactor.Totp ? 'Authenticator app' : 'Send email code'}
+      {([AuthenticationFactor.Totp, AuthenticationFactor.Email, AuthenticationFactor.Recoverycode] as const).map(factor =>
+        <Button key={factor} label={factor === AuthenticationFactor.Totp ? 'Authenticator app' : factor===AuthenticationFactor.Recoverycode?'Recovery code':'Send email code'}
           disabled={action.busy} onPress={() => void action.run(async () => {
             const options = await account.listMFAFactors();
-            if (!options[factor]) throw new Error('This factor is unavailable. Choose another option.');
+            if (!(factor===AuthenticationFactor.Recoverycode?options.recoveryCode:options[factor])) throw new Error('This factor is unavailable. Choose another option.');
             const challenge = await account.createMFAChallenge({ factor });
             setChallenge(challenge.$id);
           })} />)}
     </> : <>
-      <Field label="Verification code" value={otp} onChangeText={setOtp} autoComplete="one-time-code" keyboardType="number-pad" maxLength={10} />
+      <Field label="Verification code" value={otp} onChangeText={setOtp} autoComplete="one-time-code" autoCapitalize="none" maxLength={128} />
       <Button label="Verify code" disabled={action.busy || !otp.trim()} onPress={() => void action.run(async () => {
         await account.updateMFAChallenge({ challengeId: challenge, otp: otp.trim() });
         setOtp('');
@@ -215,8 +253,8 @@ export default function Home() {
         : ended ? <Card><Title>{ended === 'expired' ? 'Session expired' : 'Account suspended'}</Title>
           <Copy>{ended === 'expired' ? 'Sign in again to open your private records.' : 'Access to this account is restricted. Contact the operator to request a review.'}</Copy>
           <Button label="Return to sign in" onPress={() => { setEnded(undefined); router.setParams({ signin: '1' }); }} /></Card>
-        : user ? <Verification refresh={refresh} logout={logout} />
-        : <Welcome initialLogin={signin === '1'} auth={<Authentication refresh={refresh} />} guest={() => router.push('/explore')} />}
+        : user ? <Verification uid={user.$id} refresh={refresh} logout={logout} />
+        : <Welcome initialLogin={signin === '1'} auth={path=><Authentication initialPath={path} refresh={refresh} />} guest={() => router.push('/explore')} />}
     </ScrollView>
   </SafeAreaView>;
 }
