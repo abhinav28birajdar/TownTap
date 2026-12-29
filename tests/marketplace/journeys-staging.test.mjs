@@ -107,9 +107,13 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const productId = env.TOWNTAP_TEST_PRODUCT_ID;
   const product = await actor('customer').get('products', productId);
   assert.ok(product.active && product.stock === 1 && product.priceMinor > 0, 'Use a dedicated final-unit listing.');
+  const shop = await actor('customer').get('businesses', product.businessId);
+  assert.ok(Number.isFinite(shop.latitude) && Number.isFinite(shop.longitude),
+    'Pin the dedicated staging storefront before testing delivery coverage.');
   const bids = ['customer', 'other'].map(role => ({ role, args: { requestId: randomUUID(), productId,
     quantity: 1, expectedTotal: product.priceMinor, paymentMethod: 'cash_on_delivery',
-    deliveryAddress: 'Isolated staging handoff' } }));
+    deliveryAddress: 'Isolated staging handoff', verifyHandoff: true,
+    deliveryLatitude: shop.latitude, deliveryLongitude: shop.longitude } }));
   const outcomes = await Promise.all(bids.map(bid => actor(bid.role).invoke('order', bid.args, [200,409])));
   assert.deepEqual(outcomes.map(outcome => outcome.status).sort(), [200,409]);
   const i = outcomes.findIndex(outcome => outcome.status === 200);
@@ -124,11 +128,27 @@ test('staging last unit, delivery assignment, cash receipt, verified review and 
   const transition = status => sellerClient.invoke('changeStatus', { ...ref, status, deliveryId: courier.$id });
   await observe(role, 'orders', order.$id, 'confirmed', () => transition('confirmed'));
   for (const status of ['preparing', 'ready', 'out_for_delivery']) await transition(status);
+  const driver = actor('driver');
+  const outsider = actor(bids[1 - i].role);
+  const denied = error => [401, 403, 404].includes(error.code);
+  const { code } = await buyer.get('handoff_codes', order.$id);
+  assert.ok(typeof code === 'string' && /^[1-9]\d{5}$/.test(code), 'Buyer handoff code missing.');
+  for (const peer of [sellerClient, driver, outsider]) {
+    await assert.rejects(peer.get('handoff_codes', order.$id), denied);
+  }
+  const { row: message } = await driver.invoke('deliveryMessage', {
+    recordId: order.$id, deliveryId: courier.$id, body: 'Isolated delivery verification',
+  });
+  assert.equal((await buyer.get('delivery_messages', message.$id)).senderId, courier.$id);
+  await assert.rejects(outsider.get('delivery_messages', message.$id), denied);
+  await driver.invoke('changeStatus', { ...ref, status: 'completed', code: '000000' }, [403]);
   await observe(role, 'orders', order.$id, 'completed', async () => {
-    const { row } = await actor('driver').invoke('changeStatus', { ...ref, status: 'completed' });
+    const { row } = await driver.invoke('changeStatus', { ...ref, status: 'completed', code });
     assert.equal(row.status, 'completed');
     for (const key of ['customerId', 'deliveryAddress', 'instructions', '$permissions']) assert.ok(!(key in row));
   });
+  await assert.rejects(buyer.get('handoff_codes', order.$id), denied);
+  await driver.invoke('deliveryContact', { recordId: order.$id }, [403]);
   assert.ok(!(await buyer.get('orders', order.$id)).cashReceivedAt);
   await assert.rejects(actor('driver').get('orders', order.$id), error => [401,403,404].includes(error.code));
   const receipt = (await sellerClient.invoke('acknowledgeCash', ref)).row;

@@ -3,7 +3,7 @@ import { notificationCategory, pushEnabled, pushQueueDestination } from './push.
 import { assertHold, budget, changes, closeHold, expireHolds, holdLife, interval, occupied, policy, timeZone, weeklyHours } from './reservations.mjs';
 import { createHash, randomInt, randomBytes } from 'node:crypto';
 import { Account, Client, ID, Permission, Query, Role, Storage, TablesDB, Users } from 'node-appwrite';
-import { photoAudience, storefrontFields, deliveryFields, assignmentSummary, canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, slotId, stableId, text } from './domain.mjs';
+import { photoAudience, storefrontFields, locationFields, deliveryFields, assignmentSummary, canAcknowledgeCash, canReadMessage, canTransition, conversationPeer, id, integer, orderLines, refundAmount, refundDecision, RequestError, requireValue, slotId, stableId, text } from './domain.mjs';
 import { removeAvatar } from './avatar.mjs';
 
 export default async function marketplace({ req, res, error }) {
@@ -245,14 +245,11 @@ export default async function marketplace({ req, res, error }) {
           const access = await businessAccess(input.businessId, tx);
           manage(access);
           const details = { name: text(input.name, 'business name', 120), description: text(input.description, 'description', 1200) };
-          await update('business_private', access.business.$id, details, tx);
-          const position = {};
           if (input.latitude !== undefined || input.longitude !== undefined) {
-            requireValue(Number.isFinite(input.latitude) && Math.abs(input.latitude) <= 90 &&
-              Number.isFinite(input.longitude) && Math.abs(input.longitude) <= 180, 'Invalid business coordinates.');
-            Object.assign(position, { latitude: input.latitude, longitude: input.longitude });
-          } else if (input.removeLocation === true) Object.assign(position, { latitude: null, longitude: null });
-          return update('businesses', access.business.$id, { ...details, ...position }, tx);
+            Object.assign(details, locationFields(input.latitude, input.longitude));
+          } else if (input.removeLocation === true) Object.assign(details, { latitude: null, longitude: null });
+          await update('business_private', access.business.$id, details, tx);
+          return update('businesses', access.business.$id, details, tx);
         });
         break;
       }
@@ -898,7 +895,8 @@ export default async function marketplace({ req, res, error }) {
       case 'deliveryRoute': {
         const row = await get('orders', id(input.recordId));
         requireValue(row.status === 'out_for_delivery' && [row.ownerId,row.customerId,row.deliveryId].includes(uid), 'Active delivery required.',403);
-        const current = await get('live_locations', row.$id);
+        const current = await optional('live_locations', row.$id);
+        requireValue(current, 'Waiting for a current courier position.', 409);
         const origin = process.env.TOWNTAP_ROUTING_ORIGIN;
         requireValue(/^https:\/\/[a-z0-9.-]+$/.test(origin ?? ''), 'Routing is unavailable.',503);
         requireValue(Date.now()-Date.parse(current.recordedAt)<90000 &&
@@ -909,7 +907,11 @@ export default async function marketplace({ req, res, error }) {
         const response = await fetch(origin+'/route/v1/driving/'+points+'?overview=simplified&geometries=geojson',{redirect:'error',signal:AbortSignal.timeout(6000)});
         requireValue(response.ok,'No route available.',503);
         const route=(await response.json()).routes?.[0];
-        requireValue(Number.isFinite(route?.distance) && Number.isFinite(route?.duration) && Array.isArray(route.geometry?.coordinates) && route.geometry.coordinates.length<=1800,'No route available.',503);
+        const path = route?.geometry?.coordinates;
+        requireValue(Number.isFinite(route?.distance) && route.distance >= 0 && Number.isFinite(route?.duration) && route.duration >= 0 &&
+          Array.isArray(path) && path.length >= 2 && path.length <= 1800 && path.every(point =>
+            Array.isArray(point) && point.length === 2 && point.every(Number.isFinite) &&
+            Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 85.05112878), 'No route available.', 503);
         result={points:route.geometry.coordinates, distance:route.distance, seconds:route.duration, recordedAt:current.recordedAt};
         break;
       }

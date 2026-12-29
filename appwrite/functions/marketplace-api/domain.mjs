@@ -76,7 +76,9 @@ export function storefrontFields(input) {
 export function deliveryFields(input, business, shop) {
   if (input.paymentMethod !== 'cash_on_delivery') return {};
   const {latitude,longitude}=locationFields(input.deliveryLatitude,input.deliveryLongitude);
-  if (business.radius && Number.isFinite(shop.latitude) && Number.isFinite(shop.longitude)) {
+  if (business.radius) {
+    requireValue(Number.isFinite(shop?.latitude) && Number.isFinite(shop?.longitude),
+      'This shop needs a map pin to verify delivery coverage. Choose pickup.', 409);
     requireValue(latitude != null, 'Pin your delivery address to check coverage.');
     const rad = Math.PI/180;
     const chord = Math.sin((shop.latitude-latitude)*rad/2)**2 +
