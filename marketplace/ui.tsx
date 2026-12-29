@@ -6,7 +6,7 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View, type T
 import { execute, type Row } from './backend';
 import { useConnection } from './realtime';
 
-export const colors = { primary: '#265DC5', pressed: '#1447AA', light: '#76A3F1', accent: '#18A78D', blue: '#275CB5', navy: '#162845', ink: '#121B30', gray: '#53617A', background: '#F0F2FF', border: '#DFE6F6', white: '#FFFFFF', danger: '#A62032', success: '#178363', warning: '#B7620C', error: '#B52236', info: '#3B82F6' };
+export const colors = { primary: '#265DC5', pressed: '#1447AA', light: '#76A3F1', accent: '#18A78D', blue: '#275CB5', navy: '#162845', ink: '#121B30', gray: '#53617A', background: '#FAFBFE', border: '#DFE6F6', white: '#FFFFFF', danger: '#A62032', success: '#178363', warning: '#B7620C', error: '#B52236', info: '#3B82F6' };
 const night = { backgroundColor: '#161A23' };
 const darkText = { color: '#F9FAFF' };
 const darkCard = { backgroundColor: '#282D38', borderColor: '#404B60' };
@@ -124,7 +124,7 @@ export function Rows<T extends Row>({ query, empty, render }: { query: RowQuery<
   if (query.isPending) return <View accessibilityLabel="Loading" style={{ gap: 10 }}><ActivityIndicator color="#5288E4" />{[1,2].map(i => <View key={i} style={{ height: 64, backgroundColor: '#8DA9DF24', borderRadius: 19 }} />)}</View>;
   return <>
     {query.error ? <View style={styles.field}>
-      <Text style={styles.error}>Could not refresh this list.</Text>
+      <Copy>Could not refresh this list.</Copy>
       <Button secondary label="Retry" onPress={() => { void query.refetch(); }} />
     </View> : null}
     {rows.length ? rows.map(row => <View key={row.$id}>{render(row)}</View>) : !query.error && <Copy>{empty}</Copy>}

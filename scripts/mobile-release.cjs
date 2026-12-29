@@ -10,7 +10,10 @@ module.exports = function validate(env) {
     throw Error('Invalid Expo project UUID');
   }
   const callback = new URL(env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL);
-  if (callback.protocol !== 'https:' || callback.origin + '/account-callback' !== env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL) {
+  // Native app links are registered with a public hostname and no port.
+  const validHost = /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/i;
+  if (callback.protocol !== 'https:' || callback.port || !validHost.test(callback.hostname) ||
+      /\.(?:local|localhost|invalid|test)$/i.test(callback.hostname) || callback.origin + '/account-callback' !== env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL) {
     throw Error('Invalid HTTPS account callback');
   }
   for (const [key, expected] of Object.entries({

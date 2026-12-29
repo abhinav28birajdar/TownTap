@@ -88,6 +88,9 @@ export function useInvalidation(table: string, rowId?: string, enabled = true, f
     const channel = Channel.tablesdb(databaseId).table(table).row(rowId);
     const invalidate = () => {
       void query.invalidateQueries({ queryKey: ['rows', table] });
+      if (['services','products','reviews'].includes(table)) {
+        void query.invalidateQueries({queryKey:['listingDetails']});
+      }
       if (table === 'bookings' || table === 'orders') {
         void query.invalidateQueries({ queryKey: ['managed', table] });
         void query.invalidateQueries({ queryKey: ['managed', 'activity'] });

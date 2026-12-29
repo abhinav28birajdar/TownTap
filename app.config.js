@@ -6,6 +6,9 @@ module.exports = ({ config }) => {
   const projectId = process.env.EXPO_PUBLIC_EAS_PROJECT_ID;
   const versionCode = Number(process.env.TOWNTAP_ANDROID_VERSION_CODE);
   const applicationId = process.env.TOWNTAP_ANDROID_APPLICATION_ID || config.android.package;
+  if (release && applicationId !== config.android.package) {
+    throw new Error('Release application ID must match the registered Android package.');
+  }
   const plugins = config.plugins || [];
   const hasNotificationsPlugin = plugins.some(plugin => (Array.isArray(plugin) ? plugin[0] : plugin) === 'expo-notifications');
   if (process.env.TOWNTAP_ANDROID_VERSION_CODE && (!Number.isInteger(versionCode) || versionCode < 1 || versionCode > 2100000000)) {

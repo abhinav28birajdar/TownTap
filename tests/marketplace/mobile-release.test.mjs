@@ -22,3 +22,27 @@ test('release requires explicit, matching mobile settings', () => {
     EXPO_PUBLIC_EAS_PROJECT_ID: 'invalid',
   })) assert.throws(() => validate({ ...settings, [key]: value }));
 });
+
+test('release rejects local, IP-only and alternate-port account callback targets', () => {
+  for (const host of ['localhost','127.0.0.1','[::1]','private.local','example.org:8443','wrong_host.example.org']) {
+    assert.throws(() => validate({...settings, EXPO_PUBLIC_ACCOUNT_CALLBACK_URL:'https://'+host+'/account-callback'}));
+  }
+});
+
+test('the actual Expo release configuration binds both platforms to the callback host and preserves Android identity', async () => {
+  const { default: configure } = await import('../../app.config.js');
+  const previous = process.env;
+  const config = { android: { package: 'com.towntap.app' }, ios: { bundleIdentifier: 'com.towntap.app' }};
+  try {
+    process.env = {...settings, TOWNTAP_RELEASE:'1'};
+    const resolved = configure({config});
+    assert.deepEqual(resolved.ios.associatedDomains, ['applinks:example.org']);
+    assert.equal(resolved.ios.entitlements['aps-environment'], 'production');
+    assert.deepEqual(resolved.android.intentFilters[0].data, [{scheme:'https',host:'example.org',path:'/account-callback'}]);
+    assert.equal(resolved.extra.eas.projectId, settings.EXPO_PUBLIC_EAS_PROJECT_ID);
+    process.env.TOWNTAP_ANDROID_APPLICATION_ID = 'com.unregistered.variant';
+    assert.throws(()=>configure({config}), /application ID/);
+  } finally {
+    process.env = previous;
+  }
+});

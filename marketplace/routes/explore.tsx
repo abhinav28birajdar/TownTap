@@ -1,23 +1,66 @@
-import { router } from 'expo-router';
-import { useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { BackHandler, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { configured, type Business } from '../backend';
 import { BusinessDetail, Discover } from '../discovery';
-import { RealtimeProvider } from '../realtime';
-import { Round } from '../elements';
-import { TownHeader } from '../town-header';
+import { RealtimeProvider, useConnection } from '../realtime';
 import { PlatformNotice } from '../admin';
-import { Copy, styles, useCanvas } from '../ui';
+import { Button, Copy, styles, useCanvas } from '../ui';
+
+const signIn = () => router.replace('/?signin=1');
+const exit = () => (router.canGoBack() ? router.back() : router.replace('/'));
+
+function GuestCatalog() {
+  const [business, setBusiness] = useState<Business>();
+  const scroll = useRef<ScrollView>(null);
+  const connection = useConnection();
+  useEffect(() => {
+    scroll.current?.scrollTo({ y: 0, animated: false });
+  }, [business]);
+  useFocusEffect(
+    useCallback(() => {
+      if (!business) return;
+      const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+        setBusiness(undefined);
+        return true;
+      });
+      return () => sub.remove();
+    }, [business]),
+  );
+
+  return (
+    <ScrollView ref={scroll} keyboardShouldPersistTaps="handled" contentContainerStyle={styles.wrap}>
+      <PlatformNotice />
+      {connection === 'offline' && <Copy>Offline · showing previously loaded shops</Copy>}
+      <Discover guest hidden={!!business} open={setBusiness} account={signIn} back={exit} listBusiness={signIn} />
+      {business && (
+        <BusinessDetail
+          key={business.$id}
+          business={business}
+          back={() => setBusiness(undefined)}
+          signIn={signIn}
+          openRecord={signIn}
+        />
+      )}
+    </ScrollView>
+  );
+}
 
 export default function Explore() {
-  const [business, setBusiness] = useState<Business>();
   const canvas = useCanvas();
-  return <SafeAreaView style={canvas}><ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.wrap}>
-    <View style={styles.row}><Round label="Back" icon="arrow-back" onPress={()=>router.back()}/>
-      <View style={{flex:1}}><TownHeader compact/></View><Round label="Sign in" icon="person-outline" onPress={()=>router.replace('/?signin=1')}/></View>
-    {configured ? <RealtimeProvider><PlatformNotice/>{business
-      ? <BusinessDetail business={business} back={() => setBusiness(undefined)} signIn={() => router.replace('/?signin=1')} openRecord={() => router.replace('/?signin=1')} />
-      : <Discover open={setBusiness} guest listBusiness={() => router.replace('/?signin=1')} />}</RealtimeProvider> : <Copy>The marketplace connection is unavailable.</Copy>}
-  </ScrollView></SafeAreaView>;
+  return (
+    <SafeAreaView style={canvas}>
+      {configured ? (
+        <RealtimeProvider>
+          <GuestCatalog />
+        </RealtimeProvider>
+      ) : (
+        <>
+          <Copy>The marketplace connection is unavailable.</Copy>
+          <Button label="Back" onPress={exit} />
+        </>
+      )}
+    </SafeAreaView>
+  );
 }

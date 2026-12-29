@@ -2,9 +2,10 @@ import { useEffect, useState, type PropsWithChildren } from 'react';
 import { ActivityIndicator, Image, ScrollView, Text } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { configured, connectCloud, restoreCloud } from './backend';
-import { Button, Card, Copy, Field, styles, Title } from './ui';
+import { Button, Card, Copy, Field, styles, Title, useCanvas } from './ui';
 
 export function ProjectGate({ children }: PropsWithChildren) {
+  const canvas = useCanvas();
   const [ready, setReady] = useState(configured);
   const [busy, setBusy] = useState(!configured);
   const [endpoint, setEndpoint] = useState('');
@@ -34,13 +35,14 @@ export function ProjectGate({ children }: PropsWithChildren) {
   }
 
   if (ready) return children;
-  if (!__DEV__) return <SafeAreaView style={styles.main}><Text accessibilityRole="alert">This build is missing its TownTap connection settings. Install an updated build.</Text></SafeAreaView>;
-  return <SafeAreaView style={styles.main}>
+  return <SafeAreaView style={canvas}>
     <ScrollView contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      <Image accessible={false} source={require('../assets/images/neighbourhood.webp')}
+        style={{width:'100%',height:190,borderRadius:24}}/>
       <Card>
-        <Image source={require('../assets/images/town-icon.png')} style={{ width: 60, height: 60, borderRadius: 16 }} accessibilityIgnoresInvertColors />
-        <Title>Connect TownTap</Title>
-        <Copy>Use the public settings for your permanent TownTap project. Setup is saved on this device.</Copy>
+        <Title>{__DEV__?'Connect TownTap':'TownTap is unavailable'}</Title>
+        {!__DEV__ ? <Copy>This build is missing its TownTap connection settings. Install an updated build.</Copy> : <>
+        <Copy>Enter the public settings for your authorized development project. They are saved on this device.</Copy>
         <Field label="Appwrite Cloud endpoint" autoCapitalize="none" autoCorrect={false} keyboardType="url"
           placeholder="https://region.cloud.appwrite.io/v1" value={endpoint} onChangeText={setEndpoint} editable={!busy} />
         <Field label="Project ID" autoCapitalize="none" autoCorrect={false} maxLength={36}
@@ -48,6 +50,7 @@ export function ProjectGate({ children }: PropsWithChildren) {
         {error ? <Text accessibilityRole="alert" style={styles.error}>{error}</Text> : null}
         {busy ? <ActivityIndicator accessibilityLabel="Checking project" /> :
           <Button label="Connect to marketplace" disabled={!endpoint.trim() || !project.trim()} onPress={() => void connect()} />}
+        </>}
       </Card>
     </ScrollView>
   </SafeAreaView>;

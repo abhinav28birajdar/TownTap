@@ -2,6 +2,7 @@
   "expo": {
     "name": "TownTap",
     "slug": "TownTap",
+    "owner": "abhinav28birajdar",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/town-icon.png",
@@ -14,8 +15,12 @@
     },
     "android": {
       "package": "com.towntap.app",
+      "versionCode": 18,
       "allowBackup": false,
       "blockedPermissions": [
+        "android.permission.SYSTEM_ALERT_WINDOW",
+        "android.permission.USE_BIOMETRIC",
+        "android.permission.USE_FINGERPRINT",
         "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE"
@@ -61,6 +66,7 @@
       "typedRoutes": false
     },
     "extra": {
+      "eas": { "projectId": "8fefc4f2-0dec-4946-9e86-cf8a1cf55fb6" },
       "router": {
         "origin": false
       }

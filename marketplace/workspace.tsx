@@ -8,6 +8,7 @@ import { Addresses, Blocked, CloseAccount, Inbox, PurchaseLink, SavedListings, T
 import { Coupons, EditListing, Quotes, Reputation } from './commerce';
 import { Badge, Choice, Dock, Line, Round, Strip } from './elements';
 import { Interests } from './finder';
+import { parseHours } from './catalog';
 import { AdminPanel, PlatformNotice } from './admin';
 import { Availability, BusinessReport, Shift } from './operations';
 import { Library } from './library';
@@ -38,7 +39,7 @@ function ApplicationForm({ initial }: { initial?: Draft }) {
   const [accepted,agree]=useState(false);
   const categories = useRows<Category>('categories');
   const [name, setName] = useState(initial?.name ?? '');
-  const [hours, setHours] = useState<(number[] | null)[]>(() => initial?.hours ? JSON.parse(initial.hours) : days.map(() => null));
+  const [hours, setHours] = useState<(number[] | null)[]>(() => parseHours(initial?.hours) ?? days.map(() => null));
   const [opens, setOpens] = useState('');
   const [closes, setCloses] = useState('');
   const [description, setDescription] = useState(initial?.description ?? '');
@@ -431,7 +432,7 @@ function Saved({ uid, open }: { uid: string; open: (business: Business) => void 
       </View></Card>} />{action.feedback}</>;
 }
 
-const customerTabs=[['Home','home-outline'],['Explore','compass-outline'],['Bookings','calendar-outline'],['Messages','chatbubbles-outline'],['Profile','person-outline']] as const;
+const customerTabs=[['Home','compass-outline'],['Saved','bookmark-outline'],['Bookings','calendar-outline'],['Messages','chatbubbles-outline'],['Profile','person-outline']] as const;
 const operatorTabs=[['Dashboard','grid-outline'],['Requests','file-tray-outline'],['Schedule','calendar-outline'],['Earnings','wallet-outline'],['Profile','person-outline']] as const;
 const courierTabs=[['Deliveries','bicycle-outline'],['Business','storefront-outline'],['Profile','person-outline']] as const;
 const labels = { connecting: 'Connecting live updates', live: 'Live updates connected', offline: 'Offline · showing previously loaded records', reconnecting: 'Reconnecting live updates' };
@@ -617,9 +618,9 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     if(record)return <RecordDetail initial={record.row} kind={record.kind} uid={uid} businessMode={record.businessMode}
       initialMessageId={record.messageId} onFocusMessageUnavailable={record.messageId ? fallbackMessagePush : undefined}
       back={leaveRecord} again={repeat}/>;
-    if(business)return <BusinessDetail key={business.$id} initialServiceId={service} business={business} userId={uid} openRecord={open} back={back}/>;
+    if(business)return <BusinessDetail onCheckout={()=>scroll.current?.scrollTo({y:0,animated:false})} key={business.$id} initialServiceId={service} business={business} userId={uid} openRecord={open} back={back}/>;
     switch(section){
-      case 'Home':case 'Explore':return <Discover key={section+city} uid={uid} home={section==='Home'} initialArea={city} open={setBusiness} listBusiness={()=>go('Business')}/>;
+      case 'Home':return null;
       case 'Saved':return <><Saved uid={uid} open={setBusiness}/><SavedListings uid={uid} open={setBusiness}/></>;
       case 'Messages':return <Inbox uid={uid} open={open}/>;
       case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
@@ -643,8 +644,11 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
     }
   };
   const main=tabs.some(([s])=>s===section);
+  const discovering=section==='Home'&&!store;
   return <>
     <ScrollView ref={scroll} contentContainerStyle={styles.wrap} keyboardShouldPersistTaps="handled">
+      {(business||discovering)&&!record ? connection!=='live'&&connection!=='connecting'&&
+        <Text accessibilityLiveRegion="polite" style={[styles.muted,dark&&{color:colors.white}]}>{t(labels[connection])}</Text> :
       <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
         {main||business||record?<Badge icon={store?'storefront-outline':'person-outline'}/>:<Round icon="arrow-back" label="Back" onPress={back}/>}
         <View style={{flex:1}}><Subtitle>{main&&section===home?user.name||'TownTap':t(section)}</Subtitle>
@@ -652,10 +656,12 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
         <Round label={store?'Switch business':'Saved'} icon={store?'swap-horizontal-outline':'bookmark-outline'} onPress={()=>go(store?'Business':'Saved')}/>
         <View><Round label={t('Notifications')+' '+(unread.data??0)} icon="notifications-outline" onPress={()=>go('Notifications')}/>
           {!!unread.data&&<Text pointerEvents="none" style={{position:'absolute',right:-2,top:-4,backgroundColor:colors.navy,color:'white',fontWeight:'700',fontSize:11,borderRadius:10,paddingHorizontal:6,paddingVertical:2}}>{unread.data>99?'99+':unread.data}</Text>}</View>
-      </View>
+      </View>}
       <PlatformNotice admin={admin}/>
       {action.feedback}
       {pushError ? <Copy>{pushError}</Copy> : null}
+      {discovering&&<Discover key={uid+city} hidden={!!business||!!record} name={user.name} account={()=>go('Profile')}
+        notifications={()=>go('Notifications')} unread={unread.data} uid={uid} initialArea={city} open={setBusiness} listBusiness={()=>go('Business')}/>}
       {panel()}
     </ScrollView>
     <View style={{paddingHorizontal:10,paddingVertical:6}}><Dock<string> tabs={tabs} current={main?section:'Profile'} onSelect={go}/></View>

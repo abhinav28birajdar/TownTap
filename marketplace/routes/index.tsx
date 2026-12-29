@@ -150,6 +150,7 @@ export default function Home() {
     try {
       const current = await account.get();
       if (revision !== sessionRevision.current) return;
+      if (!current.status) void stopBackgroundSharing().catch(() => {});
       setEnded(current.status ? undefined : 'suspended');
       hadSession.current = current.status;
       setUser(current.status ? current : null);
@@ -158,6 +159,7 @@ export default function Home() {
     } catch (cause) {
       if (revision !== sessionRevision.current) return;
       if ((cause as { type?: string }).type === 'user_more_factors_required') {
+        void stopBackgroundSharing().catch(() => {});
         setUser(null);
         setChallenge(true);
         setSessionError(false);

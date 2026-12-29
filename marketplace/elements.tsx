@@ -8,7 +8,7 @@ export function usePalette() {
   const { dark } = usePreferences();
   return dark
     ? { paper: '#282D38', canvas: '#161A23', ink: '#F9FAFF', note: '#C6CEE0', accent: '#A2C8FF', tint: '#303F5B', line: '#404B60' }
-    : { paper: '#FFFFFF', canvas: '#F0F2FF', ink: '#121B30', note: '#53617A', accent: '#225ABA', tint: '#E4EEFF', line: '#DCE4F4' };
+    : { paper: '#FFFFFF', canvas: '#F3F5F9', ink: '#121B30', note: '#53617A', accent: '#225ABA', tint: '#E4EEFF', line: '#DCE4F4' };
 }
 export function Badge({ icon, size = 44 }: { icon: SymbolName; size?: number }) {
   const p = usePalette();
@@ -34,9 +34,9 @@ export function Choice({ label, selected, choose, icon }: { label: string; selec
   const p = usePalette();
   const { t } = usePreferences();
   return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={choose}
-    style={({ pressed }) => ({ minHeight: 46, borderRadius: 24, backgroundColor: selected ? '#265DC5' : p.paper, borderWidth: 1, borderColor: selected ? '#265DC5' : p.line, paddingHorizontal: 15, gap: 7, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', opacity: pressed ? .7 : 1 })}>
+    style={({ pressed }) => ({ minHeight: 44, borderRadius: 24, backgroundColor: selected ? '#265DC5' : p.paper, borderWidth: 1, borderColor: selected ? '#265DC5' : p.line, paddingHorizontal: 15, gap: 7, alignItems: 'center', justifyContent: 'center', flexDirection: 'row', opacity: pressed ? .7 : 1 })}>
     {icon && <Ionicons name={icon} color={selected ? '#fff' : p.accent} size={18} />}
-    <Text style={{ fontWeight: '600', color: selected ? '#fff' : p.ink }}>{t(label)}</Text>
+    <Text style={{ flexShrink: 1, fontWeight: '600', color: selected ? '#fff' : p.ink }}>{t(label)}</Text>
   </Pressable>;
 }
 export function Heading({ first, second, accent }: { first: string; second?: string; accent: string }) {
@@ -62,7 +62,7 @@ export function Dock<T extends string>({ tabs, current, onSelect }: { tabs: read
       return <Pressable accessibilityRole="tab" key={name} accessibilityState={{ selected }} onPress={() => onSelect(name)}
         style={{ flex: 1, gap: 4, paddingVertical: 7, borderRadius: 25, justifyContent: 'center', alignItems: 'center', backgroundColor: selected ? p.tint : p.paper }}>
         <Ionicons name={icon} size={21} color={selected ? p.accent : p.note} />
-        <Text style={{ fontSize: 11, textAlign: 'center', color: selected ? p.accent : p.note, fontWeight: selected ? '700' : '500' }}>{t(name)}</Text>
+        <Text style={{ fontSize: 11, textAlign: 'center', color: selected ? p.accent : p.note, fontWeight: selected ? '700' : '500' }}>{t(name === 'Home' ? 'Discover' : name === 'Bookings' ? 'Activity' : name === 'Messages' ? 'Inbox' : name)}</Text>
       </Pressable>;
     })}
   </View>;

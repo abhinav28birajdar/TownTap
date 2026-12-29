@@ -1,10 +1,11 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Coupons, ListingDetails, Ratings, ReviewItem, Slots, type Coupon } from './commerce';
 import { Addresses, Directions, Report } from './personal';
-import { Choice, Strip } from './elements';
+import { OpeningHours, Status, useMinute } from './storefront';
+import { Badge, Choice, Round, Strip, usePalette } from './elements';
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { View } from 'react-native';
+import { Text, View } from 'react-native';
 import DeliveryMap from './delivery-map';
 import { catalogKey, execute, type Business, type MarketRecord, type Offering, type Review, type Row } from './backend';
 import { useConnection, useRow, useRows } from './realtime';
@@ -49,20 +50,20 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   const [time, setTime] = useState('');
   const [hold, setHold] = useState<{ $id: string; expiresAt: string; startAt: string }>();
   const [instructions, setInstructions] = useState('');
+  const [coupon,setCoupon]=useState<Coupon>();
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
-    if (!hold) return;
+    if (!hold && !coupon) return;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, [hold]);
+  }, [hold,coupon]);
   const remaining = hold ? Math.max(0, Math.ceil((Date.parse(hold.expiresAt) - now) / 1000)) : 0;
   const [quantity, setQuantity] = useState('1');
   const [address, setAddress] = useState('');
   const [visit,setVisit]=useState(business.visit==='home'?'home':'store');
-  const [coupon,setCoupon]=useState<Coupon>();
   const [offers,toggleOffers]=useState(false);
   const subtotal=cart?.reduce((sum,line)=>sum+line.quantity*line.offering.priceMinor,0)??0;
-  const discount=coupon && subtotal>=coupon.minimumMinor && Date.parse(coupon.expiresAt)>Date.now()?coupon.discountMinor:0;
+  const discount=coupon && coupon.enabled && coupon.businessId===business.$id && subtotal>=coupon.minimumMinor && coupon.discountMinor>0 && coupon.discountMinor<subtotal && Date.parse(coupon.expiresAt)>Date.now()?coupon.discountMinor:0;
   const [delivery, setDelivery] = useState(false);
   const [suggestions, setSuggestions] = useState<string[]>([]);
   const action = useAction();
@@ -93,6 +94,7 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
           expectedDuration: offering.durationMinutes, startAt: appointmentTime(date, time),
         } };
       }
+      if (cart && coupon && (!discount || Date.parse(coupon.expiresAt)<=Date.now())) throw new Error('Remove the expired or invalid coupon to continue.');
       if (cart) return { action: 'order', input: {
         instructions: instructions.trim(), items: JSON.stringify(cart.map(line => ({ productId: line.offering.$id, quantity: line.quantity }))),
         expectedTotal: subtotal-discount, ...(coupon && discount ? {coupon:coupon.code}:{}),
@@ -168,11 +170,15 @@ function Checkout({ offering, kind, close, completed, cart, userId, business }: 
   </Card>;
 }
 
-export function BusinessDetail({ business, back, openRecord, signIn, userId, initialServiceId }: {
+export function BusinessDetail({ business, back, openRecord, signIn, userId, initialServiceId, onCheckout }: {
+  onCheckout?: () => void;
   initialServiceId?:string;
   userId?: string; signIn?: () => void;
   business: Business; back: () => void; openRecord: (row: MarketRecord, kind: 'bookings' | 'orders') => void;
 }) {
+  const now = useMinute();
+  const palette = usePalette();
+  const [tab, setTab] = useState<string>();
   const profile = useRow<Business>('businesses', business.$id);
   const current = profile.data ?? business;
   const idFilter = Query.equal('businessId', business.$id);
@@ -212,56 +218,105 @@ export function BusinessDetail({ business, back, openRecord, signIn, userId, ini
   }
   const favorite = useAction();
   const catalog = new Map(products.data?.pages.flatMap(page => page.rows.map(item => [item.$id, item] as const)));
+  const missing = cart.map(line=>line.offering.$id).filter(id=>!catalog.has(id)).sort();
+  // A cart restored on another page still needs current prices and inventory.
+  const extra = useRows<Offering>('products', missing.length ? [...filters, Query.equal('$id',missing)] : [],
+    missing.length>0 && !products.isPending, idFilter);
+  if(missing.length) for(const row of extra.data?.pages[0].rows??[]) catalog.set(row.$id,row);
+  const refreshing = cart.length > 0 && (products.isPending || (missing.length>0&&extra.isPending));
   const liveCart = cart.map(line => ({ ...line, offering: catalog.get(line.offering.$id) ?? line.offering }));
   const shortage = liveCart.some(line => !catalog.has(line.offering.$id) || (line.offering.stock ?? 0) < line.quantity);
-  const selectedService = services.data?.pages.flatMap(page => page.rows).find(item => item.$id === selectedId);
+  const localService = services.data?.pages.flatMap(page=>page.rows).find(item=>item.$id===selectedId);
+  const lookup = useRow<Offering>('services', selectedId??'', !!selectedId&&!localService&&!services.isPending);
+  const selectedService = localService ?? (lookup.data?.businessId===business.$id&&lookup.data.active?lookup.data:undefined);
+  const currentTab = tab ?? (services.isSuccess&&!services.data.pages[0].rows.length&&products.data?.pages[0].rows.length?'Products':'Services');
+  const reviewRows = reviews.data?.pages.flatMap(page=>page.rows)??[];
+  const total = liveCart.reduce((sum,line)=>sum+line.quantity*line.offering.priceMinor,0);
+  const available = current.accepting!==false && profile.isSuccess;
+  if (selectedId&&!selectedService&&(services.isPending||lookup.isPending)) return <Card>
+    <Copy>Checking this service…</Copy><Button secondary label="Back to business" onPress={()=>setSelectedId(undefined)}/>
+  </Card>;
   if (profile.data === null) return <Card><Title>Business unavailable</Title><Button label="Back" onPress={back} /></Card>;
-  if (checkout && shortage) return <Card>
-    <Title>Stock changed</Title><Copy>Review the quantities in your cart before placing this order.</Copy>
+  if (checkout && (shortage || !available)) return <Card>
+    <Title>Check your cart</Title><Copy>Confirm current availability and quantities before placing this order.</Copy>
     <Button label="Review cart" onPress={() => setCheckout(false)} />
   </Card>;
   if (checkout && liveCart.length) return <Checkout userId={userId} business={current} offering={liveCart[0].offering} kind="products" cart={liveCart} close={() => setCheckout(false)}
     completed={row => { setCart([]); if (storage) void AsyncStorage.removeItem(storage).catch(() => setSaveFailed(true)); setCheckout(false); openRecord(row, 'orders'); }} />;
   if (selectedId && !selectedService) return <Card>
-    <Title>Service unavailable</Title><Button label="Back to business" onPress={() => setSelectedId(undefined)} />
+    <Title>Service unavailable</Title>{lookup.isError&&<Button label="Retry" onPress={()=>void lookup.refetch()}/>}
+    <Button label="Back to business" onPress={() => setSelectedId(undefined)} />
   </Card>;
-  if (selectedService) return <Checkout userId={userId} business={current} kind="services" offering={selectedService} close={() => setSelectedId(undefined)}
+  if (selectedService && selectedId) return <Checkout userId={userId} business={current} kind="services" offering={selectedService} close={() => setSelectedId(undefined)}
     completed={row => openRecord(row, 'bookings')} />;
   return <>
-    <Button label="Back to discovery" secondary onPress={back} />
-    <Card><Title>{current.name}</Title><Copy>{current.description}</Copy>
-      {current.hours && <><Subtitle>Opening hours · IST</Subtitle>{(JSON.parse(current.hours) as (number[] | null)[]).map((range, i) =>
-        <Copy key={i}>{['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][i]} · {range ? range.map(m => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')).join(' – ') : 'Closed'}</Copy>)}</>}</Card>
-    {current.latitude != null && current.longitude != null && <DeliveryMap longitude={current.longitude} latitude={current.latitude} />}
-    {current.area ? <Copy>{current.area} · {current.radius} km · {current.experience} years of experience</Copy> : null}
-    {current.accepting===false && <Copy>This provider has paused new requests.</Copy>}
-    {current.latitude!=null && current.longitude!=null && <Directions destination={current.latitude+','+current.longitude}/>}
-    {!signIn && <Report subject={'Business '+business.$id}/>}
-    {!signIn && <View style={styles.field}><Button secondary label="Save business" disabled={favorite.busy}
-      onPress={() => void favorite.send('setFavorite', { businessId: business.$id, saved: true }, 'Added to saved businesses.')} />{favorite.feedback}</View>}
-    <Subtitle>Services</Subtitle>
+    <View style={styles.row}>
+      <Round label="Back to discovery" icon="arrow-back" onPress={back}/>
+      <View style={{flex:1}}><Subtitle>TownTap</Subtitle></View>
+      {!signIn && <Button secondary label="Save business" disabled={favorite.busy || !profile.isSuccess}
+        onPress={() => void favorite.send('setFavorite', { businessId: business.$id, saved: true }, 'Added to saved businesses.')} />}
+    </View>
+    {favorite.feedback}
+    {profile.isError && <Button secondary label="Retry business details" onPress={()=>void profile.refetch()}/>}
+    <Card>
+      <View style={{flexDirection:'row',gap:12,alignItems:'center'}}>
+        <Badge icon="storefront-outline" size={53}/>
+        <View style={{flex:1,gap:5}}>
+          <Title>{current.name}</Title>
+          {!!current.area && <Text style={{color:palette.note,fontSize:15}}>{current.area}</Text>}
+        </View>
+      </View>
+      <View style={styles.row}>
+        <Status shop={current} now={now}/>
+        {reviewRows.length>0 && <Text style={{color:palette.note}}>★ {(reviewRows.reduce((sum,r)=>sum+r.rating,0)/reviewRows.length).toFixed(1)} · {reviewRows.length}{reviews.hasNextPage?'+':''} {reviews.hasNextPage?'recent ':''}reviews</Text>}
+      </View>
+      <Copy>{current.description}</Copy>
+      <OpeningHours shop={current}/>
+    </Card>
+    <Strip>{['Services','Products','Reviews','About'].map(name=>
+      <Choice key={name} label={name} selected={currentTab===name} choose={()=>setTab(name)}/>)}</Strip>
+    {currentTab==='Services'&&<>
     <Rows query={services} empty="No bookable services." render={offering => <Card>
       <Subtitle>{offering.name}</Subtitle><Copy>{price(offering.priceMinor)} · {offering.durationMinutes} min</Copy>
       <ListingDetails item={offering} service guest={Boolean(signIn)}/>
-      <Button disabled={current.accepting===false} label={signIn ? 'Sign in to book' : 'Book service'} onPress={signIn ?? (() => setSelectedId(offering.$id))} />
+      <Button disabled={!available} label={signIn ? 'Sign in to book' : 'Book service'} onPress={signIn ?? (() => { setSelectedId(offering.$id); onCheckout?.(); })} />
     </Card>} />
-    <Subtitle>Products</Subtitle>
+    </>}
+    {currentTab==='Products'&&<>
     <Rows query={products} empty="No products listed." render={offering => <Card>
       <Subtitle>{offering.name}</Subtitle><Copy>{price(offering.priceMinor)} · {offering.stock} in stock</Copy>
       <ListingDetails item={offering} guest={Boolean(signIn)}/>
-      <Button label={signIn ? 'Sign in to buy' : 'Add to cart'} disabled={restored !== storage || !offering.stock || (!cart.some(line => line.offering.$id === offering.$id) && cart.length >= 12)}
+      <Button label={signIn ? 'Sign in to buy' : 'Add to cart'} disabled={!available || restored !== storage || !offering.stock || (cart.find(line=>line.offering.$id===offering.$id)?.quantity??0)>=Math.min(offering.stock??0,100) || (!cart.some(line => line.offering.$id === offering.$id) && cart.length >= 12)}
         onPress={signIn ?? (() => changeQuantity(offering, 1))} />
     </Card>} />
+    </>}
+    {currentTab==='Reviews'&&<>
+      <Subtitle>Verified purchase reviews</Subtitle>
+      <Ratings rows={reviewRows} partial={reviews.hasNextPage}/>
+      <Rows query={reviews} empty="No reviews yet." render={review=><ReviewItem review={review} guest={Boolean(signIn)}/>}/>
+    </>}
+    {currentTab==='About'&&<Card>
+      <Subtitle>{current.name}</Subtitle>
+      {!!current.area && <Copy>{current.area}</Copy>}
+      {current.radius!=null && <Copy>Service radius · {current.radius} km</Copy>}
+      {current.experience!=null && <Copy>Experience · {current.experience} years</Copy>}
+      {current.pickupOnly && <Copy>Pickup only</Copy>}
+      {current.latitude!=null && current.longitude!=null && <>
+        <DeliveryMap longitude={current.longitude} latitude={current.latitude}/>
+        <Directions destination={current.latitude+','+current.longitude}/>
+      </>}
+      {!signIn && <Report subject={'Business '+business.$id}/>}
+    </Card>}
     {saveFailed && <Copy>Device cart storage unavailable. Review your order before leaving this page.</Copy>}
     {cart.length > 0 && <Card><Subtitle>Your cart</Subtitle>
+      {refreshing&&<Copy>Checking prices and stock…</Copy>}
+      {missing.length>0&&extra.isError&&<Button secondary label="Retry cart refresh" onPress={()=>void extra.refetch()}/>}
       {liveCart.map(line => <View key={line.offering.$id} style={styles.field}><Copy>{line.quantity} × {line.offering.name} · {price(line.quantity * line.offering.priceMinor)}</Copy>
-        {!catalog.has(line.offering.$id) ? <Copy>Listing unavailable</Copy> :
+        {!catalog.has(line.offering.$id) ? !refreshing && <Copy>Listing unavailable</Copy> :
           (line.offering.stock ?? 0) < line.quantity && <Copy>Only {line.offering.stock} available</Copy>}
         <View style={styles.row}><Button secondary label="Remove one" onPress={() => changeQuantity(line.offering, -1)} />
           <Button secondary label="Add one" disabled={!catalog.has(line.offering.$id) || line.quantity >= Math.min(100, line.offering.stock ?? 0)} onPress={() => changeQuantity(line.offering, 1)} /></View></View>)}
-      <Button label="Review order" disabled={shortage} onPress={() => setCheckout(true)} /></Card>}
-    <Subtitle>Verified purchase reviews</Subtitle>
-    <Ratings rows={reviews.data?.pages.flatMap(page=>page.rows)??[]}/>
-    <Rows query={reviews} empty="No reviews yet." render={review => <ReviewItem review={review} guest={Boolean(signIn)}/>} />
+      {!shortage&&<Subtitle>Subtotal · {price(total)}</Subtitle>}
+      <Button label="Review order" disabled={shortage || !available || refreshing} onPress={() => { setCheckout(true); onCheckout?.(); }} /></Card>}
   </>;
 }

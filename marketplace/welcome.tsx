@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, Animated, Image, Linking, Platform, Text, View } from 'react-native';
+import { AccessibilityInfo, Animated, Image, Linking, Platform, Pressable, Text, View } from 'react-native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons } from '@expo/vector-icons';
 import * as GPS from 'expo-location';
@@ -55,6 +55,44 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
     } catch { setNotice('Permission unavailable on this device.'); }
     finally { setWorking(false); }
   }
+  const languageOptions = <>
+    {(['en','hi','mr'] as const).map((lang,i) => <Line key={lang} icon={language === lang ? 'checkmark-circle' : 'language-outline'}
+      label={['English','हिन्दी','मराठी'][i]} onPress={() => save({ language: lang, theme })} />)}
+    <Strip>{(['System','Light','Dark'] as const).map(value => <Choice key={value} label={value} selected={value === theme} choose={() => save({ theme: value, language })} />)}</Strip>
+  </>;
+  if (page === 11) return <>
+    <View style={styles.row}><Round label="Back" icon="arrow-back" onPress={()=>next(0)}/><Subtitle>Language and theme</Subtitle></View>
+    {languageOptions}
+  </>;
+  if (page === 0) return <>
+    <View style={{flexDirection:'row',alignItems:'center',gap:9}}>
+      <Image source={require('../assets/images/town-icon.png')} style={{width:39,height:39,borderRadius:13}} accessible={false}/>
+      <Text style={{flex:1,color:p.ink,fontSize:23,fontWeight:'800',letterSpacing:-1}}>TownTap</Text>
+      <Round label="Language and theme" icon="language-outline" onPress={()=>next(11)}/>
+    </View>
+    <Image accessible={false} resizeMode="cover" source={require('../assets/images/neighbourhood.webp')}
+      style={{width:'100%',aspectRatio:1.5,maxHeight:345,borderRadius:28}}/>
+    <View style={{gap:12,paddingVertical:6}}>
+      <Text accessibilityRole="header" style={{color:p.ink,fontSize:38,fontWeight:'800',letterSpacing:-1.35}}>
+        {t('Your town,')}{'\n'}<Text style={{color:p.accent}}>{t('one tap away.')}</Text>
+      </Text>
+      <Text style={{color:p.note,fontSize:17,lineHeight:25}}>{t('Find local shops, read reviews and book services near you.')}</Text>
+    </View>
+    <Pressable accessibilityRole="button" onPress={guest} style={({pressed})=>({backgroundColor:pressed?'#153F99':'#2256CB',minHeight:56,
+      paddingHorizontal:22,paddingVertical:14,borderRadius:29,flexDirection:'row',justifyContent:'center',alignItems:'center',gap:12})}>
+      <Text style={{fontSize:17,fontWeight:'700',color:'#FFFFFF',flexShrink:1}}>{t('Explore as a guest')}</Text>
+      <Ionicons name="arrow-forward" size={21} color="white"/>
+    </Pressable>
+    <Button secondary label="Sign in or create account" onPress={()=>next(9)}/>
+    <View style={{flexDirection:'row',justifyContent:'space-between',flexWrap:'wrap',gap:8}}>
+      <Pressable accessibilityRole="button" style={{justifyContent:'center',minHeight:44}} onPress={()=>next(1)}>
+        <Text style={{color:p.accent,fontWeight:'600'}}>{t('How it works')}</Text>
+      </Pressable>
+      <Pressable accessibilityRole="button" style={{justifyContent:'center',minHeight:44}} onPress={()=>next(10)}>
+        <Text style={{color:p.note}}>{t('About and policies')}</Text>
+      </Pressable>
+    </View>
+  </>;
   if (page === 10) return <Library back={() => next(0)} />;
   if (page === 9) return <>
     <View style={styles.row}><Round icon="arrow-back" label="Back" onPress={() => next(0)} /><Subtitle>TownTap</Subtitle></View>
@@ -63,8 +101,7 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
   const item = tour[page];
   return <>
     <View style={styles.row}>
-      {page > 0 ? <Round icon="arrow-back" label="Back" onPress={() => next(page - 1)} /> :
-        <Image source={require('../assets/images/town-icon.png')} style={{ width: 43, height: 43, borderRadius: 14 }} />}
+      <Round icon="arrow-back" label="Back" onPress={() => next(page - 1)} />
       <Text style={{ color: p.ink, fontSize: 22, fontWeight: '800', letterSpacing: -0.8 }}>TownTap</Text>
       <View style={{ flex: 1 }} />
       {page !== 5 && <Round label="Language" icon="language-outline" onPress={() => next(5)} />}
@@ -85,9 +122,7 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
       <Text style={{ color: p.note, textAlign: 'center', lineHeight: 24, fontSize: 16, paddingHorizontal: 10 }}>{t(item[2])}</Text>
     </> : page === 5 ? <>
       <Title>Choose your language</Title>
-      {(['en','hi','mr'] as const).map((lang,i) => <Line key={lang} icon={language === lang ? 'checkmark-circle' : 'language-outline'}
-        label={['English','हिन्दी','मराठी'][i]} onPress={() => save({ language: lang, theme })} />)}
-      <Strip>{(['System','Light','Dark'] as const).map(value => <Choice key={value} label={value} selected={value === theme} choose={() => save({ theme: value, language })} />)}</Strip>
+      {languageOptions}
     </> : page === 6 ? <>
       <Title>How will you use TownTap?</Title>
       <Line label="Customer" icon={role === 'Customer' ? 'checkmark-circle' : 'bag-outline'} hint="Find services and shop nearby" onPress={() => setRole('Customer')} />
@@ -103,11 +138,7 @@ export function Welcome({ auth, guest, initialLogin = false }: { auth: ReactNode
       {notice && Platform.OS !== 'web' && <Button secondary label="Open device settings" onPress={() => void Linking.openSettings().catch(() => setNotice('Open Settings on your device.'))} />}
     </Card>}
     {notice ? <Copy>{notice}</Copy> : null}
-    <Button label={page === 0 ? 'Get started' : page === 8 ? 'Continue to sign in' : 'Continue'} disabled={working} onPress={() => page === 8 ? void finish() : next(page + 1)} />
-    {page === 0 ? <>
-      <View style={styles.row}><View style={{ flex: 1 }}><Button secondary label="Sign in" onPress={() => next(9)} /></View>
-        <View style={{ flex: 1.5 }}><Button secondary label="Explore as a guest" onPress={guest} /></View></View>
-      <Line icon="information-circle-outline" label="About and policies" onPress={() => next(10)} /></>
-      : <Button secondary label="Skip to sign in" onPress={() => next(9)} />}
+    <Button label={page === 8 ? 'Continue to sign in' : 'Continue'} disabled={working} onPress={() => page === 8 ? void finish() : next(page + 1)} />
+    <Button secondary label="Skip to sign in" onPress={() => next(9)} />
   </>;
 }

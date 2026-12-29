@@ -16,8 +16,11 @@ export async function activeBackgroundOrder() {
 
 export async function stopBackgroundSharing() {
   if (!backgroundSupported) return;
-  await SecureStore.deleteItemAsync(storageKey, storageOptions);
-  if (await GPS.hasStartedLocationUpdatesAsync(task)) await GPS.stopLocationUpdatesAsync(task);
+  try {
+    await SecureStore.deleteItemAsync(storageKey, storageOptions);
+  } finally {
+    if (await GPS.hasStartedLocationUpdatesAsync(task)) await GPS.stopLocationUpdatesAsync(task);
+  }
 }
 
 export async function startBackgroundSharing(orderId: string) {
@@ -52,7 +55,8 @@ if (backgroundSupported) {
     const orderId = await activeBackgroundOrder();
     if (!orderId) return;
     const latest = data.locations.at(-1)!;
-    if (Date.now() - latest.timestamp > 2 * 60 * 1000) return;
+    const age = Date.now() - latest.timestamp;
+    if (!Number.isFinite(age) || age > 90000 || age < -5000) return;
     try {
       await execute('sendLocation', { recordId: orderId, capturedAt: latest.timestamp, accuracy: latest.coords.accuracy ?? -1, latitude: latest.coords.latitude, longitude: latest.coords.longitude });
     } catch (cause) {

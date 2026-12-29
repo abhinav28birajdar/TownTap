@@ -2,6 +2,19 @@ import { expireHolds } from './reservations.mjs';
 import { Client, Query, TablesDB } from 'node-appwrite';
 import { deliverPush, drainPush } from './push.mjs';
 
+// API and media executions both time out after 30 seconds. Only server-created
+// timestamps qualify, with ample margin for clock differences and retries.
+// Do not collect IDs for a second delete: the same ID can already be reused.
+export const abandonedLockMs = 15 * 60 * 1000;
+export async function expireAvatarLocks(db, databaseId, now) {
+  const cutoff = new Date(now - abandonedLockMs).toISOString();
+  const removed = await db.deleteRows({
+    databaseId, tableId: 'avatar_locks',
+    queries: [Query.lessThan('$createdAt', cutoff), Query.lessThan('$updatedAt', cutoff), Query.limit(100)],
+  });
+  return removed.total;
+}
+
 export default async function worker({ req, res, error }) {
   const trigger = req.headers['x-appwrite-trigger'];
   if (!['schedule', 'event'].includes(trigger) || req.headers['x-appwrite-user-jwt']) {
@@ -44,6 +57,7 @@ export default async function worker({ req, res, error }) {
         removed += deleted.total;
       }
     }
+    removed += await expireAvatarLocks(db, databaseId, now);
     return res.json({ removed });
   } catch (cause) {
     error(`Retention worker failed (${cause.type || cause.name || 'unknown'}).`);

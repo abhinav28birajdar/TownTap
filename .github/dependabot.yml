@@ -1,4 +1,5 @@
 version: 2
+# Keep dependency alerts and security updates, without scheduled version-bump branches.
 updates:
   - package-ecosystem: npm
     directories:
@@ -6,9 +7,9 @@ updates:
       - /appwrite/functions/marketplace-api
     schedule:
       interval: weekly
-    open-pull-requests-limit: 3
+    open-pull-requests-limit: 0
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
-    open-pull-requests-limit: 2
+    open-pull-requests-limit: 0

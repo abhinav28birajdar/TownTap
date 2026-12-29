@@ -5,6 +5,7 @@ import { Choice, Line, Strip } from './elements';
 import { useManagedRecords, useRows } from './realtime';
 import { Query } from './sdk';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
+import { clockTime as clock, parseHours, parseHolidays } from './catalog';
 import { csv, localDay, matches, report, schedule } from './activity';
 
 const days=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -12,9 +13,8 @@ function minutes(s:string) {
   if(!/^([01]\d|2[0-3]):(00|15|30|45)$/.test(s))throw new Error('Use HH:MM in 15-minute increments.');
   return Number(s.slice(0,2))*60+Number(s.slice(3));
 }
-function clock(n:number){return String(Math.floor(n/60)).padStart(2,'0')+':'+String(n%60).padStart(2,'0');}
 export function Availability({business:b}:{business:Business}) {
-  const [hours,setHours]=useState<(number[]|null)[]>(()=>b.hours?JSON.parse(b.hours):days.map(()=>null));
+  const [hours,setHours]=useState<(number[]|null)[]>(()=>parseHours(b.hours)??days.map(()=>null));
   const [start,setStart]=useState('');
   const [end,setEnd]=useState('');
   const [from,setFrom]=useState(b.breakStart!=null?clock(b.breakStart):'');
@@ -26,10 +26,11 @@ export function Availability({business:b}:{business:Business}) {
   const [visit,setVisit]=useState(b.visit??'store');
   const [pickup,setPickup]=useState(b.pickupOnly??false);
   const [online,setOnline]=useState(b.accepting!==false);
-  const [holidays,setHolidays]=useState(b.holidays?(JSON.parse(b.holidays) as string[]).join(', '):'');
+  const [holidays,setHolidays]=useState(()=>parseHolidays(b.holidays)?.join(', ')??b.holidays??'');
   const a=useAction();
   const save=async()=>{
     const details=await a.run(async()=>{
+      if(!parseHours(JSON.stringify(hours)))throw new Error('Set at least one working day with different opening and closing times.');
       const values:Record<string,number>={};
       if (from||to) { values.breakStart=minutes(from); values.breakEnd=minutes(to); }
       return values;
@@ -38,10 +39,12 @@ export function Availability({business:b}:{business:Business}) {
       hours:JSON.stringify(hours),holidays,accepting:online,pickupOnly:pickup,...details},'Business settings saved.');
   };
   return <><Card><Title>Availability</Title><Choice selected={online} choose={()=>setOnline(!online)} label={online?'Accepting requests':'New requests paused'}/>
+    {!!b.hours&&!parseHours(b.hours)&&<Copy>The saved hours could not be read. Enter the weekly hours again.</Copy>}
     <Subtitle>Working hours · IST</Subtitle><Copy>Set a range, then tap a day to apply it. Tap a scheduled day to close it first.</Copy>
     <Field label="Open (HH:MM)" value={start} onChangeText={setStart}/><Field label="Close (HH:MM)" value={end} onChangeText={setEnd}/>
     <View style={styles.row}>{days.map((d,i)=><Choice key={d} label={d+' · '+(hours[i]?.map(clock).join('–')??'Closed')} selected={Boolean(hours[i])} choose={()=>void a.run(async()=>{
       const range=hours[i]?null:[minutes(start),minutes(end)];
+      if(range&&range[0]===range[1])throw new Error('Opening and closing times must be different.');
       setHours(hours.map((h,j)=>j===i?range:h));
     })}/>)}</View>
     <Field label="Break start (HH:MM)" value={from} onChangeText={setFrom}/><Field label="Break end (HH:MM)" value={to} onChangeText={setTo}/>

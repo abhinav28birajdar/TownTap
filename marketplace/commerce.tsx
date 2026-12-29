@@ -6,6 +6,7 @@ import { useRows } from './realtime';
 import { Query } from './sdk';
 import { Choice, Strip } from './elements';
 import { Button, Card, Copy, Field, price, Rows, styles, Subtitle, Title, useAction } from './ui';
+import { Stars } from './storefront';
 import { Report } from './personal';
 
 type Quote = Row & { name:string; description:string; amountMinor?:number; note?:string; status:string };
@@ -98,7 +99,7 @@ export function Coupons({businessId,manage,choose}:{businessId?:string;manage?:b
 export function ReviewItem({review,manager=false,guest=false}:{review:Review;manager?:boolean;guest?:boolean}) {
   const a=useAction();
   const [reply,set]=useState(review.reply??'');
-  return <Card><Subtitle>{review.rating} / 5</Subtitle><Copy>{review.body}</Copy>
+  return <Card><View style={styles.row}><Stars value={review.rating}/><Copy>Verified purchase</Copy></View><Copy>{review.body}</Copy>
     {review.reply && <Copy>Provider · {review.reply}</Copy>}
     {manager && <><Field label="Public reply" value={reply} onChangeText={set} maxLength={1000} multiline/>
       <Button label="Publish reply" disabled={!reply.trim()||a.busy} onPress={()=>void a.send('replyReview',{recordId:review.$id,body:reply})}/>{a.feedback}</>}
@@ -107,12 +108,14 @@ export function ReviewItem({review,manager=false,guest=false}:{review:Review;man
 export function Reputation({businessId}:{businessId:string}){
   const filter=Query.equal('businessId',businessId);
   const reviews=useRows<Review>('reviews',[filter],true,filter);
-  return <><Title>Customer reviews</Title><Ratings rows={reviews.data?.pages.flatMap(p=>p.rows)??[]}/>
+  return <><Title>Customer reviews</Title><Ratings partial={reviews.hasNextPage} rows={reviews.data?.pages.flatMap(p=>p.rows)??[]}/>
     <Rows query={reviews} empty="No reviews yet." render={row=><ReviewItem review={row} manager/>}/></>;
 }
-export function Ratings({rows}:{rows:Review[]}) {
+export function Ratings({rows,partial}:{rows:Review[];partial?:boolean}) {
   if(!rows.length)return null;
-  return <Card><Subtitle>{(rows.reduce((sum,r)=>sum+r.rating,0)/rows.length).toFixed(1)} / 5 · {rows.length} loaded reviews</Subtitle>
+  const average=rows.reduce((sum,r)=>sum+r.rating,0)/rows.length;
+  return <Card><View style={styles.row}><Title>{average.toFixed(1)}</Title><Stars value={average}/>
+    <Copy>{rows.length} {partial?'recent ':''}{rows.length===1?'review':'reviews'}</Copy></View>
     {[5,4,3,2,1].map(n=>{
       const count=rows.filter(r=>r.rating===n).length;
       return <View key={n} style={styles.row}><Copy>{n} ★</Copy><View style={{flex:1,height:7,borderRadius:5,backgroundColor:'#88A3CE45'}}>
