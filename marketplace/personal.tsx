@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import {useSavedForm} from './changes';
+import {useSavedForm,usePendingForm} from './changes';
 import { Linking, Text, View } from 'react-native';
 import { coordinate, type Point } from './map-model';
 import { Place } from './place';
@@ -55,6 +55,7 @@ export function Addresses({uid,choose}:{uid:string;choose?:(address:string,pin?:
 export function Report({subject}:{subject:string}) {
   const [open,toggle]=useState(false);
   const [detail,change]=useState('');
+  usePendingForm(!!detail);
   const a=useAction();
   return <><Button secondary label={open?'Cancel report':'Report an issue'} onPress={()=>toggle(!open)}/>
     {open && <><Field label="Describe what happened" multiline value={detail} onChangeText={change} maxLength={1500}/>
@@ -62,6 +63,7 @@ export function Report({subject}:{subject:string}) {
 }
 export function CloseAccount() {
   const [value,set]=useState('');
+  usePendingForm(!!value);
   const a=useAction();
   return <Card><Title>Request account deletion</Title>
     <Copy>Support must review active orders, refunds and records that need to be retained. This request will not immediately delete your account. Export your data first.</Copy>

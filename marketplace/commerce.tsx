@@ -1,4 +1,4 @@
-import {useSavedForm} from './changes';
+import {useSavedForm,usePendingForm} from './changes';
 import {OptionLinks,useOptions} from './options';
 import { useState } from 'react';
 import { View } from 'react-native';
@@ -17,6 +17,7 @@ function QuoteCard({quote,owner}:{quote:Quote;owner:boolean}) {
   const [amount,setAmount]=useState('');
   const [note,setNote]=useState('');
   const a=useAction();
+  usePendingForm(owner&&quote.status==='requested'&&!!(amount||note));
   const respond=(status:string)=>void a.send('answerQuote',{recordId:quote.$id,status,note,amountMinor:Number(amount)});
   return <Card><Subtitle>{quote.name}</Subtitle><Copy>{quote.status} · {quote.description}</Copy>
     {quote.amountMinor!=null && <><Subtitle>{price(quote.amountMinor)}</Subtitle><Copy>{quote.note}</Copy></>}
@@ -39,6 +40,7 @@ export function Quotes({id,owner=false}:{id:string;owner?:boolean}) {
 export function ListingDetails({item,service,guest,all,select}:{all:Offering[];select:(o:Offering)=>void;item:Offering;service?:boolean;guest:boolean}) {
   const [show,set]=useState(false);
   const [description,change]=useState('');
+  usePendingForm(!!description);
   const a=useAction();
   return <>
     {item.variant ? <Subtitle>{item.variant}</Subtitle> : null}
@@ -87,6 +89,7 @@ export function Coupons({businessId,manage,choose}:{businessId?:string;manage?:b
   const [min,setMin]=useState('');
   const [discount,setDiscount]=useState('');
   const [expires,setExpiry]=useState('');
+  usePendingForm(!!(code||min||discount||expires));
   const filter=businessId?Query.equal('businessId',businessId):undefined;
   const rows=useRows<Coupon>('coupons',[...(filter?[filter]:[]),Query.equal('enabled',true)],true,filter);
   const a=useAction();
@@ -97,7 +100,7 @@ export function Coupons({businessId,manage,choose}:{businessId?:string;manage?:b
       <Field label="Discount in paise" value={discount} onChangeText={setDiscount} keyboardType="number-pad"/>
       <Field label="Expiry date (YYYY-MM-DD)" value={expires} onChangeText={setExpiry}/>
       <Button label="Publish coupon" disabled={a.busy||!code||!expires||!min||!discount} onPress={()=>void a.send('saveCoupon',
-        {businessId,code,expires,minimumMinor:Number(min),discountMinor:Number(discount)}).then(ok=>{if(ok)setCode('');})}/></Card>}
+        {businessId,code,expires,minimumMinor:Number(min),discountMinor:Number(discount)}).then(ok=>{if(ok){setCode('');setMin('');setDiscount('');setExpiry('');}})}/></Card>}
     <Rows query={{...rows,data}} empty="No current offers." render={row=><Card><Subtitle>{row.code}</Subtitle>
       <Copy>{price(row.discountMinor)} off product orders of {price(row.minimumMinor)} or more. One use per customer.</Copy>
       <Copy>Ends {new Date(row.expiresAt).toLocaleDateString('en-IN',{timeZone:'Asia/Kolkata'})} · IST</Copy>
@@ -107,6 +110,7 @@ export function Coupons({businessId,manage,choose}:{businessId?:string;manage?:b
 export function ReviewItem({review,manager=false,guest=false}:{review:Review;manager?:boolean;guest?:boolean}) {
   const a=useAction();
   const [reply,set]=useState(review.reply??'');
+  usePendingForm(manager&&reply!==(review.reply??''));
   return <Card><View style={styles.row}><Stars value={review.rating}/><Copy>Verified purchase</Copy></View><Copy>{review.body}</Copy>
     {review.reply && <Copy>Provider · {review.reply}</Copy>}
     {manager && <><Field label="Public reply" value={reply} onChangeText={set} maxLength={1000} multiline/>

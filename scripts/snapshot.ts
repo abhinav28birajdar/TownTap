@@ -1,3 +1,4 @@
+import {openSnapshot,sealSnapshot} from './vault.mjs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { adminConnection, optional, schema } from './appwrite-admin.ts';
 
@@ -44,6 +45,16 @@ export function validateSnapshot(value: Snapshot) {
     }
     records.set(tableId, keys);
   }
+  const bookings = new Map((value.tables.bookings ?? []).map(row => [row.id, row]));
+  for (const payment of value.tables.booking_payments ?? []) {
+    const booking = bookings.get(payment.id)?.data;
+    const p = payment.data;
+    if (!booking || booking.customerId !== p.customerId || booking.ownerId !== p.ownerId ||
+        booking.businessId !== p.businessId || booking.priceMinor !== p.amountMinor ||
+        Number(p.refundedMinor) < 0 || Number(p.refundedMinor) > Number(p.amountMinor)) {
+      throw new Error('Missing booking or inconsistent payment.');
+    }
+  }
   const relations = {
     business_private: { categoryId: 'categories' }, businesses: { categoryId: 'categories' },
     business_members: { businessId: 'business_private' }, services: { businessId: 'businesses' }, products: { businessId: 'businesses' },
@@ -61,7 +72,6 @@ export function validateSnapshot(value: Snapshot) {
     }
   }
   const holds = new Map((value.tables.booking_holds ?? []).map(row => [row.id, row]));
-  const bookings = new Map((value.tables.bookings ?? []).map(row => [row.id, row]));
   for (const lock of value.tables.slot_locks ?? []) {
     const bookingId = String(lock.data.bookingId);
     const held = holds.get(bookingId);
@@ -76,12 +86,16 @@ export function validateSnapshot(value: Snapshot) {
 }
 
 export async function readSnapshot(path: string) {
-  return validateSnapshot(JSON.parse(await readFile(path, 'utf8')));
+  const file=JSON.parse(await readFile(path,'utf8'));
+  return validateSnapshot(file?.format ? openSnapshot(file,process.env.TOWNTAP_BACKUP_KEY) : file);
 }
 
 export async function writeSnapshot(path: string, snapshot: Snapshot) {
   validateSnapshot(snapshot);
-  await writeFile(path, JSON.stringify(snapshot) + '\n', { flag: 'wx', mode: 0o600 });
+  const key=process.env.TOWNTAP_BACKUP_KEY;
+  if(process.env.TOWNTAP_ENVIRONMENT==='production'&&!key)throw new Error('Production backup encryption key required.');
+  const output=key?sealSnapshot(snapshot,key):snapshot;
+  await writeFile(path, JSON.stringify(output) + '\n', { flag: 'wx', mode: 0o600 });
 }
 
 export async function compareRow({ db, databaseId }: Connection, tableId: string, row: SnapshotRow) {

@@ -1,4 +1,16 @@
 {
+  "booking_payments": {
+    "columns": {"customerId": "string:36", "ownerId": "string:36", "businessId": "string:36", "attempt": "string:36", "revision": "string:36", "intentId": "string:128?", "status": "string:32", "amountMinor": "integer", "refundedMinor": "integer", "startedAt": "datetime", "paidAt": "datetime?", "refundStarted": "datetime?", "refundKey": "string:36?", "refundMinor": "integer?", "reason": "string:500?"},
+    "indexes": {"buyer": ["key", "customerId"], "merchant": ["key", "businessId", "status"], "aging": ["key", "status", "startedAt"]}
+  },
+  "stripe_events": {
+    "columns": {"bookingId": "string:36"},
+    "indexes": {"booking": ["key", "bookingId"]}
+  },
+  "booking_reminders": {
+    "columns": {"startAt": "datetime", "dueAt": "datetime"},
+    "indexes": {"due": ["key", "dueAt"]}
+  },
   "categories": {
     "public": true,
     "columns": {"name": "string:100", "parentId": "string:36?"},

@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "node-appwrite": "32.6.0",
-    "sharp": "0.35.6"
+    "sharp": "0.35.6",
+    "stripe": "23.4.0"
   }
 }

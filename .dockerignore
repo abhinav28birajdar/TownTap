@@ -1,0 +1,13 @@
+**
+!appwrite/
+!appwrite/schema.json
+!appwrite/functions/
+!appwrite/functions/marketplace-api/
+!appwrite/functions/marketplace-api/*.mjs
+!appwrite/functions/marketplace-api/package*.json
+!scripts/
+!scripts/*.ts
+!scripts/*.mjs
+!tests/
+!tests/marketplace/
+!tests/marketplace/checkout.test.mjs

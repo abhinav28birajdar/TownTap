@@ -203,6 +203,7 @@ export async function tools(ctx) {
           await notification(access.business.ownerId,row.businessId,'Courier identity changed. Review the new details.',tx);
         }
       }
+      await ctx.teamEvent(row.businessId,access.business.ownerId,'profile_updated',row.$id,tx);
       return update('business_members',row.$id,data,tx);
     });
     case 'leaveBusiness':
@@ -248,6 +249,7 @@ export async function tools(ctx) {
           Query.equal('stage',['offered','accepted','at_shop','picked_up','en_route','arrived','failed','returning']),Query.limit(1)]});
         requireValue(!pending.rows.length,'Finish active deliveries before changing roles.',409);
       }
+      if(leaving)await ctx.teamEvent(row.businessId,access.business.ownerId,'left_team',row.$id,tx);
       await audit(row.$id,tx,row.role+' to '+input.role);
       await notification(leaving?access.business.ownerId:row.userId,row.businessId,leaving?'A team member left your business.':'Your access to '+access.business.name+' has changed.',tx);
       if(input.role==='remove')await remove(table,row.$id,tx);

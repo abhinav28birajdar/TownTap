@@ -1,3 +1,4 @@
+import {usePendingForm} from './changes';
 import {useState} from 'react';
 import {Platform} from 'react-native';
 import {File, Paths} from 'expo-file-system';
@@ -32,6 +33,8 @@ function RatingForm({row,kind,target,targetId='',name}:{row:MarketRecord;kind:Re
   const [body,set]=useState('');
   const [saved,save]=useState('');
   const [open,toggle]=useState(false);
+  const [stored,remember]=useState('[0,""]');
+  usePendingForm(JSON.stringify([rating,body])!==stored);
   const byOrder=Query.equal('purchaseId',row.$id);
   const posted=useRows<Row&{targetId:string;kind:string}>('feedback_owners',[byOrder],open,byOrder);
   const id=saved||posted.data?.pages.flatMap(p=>p.rows).find(r=>r.kind===target&&(target==='delivery'||r.targetId===targetId))?.$id;
@@ -43,7 +46,7 @@ function RatingForm({row,kind,target,targetId='',name}:{row:MarketRecord;kind:Re
       <Strip>{[1,2,3,4,5].map(n=><Choice key={n} selected={rating===n} label={n+' ★'} choose={()=>rate(n)}/>)}</Strip>
       <Field label="Your experience" value={body} onChangeText={set} multiline maxLength={700}/>
       <Button label={id?'Update rating':'Submit rating'} disabled={!body.trim()||!rating||a.busy}
-        onPress={()=>void a.send<Rating>('rateItem',{recordId:row.$id,kind,target,targetId,body,rating},'Rating saved.').then(r=>{if(r)save(r.$id)})}/>
+        onPress={()=>void a.send<Rating>('rateItem',{recordId:row.$id,kind,target,targetId,body,rating},'Rating saved.').then(r=>{if(r){save(r.$id);remember(JSON.stringify([rating,body]))}})}/>
       {id&&target!=='delivery'&&<Photos label="Public review photos" kind="review" recordId={id} change/>}
       {a.feedback}
     </>}
@@ -61,6 +64,7 @@ type Return=Row & {orderId:string;reason:string;stage:string;decision?:string};
 function ReturnPanel({orderId,customer,data}:{orderId:string;customer:boolean;data?:Return|null}){
   const [text,set]=useState('');
   const a=useAction();
+  usePendingForm(!!text);
   const next=data?.stage==='requested'?['approved','declined']:data?.stage==='approved'?['received']:[];
   if(!customer&&!data)return null;
   return <Card>
@@ -71,9 +75,9 @@ function ReturnPanel({orderId,customer,data}:{orderId:string;customer:boolean;da
       <Copy>Describe the item and its condition. Wait for approval before returning it.</Copy>}
     {(!data||(!customer&&next.length>0))&&<>
       <Field label={customer?'Return reason':'Response and instructions'} value={text} onChangeText={set} multiline maxLength={500}/>
-      {customer?<Button label="Request return" disabled={!text.trim()||a.busy} onPress={()=>void a.send('requestReturn',{recordId:orderId,reason:text})}/>:
+      {customer?<Button label="Request return" disabled={!text.trim()||a.busy} onPress={()=>void a.send('requestReturn',{recordId:orderId,reason:text}).then(ok=>{if(ok)set('')})}/>:
         next.map(stage=><Button key={stage} label={stage==='received'?'Confirm goods received':stage==='approved'?'Approve return':'Decline return'}
-          secondary={stage==='declined'} disabled={!text.trim()||a.busy} onPress={()=>void a.send('decideReturn',{recordId:orderId,revision:data!.$updatedAt,stage,note:text})}/>)}
+          secondary={stage==='declined'} disabled={!text.trim()||a.busy} onPress={()=>void a.send('decideReturn',{recordId:orderId,revision:data!.$updatedAt,stage,note:text}).then(ok=>{if(ok)set('')})}/>)}
     </>}{a.feedback}
   </Card>;
 }
@@ -87,12 +91,12 @@ export function ShopReturns({businessId}:{businessId:string}){
   const items=useRows<Return>('returns',[filter],true,filter);
   return <Rows query={items} empty="No returns." render={r=><ReturnPanel key={r.$updatedAt} data={r} orderId={r.orderId} customer={false}/>}/>;
 }
-export function Receipt({row}:{row:MarketRecord}){
+export function Receipt({row,card}:{row:MarketRecord;card?:{paidAt?:string;refundedMinor:number}}){
   const a=useAction();
   const [path,set]=useState('');
   const shop=useRow<Business>('businesses',row.businessId);
   const print=async()=>{
-    const html=billHtml(row,linesOf(row),shop.data?.name??'Seller '+row.businessId);
+    const html=billHtml({...row,cardPaidAt:card?.paidAt,refundedMinor:card?.refundedMinor},linesOf(row),shop.data?.name??'Seller '+row.businessId);
     if(Platform.OS==='web'){
       const url=URL.createObjectURL(new Blob([html],{type:'text/html;charset=utf-8'}));
       const a=document.createElement('a');a.href=url;a.download='TownTap-'+row.$id+'.html';a.click();setTimeout(()=>URL.revokeObjectURL(url),20000);return;
@@ -123,13 +127,14 @@ export function Receipt({row}:{row:MarketRecord}){
     }
     set('Receipt prepared.');
   };
-  return <><Button label={Platform.OS==='web'?'Download printable invoice':'Save PDF invoice'} secondary disabled={a.busy} onPress={()=>void a.run(print)}/><Button label="Download receipt" disabled={a.busy} secondary onPress={()=>void a.run(save)}/>{path&&<Copy>{path}</Copy>}{a.feedback}</>;
+  return <><Button label={row.cashReceivedAt||card?.paidAt?(Platform.OS==='web'?'Download printable invoice':'Save PDF invoice'):'Save itemized statement'} secondary disabled={a.busy} onPress={()=>void a.run(print)}/>{!!row.cashReceivedAt&&<Button label="Download receipt" disabled={a.busy} secondary onPress={()=>void a.run(save)}/>}{path&&<Copy>{path}</Copy>}{a.feedback}</>;
 }
 type Note=Row&{body:string;threadId:string;senderId:string;recipientId:string;topic:string};
 export function DirectMessage({businessId,recordId,kind,replyId,label}:{businessId?:string;recordId?:string;kind?:RecordKind;replyId?:string;label:string}){
   const enabled=useWorkflows();
   const [open,toggle]=useState(false);
   const [body,set]=useState('');
+  usePendingForm(!!body);
   const a=useAction();
   if(!enabled)return null;
   return <>

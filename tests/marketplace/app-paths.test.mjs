@@ -89,7 +89,9 @@ test('support, booking and handoff images stay private and require an active rec
 });
 
 function teamContext(action,uid='member',role='staff'){
+  const activity=[];
   return {
+    activity,teamEvent:async(...args)=>activity.push(args),
     input:{action,recordId:'membership',revision:'current',role:'remove',availability:'weekdays',online:true,
       vehicle:'bike',displayName:'Aditi',workSchedule:'Tue 09:00'},
     uid, transaction:work=>work('tx'), get:async()=>({$id:'membership',$updatedAt:'current',businessId:'shop',userId:'member',role:'staff'}),
@@ -101,6 +103,7 @@ function teamContext(action,uid='member',role='staff'){
 test('member profile cannot set roles, schedule or delivery details and checks the revision',async()=>{
   const context=teamContext('memberProfile');
   assert.deepEqual(await tools(context),{displayName:'Aditi',availability:'weekdays',online:true,bio:'',vehicleNumber:null,vehicle:null});
+  assert.deepEqual(context.activity,[['shop','owner','profile_updated','membership','tx']]);
   await assert.rejects(tools(teamContext('memberProfile','other')),{code:403});
   context.input.revision='outdated';
   await assert.rejects(tools(context),{code:409});
@@ -123,4 +126,5 @@ test('self departure cannot remove peers, change roles, or bypass active assignm
   context.remove=async(...args)=>removed.push(args);
   assert.equal(await tools(context),true);
   assert.deepEqual(removed,[['business_members','membership','tx']]);
+  assert.deepEqual(context.activity,[['shop','owner','left_team','membership','tx']]);
 });

@@ -1,0 +1,54 @@
+name: TownTap Android update
+on:
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: Destination of the reviewed JS and asset update
+        type: choice
+        required: true
+        options: [staging, preview]
+      note:
+        description: Release notes for this update
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: update-${{ inputs.channel }}
+  cancel-in-progress: false
+jobs:
+  update:
+    if: github.ref == 'refs/heads/master'
+    environment: ${{ inputs.channel }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CHANNEL: ${{ inputs.channel }}
+      NOTE: ${{ inputs.note }}
+      EXPO_NO_DOTENV: '1'
+      EXPO_NO_TELEMETRY: '1'
+      TOWNTAP_TEST_PRODUCTION_ID: ${{ vars.APPWRITE_PROJECT_ID }}
+      TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
+      TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
+      TOWNTAP_RUNTIME: ${{ vars.TOWNTAP_APPROVED_ANDROID_RUNTIME }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: 24
+          cache: npm
+      - name: Check target and bind export to the approved native runtime
+        run: node scripts/update-target.mjs
+      - run: npm ci
+      - run: npm run appwrite:install
+      - run: npm run typecheck:marketplace
+      - run: npm run test:marketplace
+      - run: npx eslint marketplace --max-warnings 0
+      - run: npx expo export --platform android --output-dir dist/ota
+      - run: npm install --prefix "$RUNNER_TEMP/eas" eas-cli@28.5.0 --no-fund --no-audit
+      - name: Publish the checked bundle
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          test -n "$EXPO_TOKEN"
+          "$RUNNER_TEMP/eas/node_modules/.bin/eas" update --platform android --channel "$CHANNEL" --message "$NOTE" --skip-bundler --input-dir dist/ota --non-interactive

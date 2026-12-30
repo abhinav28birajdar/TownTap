@@ -1,3 +1,5 @@
+import {checkout,paymentMode} from './payments.mjs';
+import {scheduleReminder} from './reminders.mjs';
 import {release,authorizeManager,drivingSteps} from './release.mjs';
 import {bookingDetails,listingExtras,deliveryTerms,staffAvailable} from './workflows.mjs';
 import { dayCandidates, discount, validDate } from './tools.mjs';
@@ -197,8 +199,16 @@ export default async function marketplace({ req, res, error }) {
         result = { ready: true };
         break;
       }
+      case 'startPayment':
+      case 'paymentRefresh':
+      case 'cancelPayment':
+      case 'requestCardRefund':
+      case 'issueCardRefund':
+        await limitRequests('card-checkout',16);
+        result=await checkout({db,databaseId,input,uid});
+        break;
       case 'capabilities':
-        result = { contract: 2, advanced:true, workflows: true, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
+        result = { contract: 2, payments:paymentMode(), paymentHistory:true, advanced:true, workflows: true, handoff: true, mapPins: true, deliveryRoutes: Boolean(process.env.TOWNTAP_ROUTING_ORIGIN), push: pushEnabled(), addressSearch: Boolean(process.env.GEOAPIFY_API_KEY) };
         break;
       case 'mediaTicket': {
         await limitRequests('media-rate', 12);
@@ -709,7 +719,7 @@ export default async function marketplace({ req, res, error }) {
         result = await transaction(async tx => {
           const row = await get(table, id(input.recordId), tx);
           const { role, business } = await businessAccess(row.businessId, tx);
-          requireValue(business.status === 'approved' && (role !== 'staff' || row.staffId === uid) && canAcknowledgeCash(row, role, uid),
+          requireValue(row.paymentMethod!=='stripe' && business.status === 'approved' && (role !== 'staff' || row.staffId === uid) && canAcknowledgeCash(row, role, uid),
             'Cash acknowledgment requires an authorized collector and completed purchase.', 403);
           if (row.cashReceivedAt) return assignmentSummary(row, role);
           await guardRecord(row, tx);
@@ -767,6 +777,7 @@ export default async function marketplace({ req, res, error }) {
           if (['no_show', 'in_progress'].includes(input.status)) {
             requireValue(Date.parse(row.startAt) <= Date.now(), 'The appointment has not started.', 409);
           }
+          requireValue(row.paymentMethod!=='stripe'||row.status!=='pending','Resolve card checkout first.',409);
           const needsDelivery = table === 'orders' && row.paymentMethod === 'cash_on_delivery';
           requireValue(canTransition(table, row.status, input.status, actor, needsDelivery), 'This status change is unavailable.', 403);
           if(table==='orders'&&row.deliverAt&&['cancelled','rejected'].includes(input.status)){
@@ -824,6 +835,7 @@ export default async function marketplace({ req, res, error }) {
             if(shop && shop.completedCount==null)await update('businesses',shop.$id,{completedCount:1},tx);
             else if(shop)await db.incrementRowColumn({...keyFor('businesses',shop.$id,tx),column:'completedCount',value:1});
           }
+          if(table==='bookings')await scheduleReminder(db,databaseId,{...row,status:input.status},tx);
           const next = { status: input.status, version: ID.unique() };
           const finalStage = row.requiresOffer && ['completed','delivery_failed','returned'].includes(input.status)
             ? {deliveryStage:input.status==='delivery_failed'?'failed':input.status} : {};
@@ -842,6 +854,7 @@ export default async function marketplace({ req, res, error }) {
         result = await transaction(async tx => {
           const row = await get('bookings', id(input.recordId), tx);
           const { role } = await businessAccess(row.businessId, tx);
+          requireValue(row.paymentMethod!=='stripe'||row.status!=='pending','Resolve card checkout first.',409);
           const isBusiness = row.customerId !== uid && ['owner', 'manager'].includes(role);
           requireValue(isBusiness || row.customerId === uid, 'Booking access required.', 403);
           requireValue(['pending', 'confirmed'].includes(row.status) && Date.parse(row.startAt) > Date.now(), 'This appointment can no longer be rescheduled.', 409);
@@ -867,6 +880,7 @@ export default async function marketplace({ req, res, error }) {
             return update('bookings', row.$id, { proposedAt: input.startAt, version: ID.unique() }, tx);
           }
           const accepted = Date.parse(row.proposedAt) === Date.parse(input.startAt);
+          requireValue(accepted||row.paymentMethod!=='stripe','For a prepaid booking, ask the business to propose a new time.',409);
           const status = accepted ? row.status : 'pending';
           for (const startAt of diff.remove) {
             const lock = await get('slot_locks', slotId(row.businessId, startAt), tx);
@@ -874,6 +888,7 @@ export default async function marketplace({ req, res, error }) {
             await remove('slot_locks', lock.$id, tx);
           }
           await lockSlots(row.$id, row.businessId, diff.add, tx);
+          await scheduleReminder(db,databaseId,{...row,status,startAt:input.startAt},tx);
           await history('bookings', row, 'rescheduled', tx, input.startAt);
           await notification(row.ownerId, row.$id, 'Appointment rescheduled.', tx, 'bookings');
           await touchAvailability(row.businessId, tx);
@@ -1043,7 +1058,11 @@ export default async function marketplace({ req, res, error }) {
         const table = recordTable();
         const row = await get(table, id(input.recordId));
         requireValue(row.customerId === uid && row.ownerId !== uid && row.status === 'completed', 'Complete a purchase to leave a review.', 403);
-        result = await create('reviews', row.$id, { businessId: row.businessId, rating: integer(input.rating, 'Rating', 1, 5), body: text(input.body, 'Review', 1000) }, []);
+        result=await transaction(async tx=>{
+          const review=await create('reviews', row.$id, { businessId: row.businessId, rating: integer(input.rating, 'Rating', 1, 5), body: text(input.body, 'Review', 1000) }, [],tx);
+          await notification(row.ownerId,row.$id,'New verified business review.',tx,table);
+          return review;
+        });
         break;
       }
       default:

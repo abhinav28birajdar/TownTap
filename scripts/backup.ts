@@ -3,6 +3,9 @@ import { excludedDeliveryTables, writeSnapshot, type Snapshot, type SnapshotRow 
 
 const output = process.argv[2];
 if (!output) throw new Error('Usage: node scripts/backup.ts <private-output.json>');
+if (process.env.TOWNTAP_ENVIRONMENT === 'production' && !/^[a-f0-9]{64}$/i.test(process.env.TOWNTAP_BACKUP_KEY || '')) {
+  throw new Error('Production backup encryption key required before reading records.');
+}
 const { db, databaseId } = adminConnection();
 const snapshot: Snapshot = { version: 1, source: 'appwrite-tablesdb', tables: {} };
 for (const tableId of Object.keys(schema)) {

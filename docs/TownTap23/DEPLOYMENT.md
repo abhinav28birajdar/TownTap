@@ -1,0 +1,10 @@
+# Deployment runbook
+
+1. Confirm an authorized, separate Appwrite project. Preserve the permanent project and Android signing identity. Check the database ID, app registration, worker schedule, function quotas and storage limits. Keep test fixtures disposable.
+2. Set protected settings from the [environment guide](ENVIRONMENT_VARIABLES.md). Run the master validation workflow with `provision`. It executes the schema twice, seeds the categories and deploys the handlers. Review all differences, particularly row security and file permissions.
+3. Set the media origin and server-only settings. Recheck GET /health from the media function. Run `node scripts/monitor.mjs` or `docker compose --profile ops run --rm monitor` against that origin. The probe returns a nonzero exit status on failure. Schedule it externally and alert on repeated failures. Test the alert independently.
+4. Create the approved shop, real test sessions, active service, separate cash order and chat order, one expendable product unit and two non-overlapping future times. Review [staging checks](../../scripts/staging-checks.mjs). Run the `all` suite. Require five live passes and review the resulting rows and denials. Recreate consumed fixtures before rerunning.
+5. Build with `eas build --platform android --profile staging --freeze-credentials` using the development Expo environment. Verify the profile points to the isolated deployment. Run the device scenarios in [the evidence sheet](VERIFICATION.md).
+6. Before a separately authorized production rollout, obtain policy approval, test recovery, verify account callback links and native signing, take an encrypted backup, rehearse rollback and review alert delivery. Keep card payments disabled on the permanent project.
+
+For rollback, freeze writes that could conflict, restore the last compatible API, media handler and worker as a set and retain new tables. Reconcile open provider attempts and prevent duplicate notifications. Never restore a stale database on top of newer customer transactions.

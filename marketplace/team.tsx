@@ -1,4 +1,4 @@
-import {useSavedForm} from './changes';
+import {useSavedForm,usePendingForm} from './changes';
 import { StaffHistory } from './access';
 import { CourierCheck,useWorkflows } from './dispatch';
 import { Query } from './sdk';
@@ -70,6 +70,7 @@ function Tasks({member,owner}:{member:Membership;owner:boolean}){
   const [open,toggle]=useState(false);
   const [description,write]=useState('');
   const [due,set]=useState('');
+  usePendingForm(!!(description||due));
   const a=useAction();
   const filter=Query.equal('staffId',member.userId);
   const tasks=useRows<Task>('staff_tasks',[filter,Query.equal('businessId',member.businessId)],open,filter);
@@ -79,7 +80,7 @@ function Tasks({member,owner}:{member:Membership;owner:boolean}){
       {owner&&<>
         <Field label="Task description" value={description} onChangeText={write} maxLength={500}/>
         <Field label="Due date and time (IST)" placeholder="YYYY-MM-DD HH:MM" value={due} onChangeText={set}/>
-        <Button label="Assign task" disabled={a.busy||!description.trim()} onPress={()=>void a.send('assignWork',{recordId:member.$id,description,dueAt:due.trim().replace(' ','T')+':00+05:30'}).then(ok=>{if(ok)write('')})}/>
+        <Button label="Assign task" disabled={a.busy||!description.trim()} onPress={()=>void a.send('assignWork',{recordId:member.$id,description,dueAt:due.trim().replace(' ','T')+':00+05:30'}).then(ok=>{if(ok){write('');set('')}})}/>
       </>}
       <Rows query={tasks} empty="No tasks." render={t=><>
         <Subtitle>{t.description}</Subtitle>

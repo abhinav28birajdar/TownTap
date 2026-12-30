@@ -15,7 +15,7 @@
     },
     "android": {
       "package": "com.towntap.app",
-      "versionCode": 22,
+      "versionCode": 23,
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.SYSTEM_ALERT_WINDOW",
@@ -24,7 +24,7 @@
         "android.permission.WRITE_EXTERNAL_STORAGE"
       ],
       "adaptiveIcon": {
-        "backgroundColor": "#2254DA",
+        "backgroundColor": "#4338DC",
         "foregroundImage": "./assets/images/town-adaptive.png",
         "monochromeImage": "./assets/images/town-themed.png"
       },
@@ -35,7 +35,15 @@
       "output": "single",
       "favicon": "./assets/images/favicon.png"
     },
+    "runtimeVersion": "1.0.0-23",
+    "updates": {
+      "url": "https://u.expo.dev/8fefc4f2-0dec-4946-9e86-cf8a1cf55fb6",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
+    },
     "plugins": [
+      "expo-updates",
+      ["@stripe/stripe-react-native", {"enableGooglePay": false}],
       ["expo-router", { "root": "./marketplace/routes" }],
       "expo-notifications",
       ["expo-local-authentication", {"faceIDPermission":"Unlock TownTap using Face ID when you enable app lock."}],
@@ -54,7 +62,7 @@
           "image": "./assets/images/town-splash.png",
           "imageWidth": 128,
           "resizeMode": "contain",
-          "backgroundColor": "#2254DA",
+          "backgroundColor": "#4338DC",
           "dark": {
             "backgroundColor": "#14244A"
           }

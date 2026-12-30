@@ -55,6 +55,21 @@ export function OptionLinks({item,all,service,select,guest}:{item:Offering;all:O
 export function useOptions(item?:Offering){
   const categories=useRows<Row&{name:string;parentId?:string}>('categories');
   const names=categories.data?.pages.flatMap(p=>p.rows)??[];
+  const [search,find]=useState('');
+  const byId=new Map(names.map(n=>[n.$id,n]));
+  const paths=names.map(node=>{
+    const parts=[node.name];
+    const seen=new Set([node.$id]);
+    let parent=node.parentId;
+    while(parent&&byId.has(parent)&&!seen.has(parent)){
+      seen.add(parent);
+      const next=byId.get(parent)!;
+      parts.unshift(next.name);
+      parent=next.parentId;
+    }
+    while(parts.length>1&&parts.join(' / ').length>80)parts.shift();
+    return {id:node.$id,value:parts.join(' / ').slice(0,80)};
+  }).filter(x=>x.value.toLowerCase().includes(search.trim().toLowerCase())).sort((a,b)=>a.value.localeCompare(b.value));
   const [groupLabel,group]=useState(item?.groupLabel??'');
   const [categoryLabel,category]=useState(item?.categoryLabel??'');
   const [regular,set]=useState(String(item?.retailMinor??''));
@@ -64,10 +79,10 @@ export function useOptions(item?:Offering){
     data:{groupLabel,categoryLabel,lowAt:Number(low),retailMinor:Number(regular),weekdays:days},
     reset:()=>{group('');category('');set('');threshold('5');select('0123456')},
     fields:(service:boolean)=><>
-      <Strip>{names.map(c=>{
-        const parent=names.find(n=>n.$id===c.parentId);
-        const value=(parent?parent.name+' / '+c.name:c.name).slice(0,80);
-        return <Choice key={c.$id} label={value} selected={categoryLabel===value} choose={()=>category(value)}/>;
+      <Field label="Find a category" value={search} onChangeText={find}/>
+      {!paths.length&&!!search&&<Copy>No match in loaded categories. You can enter a custom category below.</Copy>}
+      <Strip>{paths.map(({id,value})=>{
+        return <Choice key={id} label={value} selected={categoryLabel===value} choose={()=>category(value)}/>;
       })}{categories.hasNextPage&&<Button label="More categories" secondary onPress={()=>void categories.fetchNextPage()}/>}</Strip>
       <Field label="Category" value={categoryLabel} onChangeText={category} maxLength={80}/>
       <Field label={service?'Package group':'Variant group'} value={groupLabel} onChangeText={group} maxLength={80}/>

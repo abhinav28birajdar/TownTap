@@ -1,3 +1,4 @@
+import {BookingPayment} from './payments';
 import {VisitTracking} from './visit';
 import {LoadAll} from './pagination';
 import {usePendingForm} from './changes';
@@ -230,6 +231,7 @@ function CashRefund({ row, kind, customer }: { row: MarketRecord; kind: RecordKi
   const refund = query.data?.pages[0].rows[0];
   const [note, setNote] = useState('');
   const action = useAction();
+  usePendingForm(!!note&&(!refund||refund.status==='requested'));
   if (query.isPending) return <ActivityIndicator accessibilityLabel="Loading refund request" />;
   if (query.isError) return <Button label="Retry refund lookup" onPress={() => void query.refetch()} />;
   if (!customer && !refund) return null;
@@ -321,11 +323,12 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
   const [date, setDate] = useState('');
   const [time, setTime] = useState('');
   const action = useAction();
+  usePendingForm(!!((moving&&(date||time))||(confirming&&(reason||code))));
   const change = async (status: string) => {
     const updated = await action.send<MarketRecord>('changeStatus', { kind, recordId: row.$id, status, reason, deliveryId: deliveryId.trim(), ...(row.handoffRequired&&status==='completed'?{code}: {}) });
     if (updated) {
       setSnapshot(updated);
-      setConfirming('');
+      setConfirming('');setReason('');enterCode('');
       if (assigned && ['completed', 'delivery_failed'].includes(status)) {
         const activeOrder = await activeBackgroundOrder().catch(() => null);
         if (activeOrder === row.$id) void stopBackgroundSharing().catch(() => {});
@@ -340,6 +343,7 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
   }
   if (assigned && row.deliveryId!==uid && row.status==='out_for_delivery') return <Card><Title>Delivery reassigned</Title><Button label="Back" onPress={back}/></Card>;
   const assignedStaff = businessMode && row.staffId === uid;
+  const checkingOut = row.paymentMethod==='stripe' && row.status==='pending';
   const isDelivery = row.paymentMethod === 'cash_on_delivery';
   return <>
     <Button label="Back" secondary onPress={back} />
@@ -351,7 +355,10 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       {row.deliverAt&&<Copy>Scheduled delivery · {new Date(row.deliverAt).toLocaleString()}</Copy>}
       {!!row.deliveryStage&&['ready','out_for_delivery','delivery_failed'].includes(row.status)&&<Copy>Courier · {row.deliveryStage.replaceAll('_',' ')}</Copy>}
       {!!row.deliveryFeeMinor&&<Copy>Delivery fee · {price(row.deliveryFeeMinor)}</Copy>}
-      {row.cashReceivedAt&&(customer||row.ownerId===uid)&&<Receipt row={row}/>}
+      {(customer||row.ownerId===uid)&&<>
+        {row.paymentMethod!=='stripe'&&<Receipt row={row}/>}
+        {kind==='bookings'&&<BookingPayment row={row} customer={customer}/>}
+      </>}
       {(assignedStaff||customer)&&!!row.staffId&&['confirmed','preparing','ready','in_progress'].includes(row.status)&&
         <DirectMessage kind={kind} recordId={row.$id} label={customer?'Message assigned staff':'Message customer'}/>}
 
@@ -376,8 +383,8 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
       <Copy>{price(row.priceMinor ?? row.totalMinor ?? 0)} · {row.paymentMethod.replaceAll('_', ' ')}</Copy>
       {row.cashReceivedAt
         ? <Copy>Cash received · {new Date(row.cashReceivedAt).toLocaleString()}</Copy>
-        : row.status === 'completed' && <Copy>Cash receipt awaiting confirmation</Copy>}
-      {row.status === 'completed' && !row.cashReceivedAt && row.customerId !== uid && (businessMode || assigned) &&
+        : row.paymentMethod!=='stripe' && row.status === 'completed' && <Copy>Cash receipt awaiting confirmation</Copy>}
+      {row.paymentMethod!=='stripe' && row.status === 'completed' && !row.cashReceivedAt && row.customerId !== uid && (businessMode || assigned) &&
         <Button label={`Confirm cash received · ${price(row.priceMinor ?? row.totalMinor ?? 0)}`} disabled={action.busy}
           onPress={() => void action.run(async () => {
             const updated = await execute<MarketRecord>('acknowledgeCash', { kind, recordId: row.$id });
@@ -395,12 +402,12 @@ export function RecordDetail({ initial, kind, uid, businessMode, back, again, in
           <Button secondary label="Keep original time" disabled={action.busy} onPress={() => void action.send('declineReschedule', { recordId: row.$id })} />
         </>}
       </>}
-      {businessMode && row.status === 'pending' && <Button label="Confirm" disabled={action.busy} onPress={() => void change('confirmed')} />}
-      {businessMode && row.status === 'pending' &&
+      {!checkingOut && businessMode && row.status === 'pending' && <Button label="Confirm" disabled={action.busy} onPress={() => void change('confirmed')} />}
+      {!checkingOut && businessMode && row.status === 'pending' &&
         <Button label="Reject request" secondary onPress={() => setConfirming('rejected')} />}
-      {((row.status === 'pending' && customer) || (row.status === 'confirmed' && !assignedStaff && (businessMode || (customer && kind === 'bookings')))) &&
+      {!checkingOut && ((row.status === 'pending' && customer) || (row.status === 'confirmed' && !assignedStaff && (businessMode || (customer && kind === 'bookings')))) &&
         <Button label="Cancel request" secondary disabled={action.busy} onPress={() => setConfirming('cancelled')} />}
-      {kind === 'bookings' && !assignedStaff && (customer || businessMode) && ['pending', 'confirmed'].includes(row.status) && <>
+      {!checkingOut && kind === 'bookings' && !assignedStaff && (customer || businessMode) && ['pending', 'confirmed'].includes(row.status) && <>
         <Button label={moving ? 'Close rescheduling' : 'Reschedule'} secondary onPress={() => setMoving(!moving)} disabled={action.busy} />
         {moving && <>
           <ScheduleFields date={date} time={time} setDate={setDate} setTime={setTime} />

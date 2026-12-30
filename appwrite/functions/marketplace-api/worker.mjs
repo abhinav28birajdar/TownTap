@@ -1,3 +1,4 @@
+import {drainReminders} from './reminders.mjs';
 import {drainStock,drainOffers} from './notices.mjs';
 import { expireHolds } from './reservations.mjs';
 import { Client, Query, TablesDB } from 'node-appwrite';
@@ -37,6 +38,7 @@ export default async function worker({ req, res, error }) {
     const deferred = await drainPush(db, databaseId);
     if (deferred) error(`Push jobs deferred for retry: ${deferred}`);
     await expireHolds(db, databaseId);
+    await drainReminders(db,databaseId);
     await drainStock(db,databaseId);
     await drainOffers(db,databaseId);
     const now = Date.now();

@@ -1,6 +1,7 @@
 import {LockGate,AccountGate,SocialButtons} from '../security';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import {SupportEmail} from '../support-email';
 import { ScrollView, Share, View } from 'react-native';
 import type { Path } from '../account-path';
 import { Choice } from '../elements';
@@ -257,6 +258,7 @@ export default function Home() {
           <Copy>{ended === 'expired' ? 'Sign in again to open your private records.' : 'Access to this account is restricted. Contact the operator to request a review.'}</Copy>
           {ended==='suspended'&&<>
             <Copy>Include the date access stopped in a private request to TownTap support. Never include passwords or codes.</Copy>
+            <SupportEmail topic="Account review request"/>
             <Button secondary label="Prepare a review request" onPress={()=>void Share.share({message:'TownTap account review request\nPlease review my restricted account. I can verify ownership privately.\nRequest date · '+new Date().toLocaleDateString()}).catch(()=>{})}/>
           </>}
           <Button label="Return to sign in" onPress={() => { setEnded(undefined); router.setParams({ signin: '1' }); }} /></Card>

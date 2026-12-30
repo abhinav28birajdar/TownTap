@@ -29,6 +29,10 @@ test('printable statements escape seller and line names and require exact totals
   assert.match(html,/INR 18.00/);
   assert.match(html,/Payment pending/);
   assert.match(billHtml({...row,cashReceivedAt:'2026-12-24'},lines,'Shop'),/cash receipt/);
+  const card={...row,paymentMethod:'stripe',cardPaidAt:'2026-12-24',refundedMinor:800};
+  assert.match(billHtml(card,lines,'Shop'),/Card payment receipt[\s\S]*Net paid[\s\S]*INR 10\.00/);
+  assert.throws(()=>billHtml({...card,refundedMinor:1801},lines,'Shop'),/Totals/);
+  assert.throws(()=>billHtml(row,[{name:'Invalid',quantity:-1,priceMinor:-1600}],'Shop'),/Totals/);
   assert.throws(()=>billHtml({...row,totalMinor:1900},lines,'Shop'),/Totals/);
 });
 test('applicant owns draft images and only verification documents include reviewers',async()=>{

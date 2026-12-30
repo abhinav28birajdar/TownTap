@@ -8,6 +8,16 @@
 
 Customers can browse nearby businesses, message sellers, and follow orders in real time. Business owners can manage listings, bookings, inventory, and staff in the same app.
 
+## Build 23
+
+[Release checks and setup](docs/TownTap23/README.md) · [Workflow review](docs/TownTap23/VERIFICATION.md) · [Expo Android build](https://expo.dev/accounts/abhinav28birajdar/projects/TownTap/builds/816de6c3-67d5-41d5-a4f6-39c97dc48f8e)
+
+This internal preview adds the new TownTap icon, itemized statements, more Hindi and Marathi controls, searchable category paths and spoken route cues. The updated server adds appointment reminders and test-only Stripe checkout. It needs isolated staging verification before deployment.
+
+![Build 23 showing customer and business onboarding, the shop list and nearby map](showcase/towntap-23.png)
+
+These mobile-width screenshots use local test accounts, shops and coordinates.
+
 ## App preview
 
 Choose **Shop & book** to start as a customer or **Run a business** to open the business application. You can switch workspaces from the same account. Selling and team permissions depend on approval and membership.
@@ -40,7 +50,7 @@ The current preview uses email codes and in-app updates. Device push and passwor
 
 TownTap supports cash on service, pay at store and cash on delivery. A refund approval records the decision. The business and customer arrange the cash return directly.
 
-## Workspaces in build 22
+## Workspaces
 
 | Who | Available with the matching Appwrite deployment |
 | --- | --- |
@@ -74,7 +84,7 @@ Discovery groups public services, products and ratings by shop. Category and lat
 
 ## Backend requirements
 
-Build 22 is an internal preview. The backend advertises `workflows` and `advanced` capabilities. Earlier deployments keep their existing purchase and delivery flows. New server features require the corresponding schema, API, worker and media deployment. The production project has not been upgraded as part of this preview.
+Build 23 is an internal preview. The backend advertises `workflows` and `advanced` capabilities. Earlier deployments keep their existing purchase and delivery flows. New server features require the corresponding schema, API, worker and media deployment. The production project has not been upgraded as part of this preview.
 
 Use the matching `appwrite/schema.json` and `marketplace-api` function for delivery conversations, handoff codes, team availability and photo attachments. Verify the schema changes, file permissions and function together on isolated staging before upgrading the permanent project.
 

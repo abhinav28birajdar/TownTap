@@ -1,5 +1,13 @@
 module.exports = ({ config }) => {
   const release = process.env.TOWNTAP_RELEASE === '1' || process.env.EAS_BUILD_PROFILE === 'production';
+  if (process.env.EAS_BUILD_PROFILE === 'staging') {
+    const id = process.env.EXPO_PUBLIC_APPWRITE_PROJECT_ID;
+    if (!id || id === '6b1eabf7001cde0a175d' || id !== process.env.TOWNTAP_STAGING_PROJECT_ID ||
+        !/^https:\/\/[^/]+\/v1$/.test(process.env.EXPO_PUBLIC_APPWRITE_ENDPOINT || '') ||
+        process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY?.startsWith('pk_live_')) {
+      throw new Error('Staging requires its own verified Appwrite target and test payment configuration.');
+    }
+  }
   if (release) require('./scripts/mobile-release.cjs')(process.env);
   const host = release ? new URL(process.env.EXPO_PUBLIC_ACCOUNT_CALLBACK_URL).hostname : undefined;
   const googleServicesFile = process.env.GOOGLE_SERVICES_JSON;

@@ -8,7 +8,7 @@
       "runtime": "node-22",
       "execute": ["users"],
       "enabled": true,
-      "logging": true,
+      "logging": false,
       "entrypoint": "index.mjs",
       "timeout": 30,
       "commands": "npm ci",

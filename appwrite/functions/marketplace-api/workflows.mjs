@@ -188,6 +188,7 @@ export async function workflow(ctx) {
         return update('item_feedback',feedbackId,{body,rating},tx);
       }
       await create('feedback_owners',feedbackId,{purchaseId:row.$id,userId:uid,kind,targetId:key,businessId:row.businessId},read(uid),tx);
+      await notification(row.ownerId,row.$id,'New customer rating.',tx,input.kind);
       return create('item_feedback',feedbackId,data,acl,tx);
     });
     case 'requestReturn':return transaction(async tx=>{
@@ -344,8 +345,22 @@ export async function workflow(ctx) {
       const data={userId:uid,kind:action,requestedAt:new Date().toISOString(),status:action==='restore'?'restored':action==='deactivate'?'paused':'requested'};
       if(['delete','close_shop'].includes(action)){
         data.ticketId=ID.unique();
+        const scope=action==='delete'?Query.equal('customerId',uid):Query.equal('businessId',input.businessId);
+        const open=[];
+        for(const [table,states] of [
+          ['bookings',['pending','confirmed','in_progress']],
+          ['orders',['pending','confirmed','preparing','ready','out_for_delivery','delivery_failed']],
+          ['booking_payments',['creating','pending','processing','refunding']],
+          ['refund_requests',['requested','approved']],
+        ]){
+          const found=await list(table,[scope,Query.equal('status',states)],tx,1);
+          if(found.length)open.push(table);
+        }
+        const detail=action==='delete'?'Review my account for permanent deletion.':'Close my shop '+input.businessId;
+        const checklist=open.length?'Review outstanding records in '+open.join(', ')+'.':'Check for new transactions before final approval.';
         await create('support_tickets',data.ticketId,{userId:uid,subject:action==='delete'?'Account deletion':'Shop closure',
-          detail:action==='delete'?'Review my account for permanent deletion.':'Close my shop '+input.businessId,status:'open'},permissions(uid),tx);
+          detail:detail+' '+checklist+' Verify ownership, assignments, settlement and retention before closing.',status:'open'},permissions(uid),tx);
+        await notification(uid,data.ticketId,'Closure review requested. '+checklist,tx,'support_tickets');
       }
       return prev?update('privacy_requests',key,data,tx):create('privacy_requests',key,data,permissions(uid),tx);
     });

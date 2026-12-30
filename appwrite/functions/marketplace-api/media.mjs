@@ -1,3 +1,4 @@
+import {closeAbandonedCheckout,stripeWebhook} from './payments.mjs';
 import {Client, TablesDB, Storage, ID, Permission, Role, Query} from 'node-appwrite';
 import {InputFile} from 'node-appwrite/file';
 import {getAvatar,updateAvatar,decodeAvatarImage} from './avatar.mjs';
@@ -35,8 +36,25 @@ export default async function media({req,res,error}){
     const databaseId=process.env.TOWNTAP_DATABASE_ID||'marketplace';
     const bucketId=process.env.TOWNTAP_BUCKET_ID||'marketplace-media';
     const db=new TablesDB(client),storage=new Storage(client);
+    if(req.path==='/health'&&req.method==='GET'){
+      try{
+        await db.listRows({databaseId,tableId:'categories',total:false,queries:[Query.select(['$id']),Query.limit(1)]});
+        return json({status:'ok'});
+      }catch{return json({status:'unavailable'},503)}
+    }
+    if(req.path==='/stripe/webhook'){
+      try{
+        await stripeWebhook(req,db,databaseId);
+        return json({received:true});
+      }catch(cause){
+        const status=cause instanceof RequestError&&cause.code===400?400:503;
+        if(status===503)error('Card reconciliation deferred.');
+        return json({received:false},status);
+      }
+    }
     if(req.headers['x-appwrite-trigger']==='schedule'){
       await cleanExpired(db,storage,databaseId,bucketId);
+      await closeAbandonedCheckout(db,databaseId);
       return json({ok:true});
     }
     const ticket=req.headers['x-towntap-ticket'];

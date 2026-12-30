@@ -4,7 +4,15 @@
     "appVersionSource": "local"
   },
   "build": {
+    "staging": {
+      "channel": "staging",
+      "distribution": "internal",
+      "environment": "development",
+      "node": "22.22.0",
+      "android": { "buildType": "apk", "credentialsSource": "remote" }
+    },
     "preview": {
+      "channel": "preview",
       "distribution": "internal",
       "environment": "preview",
       "node": "22.22.0",
@@ -18,6 +26,7 @@
       }
     },
     "production": {
+      "channel": "production",
       "environment": "production",
       "android": {
         "buildType": "app-bundle",

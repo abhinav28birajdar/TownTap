@@ -44,6 +44,9 @@ const extraSections=[
   ['business_invites','userId',['businessId','role','businessName','expiresAt']],
 ] as const;
 const attributes:Record<string,string[]>={
+  messages:['readAt','photoId'],
+  notifications:['kind','messageId'],
+  privacy_requests:['ticketId'],
   push_preferences:['security','promotions'],
   business_members:['availability','workSchedule','vehicle','displayName','online','bio','workDays','startMinute','endMinute','vehicleNumber','verification','decision','restrictions'],
   bookings:['serviceId','cashReceivedAt','timeZone','policy','proposedAt','staffName','visitLatitude','visitLongitude'],
@@ -55,8 +58,9 @@ export async function exportAccountData() {
   const user = await account.get();
   const createdAt = new Date().toISOString();
   const records: Record<string, Record<string, unknown>[]> = {};
-  const capabilities=await execute<{workflows?:boolean;advanced?:boolean}>('capabilities');
-  for (const [tableId, owner, keys] of [...sections,...(capabilities.workflows?workflowSections:[]),...(capabilities.advanced?extraSections:[])]) {
+  const capabilities=await execute<{workflows?:boolean;advanced?:boolean;paymentHistory?:boolean}>('capabilities');
+  const paymentSection=[['booking_payments','customerId',['businessId','amountMinor','status','paidAt','refundedMinor','reason']]] as const;
+  for (const [tableId, owner, keys] of [...sections,...(capabilities.paymentHistory?paymentSection:[]),...(capabilities.workflows?workflowSections:[]),...(capabilities.advanced?extraSections:[])]) {
     const columns=[...keys,...(capabilities.advanced?attributes[tableId]??[]:[])];
     const rows: Record<string, unknown>[] = [];
     let cursor = '';
@@ -74,6 +78,33 @@ export async function exportAccountData() {
     }
     records[tableId] = rows;
   }
+  const identities=await account.listIdentities();
+  records.identities=identities.identities.map(({provider,providerEmail,$createdAt})=>({provider,providerEmail,$createdAt}));
+  async function related(tableId:string,ids:unknown[],keys:string[],column='$id'){
+    const rows:Record<string,unknown>[]=[];
+    for(let i=0;i<ids.length;i+=50){
+      const batch=ids.slice(i,i+50).map(String);
+      let cursor='';
+      for(;;){
+        const page=await tables.listRows({databaseId,tableId,total:false,queries:[
+          Query.equal(column,batch),Query.orderAsc('$id'),Query.select(['$id','$createdAt',...keys]),Query.limit(100),
+          ...(cursor?[Query.cursorAfter(cursor)]:[]),
+        ]});
+        for(const row of page.rows)rows.push(Object.fromEntries(['$id','$createdAt',...keys].map(k=>[k,row[k]])));
+        if(page.rows.length<100)break;
+        cursor=page.rows[page.rows.length-1].$id;
+      }
+    }
+    records[tableId]=rows;
+  }
+  await related('reviews',[...records.orders,...records.bookings].map(r=>r.$id),['businessId','rating','body','reply']);
+  if(capabilities.workflows){
+    const ids=records.feedback_owners.map(r=>r.$id);
+    await related('item_feedback',ids,['targetId','kind','rating','body','reply']);
+    await related('record_photos',ids,['kind','recordId'],'recordId');
+    records.record_photos=records.record_photos.filter(r=>r.kind==='review');
+  }
+  if((await account.get()).$id!==user.$id)throw new Error('Account changed during export. Please try again.');
   const content = JSON.stringify({ exportedAt: createdAt, profile: {
     id: user.$id, name: user.name, email: user.email, createdAt: user.$createdAt,
   }, records }, null, 2);

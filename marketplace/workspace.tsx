@@ -184,7 +184,7 @@ function Listing({ kind, offering }: { kind: 'services' | 'products'; offering: 
   const ledger = useRows<Row & { reason: string; delta: number }>('inventory_movements', [filter], history, filter);
   const action = useAction();
   const stockBalance=balanceMovements(offering.stock??0,ledger.data?.pages.flatMap(p=>p.rows)??[]);
-  usePendingForm(!!quantity);
+  usePendingForm(!!(quantity||reason));
   if(offering.removed)return null;
   return <Card>
     <Subtitle>{offering.name} {offering.variant}</Subtitle>
@@ -430,6 +430,7 @@ function Approvals() {
 function noticeGroups(item:Notice){
   const groups=['All'];
   if(!item.read)groups.push('Unread');
+  if(/payment|refund|repaid|cash/i.test(item.body))groups.push('Payments');
   if(item.kind==='orders')groups.push('Orders');
   if(item.kind==='bookings')groups.push('Bookings');
   if(item.messageId||/message|conversation/i.test(item.body))groups.push('Messages');
@@ -440,19 +441,26 @@ function noticeGroups(item:Notice){
   if(item.kind==='support_tickets')groups.push('Support');
   return groups;
 }
-function Notification({item,uid,open,support}:{item:Notice;uid:string;open:OpenRecord;support:(id:string)=>void}) {
+type AlertNavigation={go:(section:string)=>void};
+function Notification({item,uid,open,support,go}:AlertNavigation&{item:Notice;uid:string;open:OpenRecord;support:(id:string)=>void}) {
   const action = useAction();
   return <Card>
     <Subtitle>{noticeGroups(item).slice(1).join(' · ')||'TownTap'}</Subtitle>
     <Copy>{new Date(item.$createdAt).toLocaleString()}</Copy>
     <Copy>{item.body}</Copy><Copy>{item.read?'Read':'Unread'} · Reference {item.recordId}</Copy>
     {item.kind==='support_tickets'?<Button label="Open ticket" secondary onPress={()=>support(item.recordId)}/>:item.recordId&&['orders','bookings'].includes(item.kind??'')?<PurchaseLink uid={uid} recordId={item.recordId} open={open} label="View related purchase"/>:null}
+    {item.kind==='bookings'||item.kind==='orders'||item.kind==='support_tickets'?null:
+      <Button secondary label="Open related section" onPress={()=>{
+        const body=item.body.toLowerCase();
+        go(body.includes('sign-in')?'Security':body.includes('delivery offer')?'Deliveries':body.includes('message')?'Messages':
+          body.includes('back in stock')?'Explore':body.includes('coupon')?'Offers':noticeGroups(item).includes('Work')?'Business':'Support');
+      }}/>}
     {!item.read && <Button label="Mark as read" secondary disabled={action.busy} onPress={() => void action.send('readNotification', { recordId: item.$id })} />}
     {action.feedback}
   </Card>;
 }
 
-function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(id:string)=>void}) {
+function Notifications({uid,open,support,go}:AlertNavigation&{uid:string;open:OpenRecord;support:(id:string)=>void}) {
   const filter = Query.equal('userId', uid);
   const notices = useRows<Notice>('notifications', [filter], true, filter);
   const action = useAction();
@@ -462,7 +470,7 @@ function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(i
   const [group,select]=useState('All');
   const data=notices.data&&{...notices.data,pages:notices.data.pages.map(page=>({...page,rows:page.rows.filter(item=>noticeGroups(item).includes(group))}))};
   return <><Title>Notifications</Title>
-    <Strip>{['All','Unread','Orders','Bookings','Delivery','Messages','Security','Work','Offers','Support'].map(k=><Choice key={k} label={k} selected={k===group} choose={()=>select(k)}/>)}</Strip>
+    <Strip>{['All','Unread','Orders','Bookings','Delivery','Messages','Security','Work','Offers','Payments','Support'].map(k=><Choice key={k} label={k} selected={k===group} choose={()=>select(k)}/>)}</Strip>
     {notices.isSuccess&&<Button secondary label="Mark all as read" disabled={action.busy} onPress={()=>void action.run(async()=>{
       for(let page=0;page<10;page++)if(!(await execute<{more:boolean}>('readAllNotifications')).more)return;
       throw new Error('Marked 400 updates as read. Repeat to continue.');
@@ -479,7 +487,7 @@ function Notifications({uid,open,support}:{uid:string;open:OpenRecord;support:(i
         {(Object.keys(options) as (keyof typeof options)[]).map(k=><Button secondary key={k} label={k+' · '+(options[k]?'On':'Off')} disabled={action.busy||prefs.isFetching}
           onPress={()=>void action.send('savePushPreferences',{...options,[k]:!options[k]})}/>)}</>}
     </Card>}
-    <Rows query={{...notices,data}} empty={notices.hasNextPage?"No matches in the loaded updates. Load more to see earlier updates.":"No notifications in this view."} render={item => <Notification item={item} uid={uid} open={open} support={support}/>} /></>;
+    <Rows query={{...notices,data}} empty={notices.hasNextPage?"No matches in the loaded updates. Load more to see earlier updates.":"No notifications in this view."} render={item => <Notification go={go} item={item} uid={uid} open={open} support={support}/>} /></>;
 }
 
 function AccountDetails({ user, logout }: { user: User; logout: (all?: boolean) => Promise<void> }) {
@@ -761,13 +769,14 @@ export function Marketplace({ user, logout }: { user: User; logout: (all?: boole
       case 'Saved':return <><Saved uid={uid} open={setBusiness}/><SavedListings uid={uid} open={setBusiness}/></>;
       case 'Messages':return <><DirectInbox uid={uid}/><Inbox uid={uid} open={open}/></>;
       case 'My activity':return <ActivityFeed uid={uid} open={open}/>;
+      case 'Offers':return <Coupons/>;
       case 'My reviews':return <MyRecords key="reviews" reviews uid={uid} open={open}/>;
       case 'Orders':case 'Bookings':case 'Deliveries':case 'Transactions':return <MyRecords initialOrders={section==='Orders'} key={section} uid={uid} open={open} delivery={section==='Deliveries'} money={section==='Transactions'}/>;
       case 'Business':return <BusinessWorkspace uid={uid} setSelected={item=>go(item.role==='delivery'?'Deliveries':'Dashboard',()=>setStore(item))}/>;
-      case 'Notifications':return <Notifications uid={uid} open={open} support={id=>{go("Support");setSupportTicketId(id);}}/>;
+      case 'Notifications':return <Notifications go={go} uid={uid} open={open} support={id=>{go("Support");setSupportTicketId(id);}}/>;
       case 'Display':return <Settings go={go}/>;
       case 'Account':return <><Avatar uid={uid}/><AccountDetails user={user} logout={logout}/><ContactSettings uid={uid} phone={user.phone}/></>;
-      case 'Security':return <><AccountSecurity uid={uid}/><TwoFactor/>{user.mfa&&<RecoveryCodes/>}<LinkedAccounts/></>;
+      case 'Security':return <><AccountSecurity uid={uid}/><TwoFactor/>{user.mfa&&<RecoveryCodes/>}<LinkedAccounts uid={uid}/></>;
       case 'Close account':return enhanced?<PrivacyAction logout={logout}/>:<CloseAccount/>;
       case 'Addresses':return <Addresses uid={uid}/>;
       case 'Quotes':return <Quotes id={uid}/>;

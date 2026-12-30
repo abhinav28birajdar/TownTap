@@ -1,3 +1,6 @@
+import {usePendingForm} from './changes';
+import {OAuthProvider} from './sdk';
+import {UpdatesPanel} from './updates';
 import {Permissions} from './permissions';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useQuery } from '@tanstack/react-query';
@@ -32,6 +35,7 @@ export function Settings({go}:{go:(name:string)=>void}){
       {!!message&&<Copy>{message}</Copy>}
     </Card>
     <Card>
+      <UpdatesPanel/>
       <Line icon="information-circle-outline" label="About TownTap" hint="Help, policies, updates and licences" onPress={()=>go('Help')}/>
       {Platform.OS==='android'&&process.env.EXPO_PUBLIC_STORE_LISTED==='true'&&<Line icon="logo-google-playstore" label="Review on Google Play" onPress={()=>void Linking.openURL('https://play.google.com/store/apps/details?id=com.towntap.app').catch(()=>set('Store unavailable.'))}/>}
       <Line icon="star-outline" label="Rate TownTap" hint="Send a private rating to the TownTap team" onPress={()=>go('Rate TownTap')}/>
@@ -47,6 +51,7 @@ export function ContactSettings({uid,phone}:{uid:string;phone?:string}){
   const [challenge,verify]=useState(false);
   const [code,otp]=useState('');
   const a=useAction();
+  usePendingForm(!!(pw||next||code));
   const close=()=>{password('');enter('');edit(undefined);verify(false);otp('');};
   return <Card><Subtitle>Contact details</Subtitle>
     {!mode?<><Copy>{phone||'No mobile number added.'}</Copy>
@@ -103,11 +108,20 @@ export function RecoveryCodes(){
     {a.feedback}
   </Card>;
 }
-export function LinkedAccounts(){
+export function LinkedAccounts({uid}:{uid:string}){
+  const configured=process.env.EXPO_PUBLIC_SOCIAL_PROVIDERS?.toLowerCase().split(',').map((x:string)=>x.trim());
   const a=useAction();
   const [removing,ask]=useState('');
-  const identities=useQuery({queryKey:['linked-identities'],queryFn:()=>account.listIdentities()});
+  const identities=useQuery({queryKey:['linked-identities',uid],queryFn:()=>account.listIdentities()});
   return <Card><Subtitle>Connected accounts</Subtitle>
+    {identities.data&&[OAuthProvider.Google,OAuthProvider.Apple].filter(provider=>
+      configured?.includes(provider)&&!identities.data.identities.some(i=>i.provider===provider)
+    ).map(provider=>Platform.OS==='web'?<Button secondary key={provider} disabled={a.busy}
+      label={provider===OAuthProvider.Google?'Link Google':'Link Apple'} onPress={()=>void a.run(async()=>{
+        if((await account.get()).$id!==uid)throw new Error('Your session changed. Sign in again.');
+        const home=window.location.origin+'/';
+        account.createOAuth2Session({provider,success:home,failure:home+'?linkFailed=1'});
+      })}/>:<Copy key={provider}>Sign in to TownTap on the web to link {provider}. Keep your email sign-in available.</Copy>)}
     {identities.isError?<Button label="Retry" onPress={()=>void identities.refetch()}/>:identities.isPending?<Copy>Loading accounts…</Copy>:
       !identities.data.identities.length?<Copy>No social accounts linked.</Copy>:
         identities.data.identities.map(item=><View style={styles.row} key={item.$id}><Copy>{item.provider} · {item.providerEmail}</Copy>
