@@ -25,8 +25,8 @@ jobs:
     env:
       CHANNEL: ${{ inputs.channel }}
       NOTE: ${{ inputs.note }}
-      EXPO_NO_DOTENV: '1'
-      EXPO_NO_TELEMETRY: '1'
+      EXPO_NO_DOTENV: "1"
+      EXPO_NO_TELEMETRY: "1"
       TOWNTAP_TEST_PRODUCTION_ID: ${{ vars.APPWRITE_PROJECT_ID }}
       TOWNTAP_TEST_ENDPOINT: ${{ vars.APPWRITE_STAGING_ENDPOINT }}
       TOWNTAP_TEST_PROJECT_ID: ${{ vars.APPWRITE_STAGING_PROJECT_ID }}
